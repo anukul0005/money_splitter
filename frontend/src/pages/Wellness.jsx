@@ -297,7 +297,7 @@ export default function Wellness() {
             })}
           </div>
           <p className="text-[10px] text-gray-400 mt-2">
-            9:30 AM, then 3, 5, 3 and 5 hours apart. Tap a time to skip it.
+            9:30 AM, then 3, 5 and 3 hours apart - none after 10:30 PM. Tap a time to skip it.
             {devicePush === false && pushSupported() && ' Turning this on asks to allow notifications on this device.'}
             {!pushSupported() && " This browser can't show notifications - on iPhone, add Settle to the Home Screen first."}
           </p>

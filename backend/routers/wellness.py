@@ -31,8 +31,14 @@ router = APIRouter(prefix="/wellness", tags=["wellness"])
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_GOAL = 2500
-# 9:30 in the morning, then 3, 5, 3 and 5 hours apart
-DEFAULT_TIMES = ["09:30", "12:30", "17:30", "20:30", "01:30"]
+# 9:30 in the morning, then 3, 5 and 3 hours apart - nothing after 10:30 PM
+# or before 7 AM (EARLIEST, LATEST), so none comes at night
+DEFAULT_TIMES = ["09:30", "12:30", "17:30", "20:30"]
+EARLIEST, LATEST = "07:00", "22:30"
+
+
+def _awake(t: str) -> bool:
+    return EARLIEST <= t <= LATEST
 
 
 def _today() -> date:
@@ -140,7 +146,7 @@ def _weeks(days: dict, today: date) -> list[dict]:
 # ── the page ─────────────────────────────────────────────────────────────────
 
 def _times(p: HealthProfile) -> list[str]:
-    return [t for t in (p.reminder_times or ",".join(DEFAULT_TIMES)).split(",") if t]
+    return [t for t in (p.reminder_times or ",".join(DEFAULT_TIMES)).split(",") if t and _awake(t)] or DEFAULT_TIMES
 
 
 def _summary(db: Session, caller: User, sel: date | None = None) -> dict:
@@ -336,8 +342,7 @@ def set_reminders(payload: RemindersIn, db: Session = Depends(get_db), caller: U
     p = _profile(db, caller)
     p.reminders = payload.on
     if payload.times is not None:
-        times = sorted({t for t in payload.times if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)},
-                       key=lambda t: (t < "05:00", t))   # the small hours go last - they end the day
+        times = sorted({t for t in payload.times if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) and _awake(t)})
         if payload.on and not times:
             raise HTTPException(400, "Pick at least one time")
         p.reminder_times = ",".join(times)
@@ -355,7 +360,8 @@ def _message(ml: int, goal: int, first: bool, late: bool, yesterday: int) -> str
         y = f" Yesterday: {_L(yesterday)}." if yesterday else " Nothing was logged yesterday - add it if you can."
         return f"Good morning - start with a glass of water.{y}"
     if late:
-        return f"A glass before you sleep. Today came to {_L(ml)} of {_L(goal)} - log anything you missed."
+        return (f"Last one for today - {_L(ml)} of {_L(goal)} so far. Drink a glass and log anything you missed."
+                if ml < goal else f"Goal met today ({_L(ml)}). Log anything you missed before the day ends.")
     if not ml:
         return f"Nothing logged yet today - drink a glass and log what you've had. Goal {_L(goal)}."
     if not left:
@@ -384,12 +390,14 @@ def send_reminders(db: Session, now: datetime | None = None) -> int:
             key = f"{slot.date().isoformat()} {t}"
             if p.last_reminder == key:
                 break
-            late = h < 5
-            day = slot.date() - timedelta(days=1) if late else slot.date()
+            if not _awake(t):
+                continue
+            late = t == max(times) and len(times) > 1
+            day = slot.date()
             ml = sum(x for (x,) in db.query(WaterLog.ml).filter(WaterLog.user_id == u.id, WaterLog.day == day.isoformat()))
             y = sum(x for (x,) in db.query(WaterLog.ml).filter(
                 WaterLog.user_id == u.id, WaterLog.day == (day - timedelta(days=1)).isoformat()))
-            first = t == min((x for x in times if x >= "05:00"), default=None)
+            first = t == min(times)
             goal, _ = _goal(p)
             p.last_reminder = key
             db.commit()
