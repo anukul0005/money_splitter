@@ -12,7 +12,8 @@ Water goal, in this order:
 
 Days since alcohol: the latest of the days the user logged a drink and the
 days of Alcohol expenses (category "Alcohol") they had a share of in any of
-their groups.
+their groups - except days in a stretch they've said was dry (a bottle bought
+for someone else, a ledger import). A day they log themselves always counts.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from auth import caller_groups, current_user
 from database import get_db
-from models import AlcoholLog, Expense, HealthProfile, User, WaterLog
+from models import AlcoholDry, AlcoholLog, Expense, HealthProfile, User, WaterLog
 
 router = APIRouter(prefix="/wellness", tags=["wellness"])
 
@@ -83,6 +84,7 @@ def _in_split(e: Expense, name: str) -> bool:
 def _drink_days(db: Session, caller: User) -> dict[str, str]:
     """day -> what says they drank that day (the expense, or "you logged it")."""
     out: dict[str, str] = {}
+    dry = [(a, b) for a, b in db.query(AlcoholDry.start, AlcoholDry.end).filter(AlcoholDry.user_id == caller.id)]
     gids = {g.id: g.name for g in caller_groups(db, caller)}
     if gids:
         for e in db.query(Expense).filter(Expense.group_id.in_(list(gids)), Expense.category == "Alcohol"):
@@ -91,7 +93,7 @@ def _drink_days(db: Session, caller: User) -> dict[str, str]:
                 date.fromisoformat(d)
             except ValueError:
                 continue
-            if _in_split(e, caller.name):
+            if _in_split(e, caller.name) and not any(a <= d <= b for a, b in dry):
                 out.setdefault(d, f"{e.title or 'Alcohol'} · {gids[e.group_id]}")
     for (d,) in db.query(AlcoholLog.day).filter(AlcoholLog.user_id == caller.id):
         out[d] = "you logged it"
@@ -101,8 +103,10 @@ def _drink_days(db: Session, caller: User) -> dict[str, str]:
 def _alcohol(db: Session, caller: User) -> dict:
     today = _today()
     days = {d: w for d, w in _drink_days(db, caller).items() if d <= today.isoformat()}
+    dry = [{"id": r.id, "start": r.start, "end": r.end}
+           for r in db.query(AlcoholDry).filter(AlcoholDry.user_id == caller.id).order_by(AlcoholDry.start.desc())]
     if not days:
-        return {"last_day": None, "days_since": None, "what": None, "longest_dry": None, "weeks": _weeks({}, today),
+        return {"dry": dry, "last_day": None, "days_since": None, "what": None, "longest_dry": None, "weeks": _weeks({}, today),
                 "recent": [], "logged_today": False}
     ordered = sorted(days)
     last = ordered[-1]
@@ -114,7 +118,7 @@ def _alcohol(db: Session, caller: User) -> dict:
     for a, b in zip(marks, marks[1:]):
         longest = max(longest, (date.fromisoformat(b) - date.fromisoformat(a)).days - 1)
     logged = {d for (d,) in db.query(AlcoholLog.day).filter(AlcoholLog.user_id == caller.id)}
-    return {"last_day": last, "days_since": since, "what": days[last], "longest_dry": longest,
+    return {"dry": dry, "last_day": last, "days_since": since, "what": days[last], "longest_dry": longest,
             "weeks": _weeks(days, today),
             "recent": [{"day": d, "what": days[d], "logged": d in logged} for d in reversed(ordered[-12:])],
             "logged_today": today.isoformat() in logged}
@@ -251,6 +255,36 @@ def unlog_drink(day: str, db: Session = Depends(get_db), caller: User = Depends(
     row = db.query(AlcoholLog).filter(AlcoholLog.user_id == caller.id, AlcoholLog.day == day[:10]).first()
     if row is None:
         raise HTTPException(400, "You didn't log that day - it comes from an Alcohol expense")
+    db.delete(row)
+    db.commit()
+    return _summary(db, caller)
+
+
+class DryIn(BaseModel):
+    start: str
+    end: str | None = None
+
+
+@router.post("/alcohol/dry", response_model=dict)
+def add_dry(payload: DryIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """No drink from start to end (one day when end is left out): Alcohol
+    expenses in it stop counting as drinking days."""
+    _allowed(caller)
+    a = _day(payload.start).isoformat()
+    b = _day(payload.end or payload.start).isoformat()
+    if b < a:
+        a, b = b, a
+    db.add(AlcoholDry(user_id=caller.id, start=a, end=b))
+    db.commit()
+    return _summary(db, caller)
+
+
+@router.delete("/alcohol/dry/{dry_id}", response_model=dict)
+def remove_dry(dry_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    _allowed(caller)
+    row = db.get(AlcoholDry, dry_id)
+    if row is None or row.user_id != caller.id:
+        raise HTTPException(404, "No such stretch")
     db.delete(row)
     db.commit()
     return _summary(db, caller)

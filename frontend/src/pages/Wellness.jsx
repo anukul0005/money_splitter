@@ -4,7 +4,7 @@ import {
   Chart, BarElement, BarController, CategoryScale, LinearScale, Tooltip, LineElement, LineController, PointElement,
 } from 'chart.js'
 import { Bar } from 'react-chartjs-2'
-import { getWellness, addWater, undoWater, setWellnessProfile, logDrink, unlogDrink } from '../api'
+import { getWellness, addWater, undoWater, setWellnessProfile, logDrink, unlogDrink, addDry, removeDry } from '../api'
 import DatePicker from '../components/DatePicker'
 import LoadingSpinner from '../components/LoadingSpinner'
 
@@ -15,6 +15,16 @@ const day = (iso) => `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}`
 const L = (ml) => (ml >= 1000 ? `${(ml / 1000).toFixed(ml % 1000 ? (ml % 100 ? 2 : 1) : 0)} L` : `${ml} ml`)
 const time = (ts) => (ts ? new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')
 const FONT = { size: 10, family: "Num, 'IBM Plex Sans'" }
+
+// How a day's water reads - the same bands for everyone, light to dark blue
+const BANDS = [
+  { min: 2500, label: 'Good', note: '2.5 L and up', color: '#0369a1', text: 'text-sky-800' },
+  { min: 2000, label: 'Okay', note: '2 - 2.5 L', color: '#0ea5e9', text: 'text-sky-600' },
+  { min: 1500, label: 'Less', note: '1.5 - 2 L', color: '#7dd3fc', text: 'text-amber-700' },
+  { min: 0, label: 'Too little', note: 'under 1.5 L', color: '#bae6fd', text: 'text-red-600' },
+]
+const band = (ml) => BANDS.find((b) => ml >= b.min)
+const range = (a, b) => (a === b ? day(a) : `${day(a)} - ${day(b)}`)
 
 /** A drop that fills up to the day's share of the goal. */
 function Drop({ pct }) {
@@ -54,6 +64,8 @@ export default function Wellness() {
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState({ weight: '', goal: '', glass: '' })
   const [otherDay, setOtherDay] = useState('')
+  const [dryFrom, setDryFrom] = useState('')
+  const [dryTo, setDryTo] = useState('')
 
   useEffect(() => {
     getWellness().then((r) => setD(r.data))
@@ -87,7 +99,7 @@ export default function Wellness() {
       },
       {
         type: 'bar', label: 'Water', data: shown.map((x) => x.ml),
-        backgroundColor: shown.map((x) => (x.ml >= d.goal_ml ? '#0369a1' : '#7dd3fc')),
+        backgroundColor: shown.map((x) => band(x.ml).color),
         borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 18, order: 1,
       },
     ],
@@ -104,7 +116,7 @@ export default function Wellness() {
           title: (items) => day(shown[items[0].dataIndex].day),
           label: (c) => {
             const ml = shown[c.dataIndex].ml
-            return ` ${L(ml)} · ${ml >= d.goal_ml ? 'goal met' : `${L(d.goal_ml - ml)} short`}`
+            return ` ${L(ml)} · ${band(ml).label}${ml >= d.goal_ml ? ' · goal met' : ` · ${L(d.goal_ml - ml)} short of goal`}`
           },
         },
       },
@@ -177,7 +189,7 @@ export default function Wellness() {
             <div className="min-w-0 flex-1">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Today</p>
               <p className="text-3xl font-black text-gray-900 leading-none num">{L(d.today_ml)}</p>
-              <p className="text-xs text-gray-500 mt-1">of {L(d.goal_ml)} · {Math.round(pct * 100)}%</p>
+              <p className="text-xs text-gray-500 mt-1">of {L(d.goal_ml)} · {Math.round(pct * 100)}% · <b className={band(d.today_ml).text}>{band(d.today_ml).label}</b></p>
               <p className={`text-xs font-bold mt-1 ${left ? 'text-sky-700' : 'text-green-700'}`}>
                 {left ? `${L(left)} to go - about ${Math.ceil(left / (d.glass_ml || 250))} glass${Math.ceil(left / (d.glass_ml || 250)) === 1 ? '' : 'es'}` : 'Goal met for today ✓'}
               </p>
@@ -262,13 +274,16 @@ export default function Wellness() {
           <div className="grid grid-cols-3 gap-2 mb-3">
             <Tile label="7-day average" value={L(d.avg7_ml)} sub="before today" />
             <Tile label="Streak" value={`${d.streak} day${d.streak === 1 ? '' : 's'}`} sub="goal met in a row" />
-            <Tile label="Goal met" value={`${d.met_days} / 30`} sub="days" />
+            <Tile label="Good days" value={`${d.days.filter((x) => x.ml >= 2500).length} / 30`} sub="2.5 L or more" />
           </div>
           <div className="h-48"><Bar data={waterData} options={waterOpts} /></div>
-          <div className="flex items-center gap-3 mt-2 text-[10px] text-gray-500">
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-700" />Goal met</span>
-            <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-300" />Under goal</span>
-            <span className="flex items-center gap-1"><span className="w-4 border-t border-dashed border-slate-400" />Goal</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-[10px] text-gray-500">
+            {BANDS.map((b) => (
+              <span key={b.label} className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-sm" style={{ background: b.color }} /><b className="text-gray-700">{b.label}</b> {b.note}
+              </span>
+            ))}
+            <span className="flex items-center gap-1"><span className="w-4 border-t border-dashed border-slate-400" />Your goal</span>
           </div>
         </div>
 
@@ -306,7 +321,28 @@ export default function Wellness() {
                 className="px-3 py-2 text-xs font-bold rounded-md border border-gray-300 bg-white text-gray-700 disabled:opacity-40">Log</button>
             </div>
           </div>
-          <p className="text-[10px] text-gray-400 mt-2">Counts the days you log and the Alcohol expenses you had a share of in your groups.</p>
+          <p className="text-[10px] text-gray-400 mt-2">
+            Counts the days you log and the Alcohol expenses you had a share of in your groups - except in stretches you mark as dry below.
+          </p>
+
+          <div className="mt-4 border border-gray-200 rounded-md p-3">
+            <h3 className="text-xs font-bold text-gray-700">Dry stretches</h3>
+            <p className="text-[10px] text-gray-500 mt-0.5 mb-2">
+              No drink between these days - Alcohol expenses in them (a bottle for someone else, a ledger import) don't count.
+            </p>
+            {a.dry?.map((r) => (
+              <div key={r.id} className="flex items-center justify-between gap-2 py-1 text-xs border-b border-amber-100 last:border-0">
+                <span className="text-gray-800 font-semibold">{range(r.start, r.end)}</span>
+                <button disabled={busy} onClick={() => run(() => removeDry(r.id))} className="text-[11px] font-bold text-gray-400">Remove</button>
+              </div>
+            ))}
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center mt-2">
+              <DatePicker value={dryFrom} onChange={setDryFrom} placeholder="From" />
+              <DatePicker value={dryTo} onChange={setDryTo} placeholder="To" />
+              <button disabled={busy || !dryFrom} onClick={async () => { if (await run(() => addDry(dryFrom, dryTo || dryFrom))) { setDryFrom(''); setDryTo('') } }}
+                className="px-3 py-2 text-xs font-bold rounded-md border border-gray-300 bg-white text-gray-700 disabled:opacity-40">Add</button>
+            </div>
+          </div>
 
           <h3 className="text-xs font-bold text-gray-500 mt-4 mb-2">Days with a drink, by week</h3>
           <div className="h-36"><Bar data={weekData} options={weekOpts} /></div>
@@ -319,8 +355,11 @@ export default function Wellness() {
                   <span className="min-w-0">
                     <b className="text-gray-800">{day(r.day)}</b> <span className="text-gray-500 break-words">· {r.what}</span>
                   </span>
-                  {r.logged && (
+                  {r.logged ? (
                     <button disabled={busy} onClick={() => run(() => unlogDrink(r.day))} className="text-[11px] font-bold text-gray-400 shrink-0">Remove</button>
+                  ) : (
+                    <button disabled={busy} onClick={() => run(() => addDry(r.day))} title="I didn't drink that day - a bottle for someone else, say"
+                      className="text-[11px] font-bold text-gray-400 shrink-0">Not me</button>
                   )}
                 </div>
               ))}

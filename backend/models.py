@@ -2052,3 +2052,16 @@ class AlcoholLog(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     day = Column(String(10), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AlcoholDry(Base):
+    """A stretch the user says they had no drink (start to end, inclusive) -
+    Alcohol expenses in it (a bottle bought for someone, a ledger import)
+    don't count as drinking days. One day is start == end."""
+    __tablename__ = "alcohol_dry"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    start = Column(String(10), nullable=False)
+    end = Column(String(10), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
