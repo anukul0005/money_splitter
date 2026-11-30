@@ -2028,6 +2028,12 @@ class HealthProfile(Base):
     weight_kg = Column(Float, nullable=True)
     goal_ml = Column(Integer, nullable=True)
     glass_ml = Column(Integer, nullable=False, default=250)
+    # Push reminders to drink and log (wellness.send_reminders, run by the
+    # 15-minute timer): on or off, the times ("09:30,12:30,...", India time),
+    # and the last one sent ("2026-12-01 12:30") so none goes twice.
+    reminders = Column(Boolean, nullable=False, default=False, server_default="false")
+    reminder_times = Column(String(80), nullable=True)
+    last_reminder = Column(String(20), nullable=True)
 
 
 class WaterLog(Base):

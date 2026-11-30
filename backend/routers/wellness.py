@@ -31,6 +31,8 @@ router = APIRouter(prefix="/wellness", tags=["wellness"])
 
 IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_GOAL = 2500
+# 9:30 in the morning, then 3, 5, 3 and 5 hours apart
+DEFAULT_TIMES = ["09:30", "12:30", "17:30", "20:30", "01:30"]
 
 
 def _today() -> date:
@@ -137,7 +139,11 @@ def _weeks(days: dict, today: date) -> list[dict]:
 
 # ── the page ─────────────────────────────────────────────────────────────────
 
-def _summary(db: Session, caller: User) -> dict:
+def _times(p: HealthProfile) -> list[str]:
+    return [t for t in (p.reminder_times or ",".join(DEFAULT_TIMES)).split(",") if t]
+
+
+def _summary(db: Session, caller: User, sel: date | None = None) -> dict:
     p = _profile(db, caller)
     goal, basis = _goal(p)
     today = _today()
@@ -160,8 +166,14 @@ def _summary(db: Session, caller: User) -> dict:
             break
     last7 = [d["ml"] for d in days[-8:-1]]
     tracked = [d["ml"] for d in days if d["ml"] > 0]
+    sel = sel or today
+    sel_rows = (db.query(WaterLog).filter(WaterLog.user_id == caller.id, WaterLog.day == sel.isoformat())
+                .order_by(WaterLog.id).all())
     db.commit()
     return {
+        "sel": {"day": sel.isoformat(), "ml": sum(e.ml for e in sel_rows),
+                "entries": [{"id": e.id, "ml": e.ml, "at": e.created_at} for e in sel_rows]},
+        "reminders": bool(p.reminders), "reminder_times": _times(p), "all_times": DEFAULT_TIMES,
         "today": today.isoformat(),
         "goal_ml": goal, "goal_basis": basis,
         "weight_kg": p.weight_kg, "own_goal_ml": p.goal_ml, "glass_ml": p.glass_ml or 250,
@@ -177,9 +189,9 @@ def _summary(db: Session, caller: User) -> dict:
 
 
 @router.get("", response_model=dict)
-def summary(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+def summary(day: str | None = None, db: Session = Depends(get_db), caller: User = Depends(current_user)):
     _allowed(caller)
-    return _summary(db, caller)
+    return _summary(db, caller, _day(day))
 
 
 class WaterIn(BaseModel):
@@ -192,9 +204,10 @@ def add_water(payload: WaterIn, db: Session = Depends(get_db), caller: User = De
     _allowed(caller)
     if not 10 <= payload.ml <= 3000:
         raise HTTPException(400, "Between 10 ml and 3 L at a time")
-    db.add(WaterLog(user_id=caller.id, day=_day(payload.day).isoformat(), ml=payload.ml))
+    d = _day(payload.day)
+    db.add(WaterLog(user_id=caller.id, day=d.isoformat(), ml=payload.ml))
     db.commit()
-    return _summary(db, caller)
+    return _summary(db, caller, d)
 
 
 @router.delete("/water/last", response_model=dict)
@@ -207,7 +220,26 @@ def undo_water(day: str | None = None, db: Session = Depends(get_db), caller: Us
         raise HTTPException(400, "Nothing to take back for that day")
     db.delete(row)
     db.commit()
-    return _summary(db, caller)
+    return _summary(db, caller, _day(day))
+
+
+class DayTotalIn(BaseModel):
+    day: str
+    ml: int
+
+
+@router.put("/water/day", response_model=dict)
+def set_day_total(payload: DayTotalIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """A past day filled in as one total - replaces whatever was logged that day."""
+    _allowed(caller)
+    if not 0 <= payload.ml <= 10000:
+        raise HTTPException(400, "Between 0 and 10 L for a day")
+    d = _day(payload.day)
+    db.query(WaterLog).filter(WaterLog.user_id == caller.id, WaterLog.day == d.isoformat()).delete()
+    if payload.ml:
+        db.add(WaterLog(user_id=caller.id, day=d.isoformat(), ml=payload.ml))
+    db.commit()
+    return _summary(db, caller, d)
 
 
 class ProfileIn(BaseModel):
@@ -288,3 +320,83 @@ def remove_dry(dry_id: int, db: Session = Depends(get_db), caller: User = Depend
     db.delete(row)
     db.commit()
     return _summary(db, caller)
+
+
+# ── reminders ────────────────────────────────────────────────────────────────
+
+class RemindersIn(BaseModel):
+    on: bool
+    times: list[str] | None = None
+
+
+@router.put("/reminders", response_model=dict)
+def set_reminders(payload: RemindersIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    import re
+    _allowed(caller)
+    p = _profile(db, caller)
+    p.reminders = payload.on
+    if payload.times is not None:
+        times = sorted({t for t in payload.times if re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t)},
+                       key=lambda t: (t < "05:00", t))   # the small hours go last - they end the day
+        if payload.on and not times:
+            raise HTTPException(400, "Pick at least one time")
+        p.reminder_times = ",".join(times)
+    db.commit()
+    return _summary(db, caller)
+
+
+def _L(ml: int) -> str:
+    return f"{ml / 1000:.1f} L".replace(".0 L", " L") if ml >= 1000 else f"{ml} ml"
+
+
+def _message(ml: int, goal: int, first: bool, late: bool, yesterday: int) -> str:
+    left = max(0, goal - ml)
+    if first:
+        y = f" Yesterday: {_L(yesterday)}." if yesterday else " Nothing was logged yesterday - add it if you can."
+        return f"Good morning - start with a glass of water.{y}"
+    if late:
+        return f"A glass before you sleep. Today came to {_L(ml)} of {_L(goal)} - log anything you missed."
+    if not ml:
+        return f"Nothing logged yet today - drink a glass and log what you've had. Goal {_L(goal)}."
+    if not left:
+        return f"Goal met today ({_L(ml)}) - a glass now keeps it going."
+    return f"Time for a glass - {_L(ml)} so far today, {_L(left)} to go."
+
+
+def send_reminders(db: Session, now: datetime | None = None) -> int:
+    """Pushes each due water reminder once: a time that came in the last 20
+    minutes (the timer runs every 15) and wasn't sent yet."""
+    import push
+    if not push.available():
+        return 0
+    now = now or datetime.now(IST)
+    sent = 0
+    for p in db.query(HealthProfile).filter(HealthProfile.reminders.is_(True)).all():
+        u = db.get(User, p.user_id)
+        if u is None or not u.has_health_access:
+            continue
+        times = _times(p)
+        for t in times:
+            h, m = map(int, t.split(":"))
+            slot = now.replace(hour=h, minute=m, second=0, microsecond=0)
+            if not timedelta(0) <= now - slot < timedelta(minutes=20):
+                continue
+            key = f"{slot.date().isoformat()} {t}"
+            if p.last_reminder == key:
+                break
+            late = h < 5
+            day = slot.date() - timedelta(days=1) if late else slot.date()
+            ml = sum(x for (x,) in db.query(WaterLog.ml).filter(WaterLog.user_id == u.id, WaterLog.day == day.isoformat()))
+            y = sum(x for (x,) in db.query(WaterLog.ml).filter(
+                WaterLog.user_id == u.id, WaterLog.day == (day - timedelta(days=1)).isoformat()))
+            first = t == min((x for x in times if x >= "05:00"), default=None)
+            goal, _ = _goal(p)
+            p.last_reminder = key
+            db.commit()
+            try:
+                push.send_push_to_user(db, u.name, "Drink water", _message(ml, goal, first, late, y), url="/wellness")
+                sent += 1
+            except Exception as e:
+                print(f"[wellness] push to {u.name} failed: {e}")
+            break
+    return sent

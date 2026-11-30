@@ -4,7 +4,10 @@ import {
   Chart, BarElement, BarController, CategoryScale, LinearScale, Tooltip, LineElement, LineController, PointElement,
 } from 'chart.js'
 import { Bar } from 'react-chartjs-2'
-import { getWellness, addWater, undoWater, setWellnessProfile, logDrink, unlogDrink, addDry, removeDry } from '../api'
+import {
+  getWellness, addWater, undoWater, setWellnessProfile, logDrink, unlogDrink, addDry, removeDry, setWaterDay, setWaterReminders,
+} from '../api'
+import { pushSupported, getExistingSubscription, enablePush } from '../push'
 import DatePicker from '../components/DatePicker'
 import LoadingSpinner from '../components/LoadingSpinner'
 
@@ -24,6 +27,7 @@ const BANDS = [
   { min: 0, label: 'Too little', note: 'under 1.5 L', color: '#bae6fd', text: 'text-red-600' },
 ]
 const band = (ml) => BANDS.find((b) => ml >= b.min)
+const t12 = (t) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 const range = (a, b) => (a === b ? day(a) : `${day(a)} - ${day(b)}`)
 
 /** A drop that fills up to the day's share of the goal. */
@@ -66,10 +70,14 @@ export default function Wellness() {
   const [otherDay, setOtherDay] = useState('')
   const [dryFrom, setDryFrom] = useState('')
   const [dryTo, setDryTo] = useState('')
+  const [total, setTotal] = useState('')         // a past day's total, in L
+  const [devicePush, setDevicePush] = useState(null)
 
   useEffect(() => {
     getWellness().then((r) => setD(r.data))
       .catch((e) => setErr(e.response?.data?.detail || "Couldn't load your water and alcohol."))
+    if (pushSupported()) getExistingSubscription().then((s) => setDevicePush(!!s)).catch(() => setDevicePush(false))
+    else setDevicePush(false)
   }, [])
 
   const run = async (fn) => {
@@ -85,8 +93,12 @@ export default function Wellness() {
       : <LoadingSpinner />
   }
 
-  const pct = d.goal_ml ? d.today_ml / d.goal_ml : 0
-  const left = Math.max(0, d.goal_ml - d.today_ml)
+  // the day being filled in - today, or a past day picked
+  const s = d.sel
+  const isToday = s.day === d.today
+  const pick = (iso) => { setTotal(''); run(() => getWellness(iso || d.today)) }
+  const pct = d.goal_ml ? s.ml / d.goal_ml : 0
+  const left = Math.max(0, d.goal_ml - s.ml)
   const a = d.alcohol
   const shown = d.days.slice(-span)
 
@@ -100,6 +112,7 @@ export default function Wellness() {
       {
         type: 'bar', label: 'Water', data: shown.map((x) => x.ml),
         backgroundColor: shown.map((x) => band(x.ml).color),
+        borderColor: shown.map((x) => (x.day === s.day ? '#0f172a' : 'transparent')), borderWidth: 1.5,
         borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', maxBarThickness: 18, order: 1,
       },
     ],
@@ -107,6 +120,8 @@ export default function Wellness() {
   const waterOpts = {
     responsive: true, maintainAspectRatio: false,
     interaction: { mode: 'index', intersect: false },
+    // tap a day to fill it in
+    onClick: (_, els) => { if (els.length) pick(shown[els[0].index].day) },
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -168,7 +183,24 @@ export default function Wellness() {
   const addCustom = async () => {
     const ml = Math.round(Number(custom))
     if (!ml) return
-    if (await run(() => addWater(ml))) setCustom('')
+    if (await run(() => addWater(ml, s.day))) setCustom('')
+  }
+  const saveTotal = async () => {
+    const ml = Math.round(Number(total) * 1000)
+    if (Number.isNaN(ml)) return
+    if (await run(() => setWaterDay(s.day, ml))) setTotal('')
+  }
+  const remind = async (on, times = d.reminder_times) => {
+    if (on && !devicePush) {
+      try { await enablePush(); setDevicePush(true) }
+      catch (e) { setErr(`${e.message || 'Notifications are blocked.'} Reminders need notifications on this device.`); return }
+    }
+    run(() => setWaterReminders(on, times))
+  }
+  const flipTime = (t) => {
+    const next = d.reminder_times.includes(t) ? d.reminder_times.filter((x) => x !== t) : [...d.reminder_times, t]
+    if (!next.length) return setErr('Keep at least one time - or turn reminders off.')
+    remind(d.reminders, next)
   }
 
   return (
@@ -184,23 +216,28 @@ export default function Wellness() {
 
         {/* ── today ── */}
         <div className="card">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="text-[11px] font-bold text-gray-500 shrink-0">Filling in</span>
+            <div className="flex-1 min-w-0"><DatePicker value={s.day} onChange={pick} /></div>
+            {!isToday && <button onClick={() => pick(d.today)} className="text-xs font-bold text-brand-600 shrink-0">Back to today</button>}
+          </div>
           <div className="flex items-center gap-4">
             <Drop pct={pct} />
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Today</p>
-              <p className="text-3xl font-black text-gray-900 leading-none num">{L(d.today_ml)}</p>
-              <p className="text-xs text-gray-500 mt-1">of {L(d.goal_ml)} · {Math.round(pct * 100)}% · <b className={band(d.today_ml).text}>{band(d.today_ml).label}</b></p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">{isToday ? 'Today' : day(s.day)}</p>
+              <p className="text-3xl font-black text-gray-900 leading-none num">{L(s.ml)}</p>
+              <p className="text-xs text-gray-500 mt-1">of {L(d.goal_ml)} · {Math.round(pct * 100)}% · <b className={band(s.ml).text}>{band(s.ml).label}</b></p>
               <p className={`text-xs font-bold mt-1 ${left ? 'text-sky-700' : 'text-green-700'}`}>
-                {left ? `${L(left)} to go - about ${Math.ceil(left / (d.glass_ml || 250))} glass${Math.ceil(left / (d.glass_ml || 250)) === 1 ? '' : 'es'}` : 'Goal met for today ✓'}
+                {left ? `${L(left)} ${isToday ? 'to go' : 'short'} - about ${Math.ceil(left / (d.glass_ml || 250))} glass${Math.ceil(left / (d.glass_ml || 250)) === 1 ? '' : 'es'}` : `Goal met ${isToday ? 'for today' : 'that day'} ✓`}
               </p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 mt-4">
-            <button disabled={busy} onClick={() => run(() => addWater(d.glass_ml || 250))}
+            <button disabled={busy} onClick={() => run(() => addWater(d.glass_ml || 250, s.day))}
               className="py-2.5 text-sm font-bold rounded-md bg-sky-600 text-white active:scale-[0.98] disabled:opacity-50">
               + 1 glass ({L(d.glass_ml || 250)})
             </button>
-            <button disabled={busy} onClick={() => run(() => addWater(500))}
+            <button disabled={busy} onClick={() => run(() => addWater(500, s.day))}
               className="py-2.5 text-sm font-bold rounded-md border border-sky-600 text-sky-700 bg-white active:scale-[0.98] disabled:opacity-50">
               + 500 ml bottle
             </button>
@@ -211,14 +248,59 @@ export default function Wellness() {
               onKeyDown={(e) => e.key === 'Enter' && addCustom()} />
             <button disabled={busy || !custom} onClick={addCustom}
               className="px-4 text-xs font-bold rounded-md border border-gray-300 bg-white text-gray-700 disabled:opacity-40">Add</button>
-            <button disabled={busy || !d.entries.length} onClick={() => run(() => undoWater())}
+            <button disabled={busy || !s.entries.length} onClick={() => run(() => undoWater(s.day))}
               className="px-3 text-xs font-bold rounded-md text-gray-500 disabled:opacity-40">Undo last</button>
           </div>
-          {d.entries.length > 0 && (
+          {s.entries.length > 0 && (
             <p className="text-[10px] text-gray-400 mt-2 break-words">
-              {d.entries.map((e) => `${time(e.at)} ${L(e.ml)}`).join(' · ')}
+              {isToday ? s.entries.map((e) => `${time(e.at)} ${L(e.ml)}`).join(' · ')
+                : `${s.entries.length} entr${s.entries.length === 1 ? 'y' : 'ies'}: ${s.entries.map((e) => L(e.ml)).join(' + ')}`}
             </p>
           )}
+          {!isToday && (
+            <div className="flex gap-2 mt-3 pt-3 border-t border-gray-100 items-center">
+              <span className="text-[11px] font-bold text-gray-600 shrink-0">Or the day's total</span>
+              <input value={total} onChange={(e) => setTotal(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal"
+                placeholder="e.g. 2.5" className="input text-xs py-2 flex-1 min-w-0" onKeyDown={(e) => e.key === 'Enter' && saveTotal()} />
+              <span className="text-xs text-gray-500">L</span>
+              <button disabled={busy || total === ''} onClick={saveTotal}
+                className="px-3 py-2 text-xs font-bold rounded-md bg-sky-600 text-white disabled:opacity-40">Set</button>
+            </div>
+          )}
+          {!isToday && <p className="text-[10px] text-gray-400 mt-1">Setting a total replaces what's logged for {day(s.day)}. Tap a bar in the chart to pick a day too.</p>}
+        </div>
+
+        {/* ── reminders ── */}
+        <div className="card">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-gray-800">Reminders to drink & log</h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {d.reminders ? `On - ${d.reminder_times.length} a day` : 'A notification at each time below, with how much you have left.'}
+              </p>
+            </div>
+            <button type="button" role="switch" aria-checked={d.reminders} aria-label="Water reminders" disabled={busy || devicePush === null}
+              onClick={() => remind(!d.reminders)}
+              className={`relative w-11 h-6 rounded-full transition-colors shrink-0 disabled:opacity-50 ${d.reminders ? 'bg-sky-600' : 'bg-gray-300'}`}>
+              <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${d.reminders ? 'translate-x-5' : ''}`} />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 mt-3">
+            {d.all_times.map((t) => {
+              const on = d.reminder_times.includes(t)
+              return (
+                <button key={t} disabled={busy} onClick={() => flipTime(t)}
+                  className={`px-2.5 py-1 text-[11px] font-bold border rounded-md num ${on ? 'border-sky-600 bg-sky-50 text-sky-800' : 'border-gray-300 bg-white text-gray-400 line-through'}`}>
+                  {t12(t)}
+                </button>
+              )
+            })}
+          </div>
+          <p className="text-[10px] text-gray-400 mt-2">
+            9:30 AM, then 3, 5, 3 and 5 hours apart. Tap a time to skip it.
+            {devicePush === false && pushSupported() && ' Turning this on asks to allow notifications on this device.'}
+            {!pushSupported() && " This browser can't show notifications - on iPhone, add Settle to the Home Screen first."}
+          </p>
         </div>
 
         {/* ── goal ── */}

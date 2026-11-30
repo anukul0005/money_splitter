@@ -58,6 +58,12 @@ def run_tennis(key: str = "", db: Session = Depends(get_db)):
     import tennis_sync
     last = db.execute(text("SELECT value FROM tennis_meta WHERE key = 'last_update'")).scalar()
     threading.Thread(target=_keep_odds, daemon=True, name="tennis-odds").start()
+    # every 15 minutes, like this job: water reminders that have come due
+    try:
+        from routers.wellness import send_reminders
+        send_reminders(db)
+    except Exception as e:  # never let a reminder break the tennis refresh
+        print(f"[wellness] reminders failed: {e}")
     return {"last_update": last, "started": tennis_sync.refresh_if_stale(last)}
 
 

@@ -81,7 +81,7 @@ export const setBetAccess      = (name, enabled) => api.post('/users/admin/bet-a
 export const listHealthAccess  = ()          => api.get('/users/admin/health-access')
 export const setHealthAccess   = (name, enabled) => api.post('/users/admin/health-access', { name, enabled })
 // Water & alcohol (backend routers/wellness.py)
-export const getWellness        = ()     => api.get('/wellness')
+export const getWellness        = (day)  => api.get('/wellness', { params: day ? { day } : {} })
 export const addWater           = (ml, day) => api.post('/wellness/water', { ml, day })
 export const undoWater          = (day)  => api.delete('/wellness/water/last', { params: day ? { day } : {} })
 export const setWellnessProfile = (data) => api.put('/wellness/profile', data)
@@ -89,6 +89,8 @@ export const logDrink           = (day)  => api.post('/wellness/alcohol', { day 
 export const unlogDrink         = (day)  => api.delete(`/wellness/alcohol/${day}`)
 export const addDry             = (start, end) => api.post('/wellness/alcohol/dry', { start, end })
 export const removeDry          = (id)   => api.delete(`/wellness/alcohol/dry/${id}`)
+export const setWaterDay        = (day, ml) => api.put('/wellness/water/day', { day, ml })
+export const setWaterReminders  = (on, times) => api.put('/wellness/reminders', { on, times })
 export const setDrinksAccess    = (name, enabled) => api.post('/users/admin/drinks-access', { name, enabled })
 export const setMySalary        = (data)     => api.post('/users/me/salary', data)
 // multipart, not JSON - axios sets the right Content-Type + boundary on
