@@ -1,0 +1,256 @@
+"""Water & alcohol: a daily water tracker with a goal from the usual
+guidelines, and a counter of days since the last drink.
+
+Only for people an admin has switched on (models.User.health_access, set in
+users.py /admin/health-access) - and admins.
+
+Water goal, in this order:
+  - the user's own goal, if they set one;
+  - 35 ml for each kg they weigh (the common clinical rule of thumb),
+    rounded to the nearest 250 ml and kept between 1.5 and 4 L;
+  - else 2.5 L - about what ICMR-NIN and EFSA suggest an adult drinks a day.
+
+Days since alcohol: the latest of the days the user logged a drink and the
+days of Alcohol expenses (category "Alcohol") they had a share of in any of
+their groups.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from auth import caller_groups, current_user
+from database import get_db
+from models import AlcoholLog, Expense, HealthProfile, User, WaterLog
+
+router = APIRouter(prefix="/wellness", tags=["wellness"])
+
+IST = timezone(timedelta(hours=5, minutes=30))
+DEFAULT_GOAL = 2500
+
+
+def _today() -> date:
+    return datetime.now(IST).date()
+
+
+def _allowed(caller: User) -> None:
+    if not caller.has_health_access:
+        raise HTTPException(403, "Water & alcohol isn't on for you - ask an admin")
+
+
+def _day(s: str | None) -> date:
+    """A day the user picked - today if none; never in the future."""
+    if not s:
+        return _today()
+    try:
+        d = date.fromisoformat(s[:10])
+    except ValueError:
+        raise HTTPException(400, "That's not a date")
+    if d > _today():
+        raise HTTPException(400, "That day hasn't come yet")
+    return d
+
+
+def _profile(db: Session, caller: User) -> HealthProfile:
+    p = db.get(HealthProfile, caller.id)
+    if p is None:
+        p = HealthProfile(user_id=caller.id, glass_ml=250)
+        db.add(p)
+        db.flush()
+    return p
+
+
+def _goal(p: HealthProfile) -> tuple[int, str]:
+    if p.goal_ml:
+        return p.goal_ml, "your own goal"
+    if p.weight_kg:
+        g = round(p.weight_kg * 35 / 250) * 250
+        g = max(1500, min(4000, g))
+        return g, f"35 ml for each kg you weigh ({p.weight_kg:g} kg)"
+    return DEFAULT_GOAL, "the usual guideline for an adult (ICMR-NIN, EFSA) - add your weight to make it yours"
+
+
+# ── alcohol ─────────────────────────────────────────────────────────────────
+
+def _in_split(e: Expense, name: str) -> bool:
+    people = [p.strip().lower() for p in (e.participants or "").split(",") if p.strip()]
+    return not people or name.lower() in people
+
+
+def _drink_days(db: Session, caller: User) -> dict[str, str]:
+    """day -> what says they drank that day (the expense, or "you logged it")."""
+    out: dict[str, str] = {}
+    gids = {g.id: g.name for g in caller_groups(db, caller)}
+    if gids:
+        for e in db.query(Expense).filter(Expense.group_id.in_(list(gids)), Expense.category == "Alcohol"):
+            d = (e.date or "")[:10]
+            try:
+                date.fromisoformat(d)
+            except ValueError:
+                continue
+            if _in_split(e, caller.name):
+                out.setdefault(d, f"{e.title or 'Alcohol'} · {gids[e.group_id]}")
+    for (d,) in db.query(AlcoholLog.day).filter(AlcoholLog.user_id == caller.id):
+        out[d] = "you logged it"
+    return out
+
+
+def _alcohol(db: Session, caller: User) -> dict:
+    today = _today()
+    days = {d: w for d, w in _drink_days(db, caller).items() if d <= today.isoformat()}
+    if not days:
+        return {"last_day": None, "days_since": None, "what": None, "longest_dry": None, "weeks": _weeks({}, today),
+                "recent": [], "logged_today": False}
+    ordered = sorted(days)
+    last = ordered[-1]
+    since = (today - date.fromisoformat(last)).days
+    # the longest run of days without a drink in the last year (today's run included)
+    year_ago = (today - timedelta(days=365)).isoformat()
+    marks = [d for d in ordered if d >= year_ago]
+    longest = since
+    for a, b in zip(marks, marks[1:]):
+        longest = max(longest, (date.fromisoformat(b) - date.fromisoformat(a)).days - 1)
+    logged = {d for (d,) in db.query(AlcoholLog.day).filter(AlcoholLog.user_id == caller.id)}
+    return {"last_day": last, "days_since": since, "what": days[last], "longest_dry": longest,
+            "weeks": _weeks(days, today),
+            "recent": [{"day": d, "what": days[d], "logged": d in logged} for d in reversed(ordered[-12:])],
+            "logged_today": today.isoformat() in logged}
+
+
+def _weeks(days: dict, today: date) -> list[dict]:
+    """Days with a drink in each of the last 12 weeks (Monday to Sunday)."""
+    monday = today - timedelta(days=today.weekday())
+    out = []
+    for i in range(11, -1, -1):
+        start = monday - timedelta(weeks=i)
+        n = sum(1 for k in range(7) if (start + timedelta(days=k)).isoformat() in days)
+        out.append({"week": start.isoformat(), "days": n})
+    return out
+
+
+# ── the page ─────────────────────────────────────────────────────────────────
+
+def _summary(db: Session, caller: User) -> dict:
+    p = _profile(db, caller)
+    goal, basis = _goal(p)
+    today = _today()
+    start = today - timedelta(days=29)
+    per_day: dict[str, int] = {}
+    for d, ml in db.query(WaterLog.day, WaterLog.ml).filter(WaterLog.user_id == caller.id,
+                                                            WaterLog.day >= start.isoformat()):
+        per_day[d] = per_day.get(d, 0) + ml
+    days = [{"day": (start + timedelta(days=i)).isoformat(),
+             "ml": per_day.get((start + timedelta(days=i)).isoformat(), 0)} for i in range(30)]
+    entries = (db.query(WaterLog).filter(WaterLog.user_id == caller.id, WaterLog.day == today.isoformat())
+               .order_by(WaterLog.id).all())
+    # days in a row the goal was met - today counts once it's met, and
+    # doesn't break the run before then
+    streak = 0
+    for d in reversed(days[:-1] if days[-1]["ml"] < goal else days):
+        if d["ml"] >= goal:
+            streak += 1
+        else:
+            break
+    last7 = [d["ml"] for d in days[-8:-1]]
+    tracked = [d["ml"] for d in days if d["ml"] > 0]
+    db.commit()
+    return {
+        "today": today.isoformat(),
+        "goal_ml": goal, "goal_basis": basis,
+        "weight_kg": p.weight_kg, "own_goal_ml": p.goal_ml, "glass_ml": p.glass_ml or 250,
+        "today_ml": per_day.get(today.isoformat(), 0),
+        "entries": [{"id": e.id, "ml": e.ml, "at": e.created_at} for e in entries],
+        "days": days,
+        "streak": streak,
+        "avg7_ml": round(sum(last7) / 7) if last7 else 0,
+        "met_days": sum(1 for d in days if d["ml"] >= goal),
+        "tracked_days": len(tracked),
+        "alcohol": _alcohol(db, caller),
+    }
+
+
+@router.get("", response_model=dict)
+def summary(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    _allowed(caller)
+    return _summary(db, caller)
+
+
+class WaterIn(BaseModel):
+    ml: int
+    day: str | None = None
+
+
+@router.post("/water", response_model=dict)
+def add_water(payload: WaterIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    _allowed(caller)
+    if not 10 <= payload.ml <= 3000:
+        raise HTTPException(400, "Between 10 ml and 3 L at a time")
+    db.add(WaterLog(user_id=caller.id, day=_day(payload.day).isoformat(), ml=payload.ml))
+    db.commit()
+    return _summary(db, caller)
+
+
+@router.delete("/water/last", response_model=dict)
+def undo_water(day: str | None = None, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Takes back the last glass added that day (today by default)."""
+    _allowed(caller)
+    row = (db.query(WaterLog).filter(WaterLog.user_id == caller.id, WaterLog.day == _day(day).isoformat())
+           .order_by(WaterLog.id.desc()).first())
+    if row is None:
+        raise HTTPException(400, "Nothing to take back for that day")
+    db.delete(row)
+    db.commit()
+    return _summary(db, caller)
+
+
+class ProfileIn(BaseModel):
+    weight_kg: float | None = None
+    goal_ml: int | None = None
+    glass_ml: int | None = None
+
+
+@router.put("/profile", response_model=dict)
+def set_profile(payload: ProfileIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    _allowed(caller)
+    if payload.weight_kg is not None and not (20 <= payload.weight_kg <= 300):
+        raise HTTPException(400, "Weight should be between 20 and 300 kg")
+    if payload.goal_ml is not None and not (500 <= payload.goal_ml <= 6000):
+        raise HTTPException(400, "A goal between 0.5 and 6 L")
+    if payload.glass_ml is not None and not (50 <= payload.glass_ml <= 2000):
+        raise HTTPException(400, "A glass between 50 ml and 2 L")
+    p = _profile(db, caller)
+    p.weight_kg = payload.weight_kg
+    p.goal_ml = payload.goal_ml
+    if payload.glass_ml:
+        p.glass_ml = payload.glass_ml
+    db.commit()
+    return _summary(db, caller)
+
+
+class DrinkIn(BaseModel):
+    day: str | None = None
+
+
+@router.post("/alcohol", response_model=dict)
+def log_drink(payload: DrinkIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    _allowed(caller)
+    d = _day(payload.day).isoformat()
+    if not db.query(AlcoholLog.id).filter(AlcoholLog.user_id == caller.id, AlcoholLog.day == d).first():
+        db.add(AlcoholLog(user_id=caller.id, day=d))
+        db.commit()
+    return _summary(db, caller)
+
+
+@router.delete("/alcohol/{day}", response_model=dict)
+def unlog_drink(day: str, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Removes a day the user logged (an Alcohol expense stays - edit that instead)."""
+    _allowed(caller)
+    row = db.query(AlcoholLog).filter(AlcoholLog.user_id == caller.id, AlcoholLog.day == day[:10]).first()
+    if row is None:
+        raise HTTPException(400, "You didn't log that day - it comes from an Alcohol expense")
+    db.delete(row)
+    db.commit()
+    return _summary(db, caller)

@@ -53,6 +53,8 @@ class UserMeOut(UserOut):
     has_full_access: bool = False
     # The betting side of Sports - see models.User.bet_access.
     has_bet_access: bool = False
+    # Water & alcohol - see models.User.health_access.
+    has_health_access: bool = False
     # Pay and when it's credited - see models.User.
     monthly_salary: Optional[float] = None
     salary_day: Optional[str] = None

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getGroups, getOverview, getUserSummary, getUserGroupBalances, getFriends, getLoans, betsPromos } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
-import { useUser, isAdmin, hasBetAccess } from '../UserContext'
+import { useUser, isAdmin, hasBetAccess, hasHealthAccess } from '../UserContext'
 import { buildMasterGroups } from '../utils/masterGroups'
 import { owes, owed } from '../utils/money'
 import { combinedBalances } from '../utils/balances'
@@ -167,6 +167,16 @@ export default function Home() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </button>
+            {hasHealthAccess(user) && (
+              <button onClick={() => nav('/wellness')} title="Water & alcohol" aria-label="Water & alcohol"
+                className="p-2 text-sky-300 hover:text-sky-200 active:scale-95 transition-all">
+                {/* drop */}
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 3s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z" />
+                  <path strokeLinecap="round" d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5" />
+                </svg>
+              </button>
+            )}
             <NotificationBell user={user} />
           </div>
         </div>

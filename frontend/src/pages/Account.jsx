@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   changePassword, setRecovery, getRecoveryQuestion, getMe, setMyEmail, setMyBirthday,
-  setMyDailySummary, setMyNewsAlerts, setMySalary, listMyUpiIds, addUpiId, deleteUpiId, listDrinksAccess, setDrinksAccess, listBetAccess, setBetAccess, listNewMembers,
+  setMyDailySummary, setMyNewsAlerts, setMySalary, listMyUpiIds, addUpiId, deleteUpiId, listDrinksAccess, setDrinksAccess, listBetAccess, setBetAccess, listHealthAccess, setHealthAccess, listNewMembers,
   lessonsList,
 } from '../api'
 import { useUser, isAdmin, hasFullAccess } from '../UserContext'
@@ -640,6 +640,9 @@ export default function Account() {
         {isAdmin(user) && <AccessList list={listBetAccess} save={setBetAccess} title="Who sees My bets"
           about="Turn on the people who should see My bets - real bookmaker bets read from their email. Everyone has the rest of Sports, mock picks and their P&L included. Admins always see it."
           onText="sees My bets" offText="mock picks only" what="My bets" />}
+        {isAdmin(user) && <AccessList list={listHealthAccess} save={setHealthAccess} title="Who sees Water & alcohol"
+          about="Turn on the people who should get the water tracker (the drop on Home) and the days-since-a-drink counter. Admins always see it."
+          onText="has Water & alcohol" offText="off" what="Water & alcohol" />}
 
         {/* ── Sports news notifications ── */}
         {(

@@ -113,6 +113,9 @@ class User(Base):
     # an admin switches it on (users.py /admin/bet-access); the rest of Sports,
     # mock picks and their P&L included, is everyone's. Admins always have it.
     bet_access = Column(Boolean, nullable=False, default=False, server_default="false")
+    # Water & alcohol (routers/wellness.py) - off until an admin switches it on
+    # (users.py /admin/health-access). Admins always have it.
+    health_access = Column(Boolean, nullable=False, default=False, server_default="false")
     access_code_hash = Column(String(128), nullable=True)
     access_code_salt = Column(String(64), nullable=True)
     access_code_expires_at = Column(DateTime(timezone=True), nullable=True)
@@ -121,6 +124,10 @@ class User(Base):
     @property
     def has_full_access(self) -> bool:
         return bool(self.full_access or self.is_admin)
+
+    @property
+    def has_health_access(self) -> bool:
+        return bool(self.health_access or self.is_admin or (self.name or "").lower() in ("anukul", "anubhav"))
 
     @property
     def has_bet_access(self) -> bool:
@@ -2008,4 +2015,40 @@ class CardMerchantName(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     merchant_key = Column(String(200), nullable=False)
     name = Column(String(120), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class HealthProfile(Base):
+    """Water & alcohol settings (routers/wellness.py): weight for the daily
+    water goal (35 ml a kg), a goal of their own instead, and the glass size
+    the drop button adds."""
+    __tablename__ = "health_profiles"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    weight_kg = Column(Float, nullable=True)
+    goal_ml = Column(Integer, nullable=True)
+    glass_ml = Column(Integer, nullable=False, default=250)
+
+
+class WaterLog(Base):
+    """A glass (or bottle) of water drunk - one row a tap, so the last can
+    be taken back."""
+    __tablename__ = "water_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    day = Column(String(10), nullable=False, index=True)   # YYYY-MM-DD, India time
+    ml = Column(Integer, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class AlcoholLog(Base):
+    """A day the user says they had a drink - alongside the Alcohol
+    expenses they were in, for the days-since counter."""
+    __tablename__ = "alcohol_logs"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="ux_alcohol_log_day"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    day = Column(String(10), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

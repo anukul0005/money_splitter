@@ -25,3 +25,7 @@ export const isAnalyticsUser = (user) => !!user
 /** My bets (real bookmaker bets, backend routers/tennis.bettor): only for
  *  people an admin has switched on (models.User.bet_access), and admins. */
 export const hasBetAccess = (user) => !!user?.has_bet_access || isAdmin(user)
+
+/** Water & alcohol (backend routers/wellness.py): only for people an admin
+ *  has switched on (models.User.health_access), and admins. */
+export const hasHealthAccess = (user) => !!user?.has_health_access || isAdmin(user)

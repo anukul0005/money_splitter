@@ -45,6 +45,7 @@ import ResetPassword from './pages/ResetPassword'
 import AdminRecovery from './pages/AdminRecovery'
 import AdminCodes    from './pages/AdminCodes'
 import Loans from './pages/Loans'
+import Wellness from './pages/Wellness'
 import Account       from './pages/Account'
 import Lesson        from './pages/Lesson'
 import Notifications from './pages/Notifications'
@@ -52,7 +53,7 @@ import Balances      from './pages/Balances'
 import MasterGroupDetail from './pages/MasterGroupDetail'
 import FriendDetail      from './pages/FriendDetail'
 import Recommend         from './pages/Recommend'
-import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess } from './UserContext'
+import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess, hasHealthAccess } from './UserContext'
 import { getMe, listUsersBasic } from './api'
 import { setDirectory } from './utils/displayName'
 
@@ -177,6 +178,7 @@ export default function App() {
                 <Route path="/account" element={<Account />} />
                 <Route path="/lessons/:slug" element={<Lesson />} />
                 <Route path="/loans" element={<Loans />} />
+                {hasHealthAccess(user) && <Route path="/wellness" element={<Wellness />} />}
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/balances/:kind" element={<Balances />} />
                 {/* Admin-only: the route simply does not exist for others */}
