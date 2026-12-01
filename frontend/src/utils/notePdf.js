@@ -4,7 +4,7 @@
 
 // jsPDF's built-in font has no ₹ (or other non-Latin letters)
 import { dn } from './displayName'
-import { num, fmt } from './noteNum'
+import { num, fmt, sumsUp } from './noteNum'
 
 const clean = (t) => String(t ?? '').replace(/₹/g, 'Rs ').replace(/[​]/g, '')
 
@@ -30,10 +30,7 @@ export async function downloadNotePdf(note, rows, { me, link }) {
   lines.forEach((l) => { doc.splitTextToSize(clean(l), W - 2 * M).forEach((x) => { doc.text(x, M, y); y += 12 }) })
 
   // Summary: totals of number columns, and rows/totals per person who added them
-  const numeric = note.columns.map((_, ci) => {
-    const filled = rows.map((r) => r.cells[ci]).filter((c) => String(c || '').trim())
-    return filled.length > 0 && filled.filter((c) => num(c) !== null).length >= filled.length * 0.6
-  })
+  const numeric = note.columns.map((c, ci) => sumsUp(c, rows.map((r) => r.cells[ci])))
   const sums = (rs) => note.columns.map((_, ci) => (numeric[ci] ? rs.reduce((t, r) => t + (num(r.cells[ci]) || 0), 0) : null))
   const byWho = {}
   rows.forEach((r) => { (byWho[r.by || 'Unknown'] = byWho[r.by || 'Unknown'] || []).push(r) })

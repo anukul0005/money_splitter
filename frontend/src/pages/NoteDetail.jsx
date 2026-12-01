@@ -11,7 +11,7 @@ import { dn } from '../utils/displayName'
 import { AddByText, Insights, nameCol, nameKey, sameName } from '../components/NoteAI'
 
 // What a cell's number means - "10k" is 10000, "Under 40k" 40000 (utils/noteNum)
-import { num, fmt } from '../utils/noteNum'
+import { num, fmt, sumsUp } from '../utils/noteNum'
 
 // A heading may break after a comma or slash, not inside a word
 const soft = (t) => String(t).replace(/([,/])/g, '$1\u200B')
@@ -32,10 +32,7 @@ function Cell({ value, ...rest }) {
 function Summary({ columns, rows, me, pick, onPick }) {
   if (!rows.length) return null
   // A column is a number column when most of its filled cells start with one
-  const numeric = columns.map((_, ci) => {
-    const filled = rows.map((r) => r.cells[ci]).filter((c) => String(c || '').trim())
-    return filled.length > 0 && filled.filter((c) => num(c) !== null).length >= filled.length * 0.6
-  })
+  const numeric = columns.map((c, ci) => sumsUp(c, rows.map((r) => r.cells[ci])))
   const sums = (rs) => columns.map((_, ci) => (numeric[ci] ? rs.reduce((t, r) => t + (num(r.cells[ci]) || 0), 0) : null))
   const people = {}
   rows.forEach((r) => { const k = r.by || 'Unknown'; (people[k] = people[k] || []).push(r) })
@@ -272,19 +269,19 @@ export default function NoteDetail() {
   const shown = rows.map((r, i) => [r, i]).filter(([r]) => !byWho || (r.by || '').toLowerCase() === byWho).filter(([r]) => !needle || [...r.cells, r.by || '', dn(r.by) || ''].some((c) => c.toLowerCase().includes(needle)))
   const mine = note.owner.toLowerCase() === user?.name?.toLowerCase()
   // a row is only ever edited by whoever added it
-  // Each column's share of the width, from what it holds: its longest word
-  // (header or cell) so words aren't split, and how long its entries run
-  const widths = (() => {
+  // Each column's width in characters, from what it holds: at least its
+  // longest word (header or cell), so a word is never split. Up to 5 columns
+  // keep to that and share the screen; more get room for their entries and
+  // the table scrolls sideways instead of squeezing them.
+  const wide = note.columns.length > 5
+  const widths = note.columns.map((c, ci) => {
     const longest = (t) => Math.max(0, ...String(t || '').split(/[\s,/-]+/).map((w) => w.length))
-    const ws = note.columns.map((c, ci) => {
-      const cells = rows.map((r) => r.cells[ci] || '').filter(Boolean)
-      const word = Math.max(longest(c) * 1.15, ...cells.map(longest))      // headers are bold
-      const avg = cells.length ? cells.reduce((t, x) => t + x.length, 0) / cells.length : 4
-      return Math.min(24, Math.max(4, word, avg * 0.7))
-    })
-    const sum = ws.reduce((t, w) => t + w, 0)
-    return ws.map((w) => (w / sum) * 100)
-  })()
+    const cells = rows.map((r) => r.cells[ci] || '').filter(Boolean)
+    const word = Math.max(longest(c) * 1.15, ...cells.map(longest))      // headers are bold
+    const avg = cells.length ? cells.reduce((t, x) => t + x.length, 0) / cells.length : 4
+    return Math.ceil(Math.min(wide ? 22 : 16, Math.max(wide ? 9 : 4, word, wide ? avg * 0.8 : 0)))
+  })
+  const tableMin = `calc(${widths.reduce((t, w) => t + w, 0)}ch + ${widths.length}rem + 4.25rem)`
   const pageLink = `${window.location.origin}/notes/${id}`
   // The owner's link adds whoever opens it; anyone else shares the plain page
   const shareLink = async () => {
@@ -478,18 +475,19 @@ export default function NoteDetail() {
         </p>
         {aiOpen && <AddByText noteId={id} columns={note.columns} existing={rows} onAdd={addRows} onClose={() => setAiOpen(false)} />}
 
-        <div className="border border-amber-200 bg-white">
-          <table className="w-full table-fixed text-xs border-collapse">
+        <div className="border border-amber-200 bg-white overflow-x-auto overscroll-x-contain">
+          {wide && <p className="md:hidden text-[10px] text-gray-400 px-2 pt-1.5 sticky left-0">Swipe sideways for all {note.columns.length} columns →</p>}
+          <table className="w-full table-fixed text-xs border-collapse" style={{ minWidth: tableMin }}>
             <colgroup>
               <col style={{ width: '2.75rem' }} />
-              {widths.map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+              {widths.map((w, i) => <col key={i} style={{ width: `calc(${w}ch + 1rem)` }} />)}
               <col style={{ width: '1.5rem' }} />
             </colgroup>
             <thead>
               <tr className="bg-amber-50">
-                <th className="border-b border-amber-200 text-[9px] font-bold text-gray-400 align-bottom pb-2">#</th>
+                <th className="border-b border-amber-200 text-[9px] font-bold text-gray-400 align-bottom pb-2 sticky left-0 z-[1] bg-amber-50">#</th>
                 {note.columns.map((c) => (
-                  <th key={c} className="text-left font-black text-gray-700 px-2 py-2 border-b border-l border-amber-200 align-bottom break-words">{soft(c)}</th>
+                  <th key={c} className="text-left font-black text-gray-700 px-2 py-2 border-b border-l border-amber-200 align-bottom [word-break:normal] [overflow-wrap:normal] hyphens-none leading-snug">{soft(c)}</th>
                 ))}
                 <th className="border-b border-amber-200" />
               </tr>
@@ -498,7 +496,7 @@ export default function NoteDetail() {
               {shown.map(([r, ri]) => (
                 <Fragment key={r.id || ri}>
                 <tr data-row={r.id} className={`border-b border-amber-100 last:border-0 transition-colors duration-700 ${flash.has(r.id) ? 'bg-amber-100' : ''}`}>
-                  <td className="text-center align-top pt-1.5 pb-1 px-0.5">
+                  <td className="text-center align-top pt-1.5 pb-1 px-0.5 sticky left-0 z-[1] bg-white">
                     <span className="block text-[10px] text-gray-400 leading-tight">{ri + 1}</span>
                     {/* who added the row - set from their profile, for good */}
                     <span className="block text-[8px] text-gray-400 leading-tight truncate" title={`Added by ${dn(r.by)}`}>

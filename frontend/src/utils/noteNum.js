@@ -25,3 +25,19 @@ export const num = (c) => {
 }
 
 export const fmt = (n) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
+
+// Columns that hold numbers but aren't amounts to add up: a month or date
+// ("Month yr" with "Feb 27"), a year, a time, a phone or PIN - told by the
+// header, or by cells that are mostly months or dates. backend notes.py
+// _sums_up decides the same way.
+const NOT_SUMMED = /\b(month|months|mon|mnth|date|dates|day|year|years|yr|yrs|time|timing|week|dob|birthday|birth|when|period|phone|mobile|contact|whatsapp|pin|pincode|zip|year of)\b/i
+const DATEISH = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|^\s*\d{1,2}\s*[/.-]\s*\d{1,2}(\s*[/.-]\s*\d{2,4})?\s*$|^\s*(19|20)\d{2}\s*$/i
+
+/** Whether a column's numbers are to be totalled: most filled cells are
+ *  numbers, and it isn't a month, date, year, time or phone column. */
+export const sumsUp = (header, cells) => {
+  const filled = cells.filter((c) => String(c ?? '').trim())
+  if (!filled.length || NOT_SUMMED.test(String(header || '').replace(/[_-]/g, ' '))) return false
+  if (filled.filter((c) => DATEISH.test(String(c))).length >= filled.length * 0.5) return false
+  return filled.filter((c) => num(c) !== null).length >= filled.length * 0.6
+}

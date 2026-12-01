@@ -351,6 +351,26 @@ _UNITS = {"k": 1e3, "thousand": 1e3, "hazar": 1e3, "hazaar": 1e3, "hajar": 1e3,
 _N, _U = r"(\d+(?:\.\d+)?)", r"(k|thousand|ha[jz]aa?r|lakhs?|lacs?|l|crores?|cr|million|mn|m)?"
 
 
+_NOT_SUMMED = __import__("re").compile(
+    r"\b(month|months|mon|mnth|date|dates|day|year|years|yr|yrs|time|timing|week|dob|birthday|birth|when|period|"
+    r"phone|mobile|contact|whatsapp|pin|pincode|zip)\b", __import__("re").I)
+_DATEISH = __import__("re").compile(
+    r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|^\s*\d{1,2}\s*[/.-]\s*\d{1,2}(\s*[/.-]\s*\d{2,4})?\s*$"
+    r"|^\s*(19|20)\d{2}\s*$", __import__("re").I)
+
+
+def _sums_up(header: str, cells: list) -> bool:
+    """A column whose numbers are amounts to total - not a month, date, year,
+    time or phone ("Month yr" with "Feb 27"). Same rule as the page's
+    utils/noteNum.js sumsUp."""
+    filled = [c for c in cells if str(c or "").strip()]
+    if not filled or _NOT_SUMMED.search((header or "").replace("_", " ").replace("-", " ")):
+        return False
+    if sum(1 for c in filled if _DATEISH.search(str(c))) >= len(filled) * 0.5:
+        return False
+    return sum(1 for c in filled if _num(c) is not None) >= len(filled) * 0.6
+
+
 def _num(c) -> float | None:
     """What a cell's number means, as people write it: "3*" 3, "₹1,200" 1200,
     "10k" 10000, "1.5 lakh" 150000, "Under 40k" 40000; a range ("10-20k")
@@ -564,7 +584,7 @@ def insights(note_id: int, db: Session = Depends(get_db), caller: User = Depends
     for ci, c in enumerate(cols):
         filled = [r["cells"][ci] for r in rows if str(r["cells"][ci] or "").strip()]
         nums = [_num(x) for x in filled]
-        if filled and sum(x is not None for x in nums) >= len(filled) * 0.6:
+        if _sums_up(c, filled):
             facts["totals"][c] = round(sum(x or 0 for x in nums), 2)
             t = round(sum(_num(x) or 0 for x in filled if "*" in str(x)), 2)
             if t:
