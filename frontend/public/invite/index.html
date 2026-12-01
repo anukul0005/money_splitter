@@ -726,7 +726,7 @@ function grain() {
 }
 
 /* ================= preloading ================= */
-let parts = 0, partsDone = 0, musicFrac = 0, musicUrl = null;
+let parts = 0, partsDone = 0, musicFrac = 0;
 const ldTxt = $('#ldTxt');
 function progress() {
   const p = Math.round(((partsDone + musicFrac * 4) / (parts + 4)) * 100);
@@ -736,20 +736,22 @@ function track(p) { parts++; return p.then((v) => { partsDone++; progress(); ret
 function loadImg(src) {
   return new Promise((res) => { const i = new Image(); i.onload = i.onerror = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => res(i)); i.src = src; });
 }
-async function loadMusic() {
-  try {
-    const r = await fetch(BASE + 'music.mp3');
-    if (!r.ok) throw new Error(r.status);
-    const len = +r.headers.get('content-length') || 0;
-    let blob;
-    if (r.body && len) {
-      const rd = r.body.getReader(), chunks = []; let got = 0;
-      for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; musicFrac = Math.min(1, got / len); progress(); }
-      blob = new Blob(chunks, { type: 'audio/mpeg' });
-    } else blob = await r.blob();
-    musicUrl = URL.createObjectURL(blob);
-  } catch (e) { musicUrl = BASE + 'music.mp3'; }
-  musicFrac = 1; progress();
+// The song streams: the loader waits until the browser can play it through
+// (or 5 s at most - iPhone only buffers audio after a tap), and the rest
+// keeps arriving while it plays, so a slow connection isn't held at the door.
+function loadMusic() {
+  return new Promise((res) => {
+    const aud = $('#aud');
+    let done = false;
+    const finish = () => { if (done) return; done = true; musicFrac = 1; progress(); res(); };
+    aud.addEventListener('canplaythrough', finish, { once: true });
+    aud.addEventListener('error', finish, { once: true });
+    aud.addEventListener('progress', () => {
+      try { if (aud.buffered.length && aud.duration) { musicFrac = Math.min(1, aud.buffered.end(0) / Math.min(aud.duration, 40)); progress(); } } catch (e) {}
+    });
+    aud.preload = 'auto'; aud.src = BASE + 'music.mp3'; aud.load();
+    setTimeout(finish, 5000);
+  });
 }
 async function preload() {
   grain();
@@ -780,8 +782,8 @@ async function preload() {
   progress();
   await Promise.all(art);
   placeArt();
-  // everything visual is ready; wait for the music too, but never more than 12 s
-  await Promise.race([Promise.all([music, ...all]), sleep(12000)]);
+  // everything visual is ready; wait for fonts, photos and the music's start, but never more than 8 s
+  await Promise.race([Promise.all([music, ...all]), sleep(8000)]);
   await sleep(200);
 }
 
@@ -854,7 +856,7 @@ function fadeTo(v, ms) {
   }
 }
 function playMusic(ms = 3500) {
-  if (!aud.src) aud.src = musicUrl || BASE + 'music.mp3';
+  if (!aud.src) aud.src = BASE + 'music.mp3';
   if (actx && actx.state === 'suspended') actx.resume();
   if (!gain) { try { aud.volume = 0; } catch (e) {} }
   const p = aud.play();
