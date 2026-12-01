@@ -20,6 +20,10 @@ www.settle0.in.net {
 		reverse_proxy 127.0.0.1:8000
 	}
 
+	# The public wedding invitation (frontend/public/invite) - its pages load
+	# their files from /invite/, so the address without the slash is sent there
+	redir /invite /invite/ permanent
+
 	handle {
 		root * /var/www/settle
 		# Hashed bundles never change; index.html always checked, so a deploy shows up at once
