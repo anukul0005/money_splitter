@@ -1,0 +1,48 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Anukul and Anjali//Wedding Invite//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:Anukul & Anjali - Shubh Vivah
+BEGIN:VEVENT
+UID:mehendi-2027-anukul-anjali@settle0.in.net
+DTSTAMP:20261201T000000Z
+DTSTART:20270226T103000Z
+DTEND:20270226T133000Z
+SUMMARY:Mehendi - Anukul & Anjali
+LOCATION:Melrose Banquets\, Rajnagar Extension\, Ghaziabad
+DESCRIPTION:Dress code: green. https://www.settle0.in.net/invite/
+END:VEVENT
+BEGIN:VEVENT
+UID:sangeet-2027-anukul-anjali@settle0.in.net
+DTSTAMP:20261201T000000Z
+DTSTART:20270226T143000Z
+DTEND:20270226T180000Z
+SUMMARY:Sangeet - Anukul & Anjali
+LOCATION:Melrose Banquets\, Rajnagar Extension\, Ghaziabad
+DESCRIPTION:Dress code: Indo-western\, purple & pink. https://www.settle0.in.net/invite/
+END:VEVENT
+BEGIN:VEVENT
+UID:haldi-2027-anukul-anjali@settle0.in.net
+DTSTAMP:20261201T000000Z
+DTSTART:20270227T053000Z
+DTEND:20270227T083000Z
+SUMMARY:Haldi - Anukul & Anjali
+LOCATION:Melrose Banquets\, Rajnagar Extension\, Ghaziabad
+DESCRIPTION:Dress code: yellow. https://www.settle0.in.net/invite/
+END:VEVENT
+BEGIN:VEVENT
+UID:wedding-2027-anukul-anjali@settle0.in.net
+DTSTAMP:20261201T000000Z
+DTSTART:20270227T143000Z
+DTEND:20270227T203000Z
+SUMMARY:Shubh Vivah - Anukul & Anjali (Baraat\, Pheras & Reception)
+LOCATION:Melrose Banquets\, Rajnagar Extension\, Ghaziabad
+DESCRIPTION:Baraat & Pheras\, 8 pm onwards. Dress code: festive\, red & gold. https://www.settle0.in.net/invite/
+BEGIN:VALARM
+TRIGGER:-P1D
+ACTION:DISPLAY
+DESCRIPTION:Kal Anukul & Anjali ki shaadi hai!
+END:VALARM
+END:VEVENT
+END:VCALENDAR
