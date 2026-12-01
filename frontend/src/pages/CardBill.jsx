@@ -349,7 +349,15 @@ function BillBreakup({ billId: id }) {
 
   const b = d?.bill
   if (error && !d) return <p className="text-sm text-red-600">{error}</p>
-  if (!d || d.status === 'reading') return (
+  // an already-read bill: a quiet placeholder for the moment it takes, no 0%
+  if (!d) return (
+    <div className="space-y-3 animate-pulse" aria-label="Loading the bill">
+      <div className="card h-40" />
+      <div className="card h-28" />
+      <div className="card h-56" />
+    </div>
+  )
+  if (d.status === 'reading') return (
     <div>
       {/* A progress bar with the step it's on (the server reports how far along it is) */}
       <div className="card py-6 px-5 space-y-2">

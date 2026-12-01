@@ -683,7 +683,30 @@ def scan_progress(caller: User = Depends(current_user)):
 _MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
-def _entered(db: Session, caller: User, t: dict, taken: set | None = None):
+def _candidates(db: Session, caller: User, txns: list) -> list:
+    """Every expense a card line could be matched to, in one query: paid by
+    the caller in their active groups, not tied to a card line, dated within
+    the bill's spends (±2 days). Columns only - no members or relations."""
+    from datetime import date as _d, timedelta as _td
+    from sqlalchemy.orm import noload
+    from auth import caller_groups
+    from models import Expense
+    days = []
+    for t in txns:
+        try:
+            days.append(_d.fromisoformat((t.get("date") or "")[:10]))
+        except ValueError:
+            pass
+    gids = [g.id for g in caller_groups(db, caller, history=False)]
+    if not gids or not days:
+        return []
+    lo, hi = (min(days) - _td(days=2)).isoformat(), (max(days) + _td(days=2)).isoformat()
+    return (db.query(Expense).options(noload("*"))
+            .filter(Expense.group_id.in_(gids), Expense.paid_by.ilike(caller.name), Expense.card_ref.is_(None),
+                    Expense.date >= lo, Expense.date <= hi + "~").all())
+
+
+def _entered(db: Session, caller: User, t: dict, taken: set | None = None, cands: list | None = None):
     """An expense the caller already entered in one of their groups for this
     card spend: paid by them, the same amount (within a rupee), dated within
     2 days, and not tied to another card line - entered by hand before the
@@ -696,13 +719,17 @@ def _entered(db: Session, caller: User, t: dict, taken: set | None = None):
         amount = float(t.get("amount") or 0)
     except (TypeError, ValueError):
         return None
-    gids = [g.id for g in caller_groups(db, caller, history=False)]
-    if not gids or amount <= 0:
+    if amount <= 0:
         return None
+    if cands is None:
+        gids = [g.id for g in caller_groups(db, caller, history=False)]
+        if not gids:
+            return None
+        cands = db.query(Expense).filter(Expense.group_id.in_(gids), Expense.paid_by.ilike(caller.name),
+                                         Expense.card_ref.is_(None), Expense.amount.between(amount - 1, amount + 1))
     best = None
-    for e in (db.query(Expense).filter(Expense.group_id.in_(gids), Expense.paid_by.ilike(caller.name),
-                                       Expense.card_ref.is_(None), Expense.amount.between(amount - 1, amount + 1))):
-        if taken and e.id in taken:
+    for e in cands:
+        if (taken and e.id in taken) or not (amount - 1 <= (e.amount or 0) <= amount + 1):
             continue
         try:
             gap = abs((_d.fromisoformat((e.date or "")[:10]) - day).days)
@@ -769,22 +796,25 @@ def _in_groups(db: Session, bill_id: int, caller: User | None = None, txns: list
         out[e.card_ref.rsplit(":", 1)[1]] = {"group_id": g.id, "group": g.name, "expense_id": e.id}
     if caller is not None and txns:
         taken = {v["expense_id"] for v in out.values()}
+        cands = _candidates(db, caller, txns)
+        names = dict(db.query(Group.id, Group.name).filter(Group.id.in_({e.group_id for e in cands}))) if cands else {}
         for i, t in enumerate(txns):
             if str(i) in out or t.get("type") != "debit" or t.get("excluded"):
                 continue
-            e = _entered(db, caller, t, taken)
+            e = _entered(db, caller, t, taken, cands)
             if e is not None:
                 taken.add(e.id)
-                g = db.get(Group, e.group_id)
-                out[str(i)] = {"group_id": g.id, "group": g.name, "expense_id": e.id,
-                               "matched": e.title or e.venue or "an expense"}
+                out[str(i)] = {"group_id": e.group_id, "group": names.get(e.group_id, ""), "expense_id": e.id,
+                               "matched": e.title or e.venue or "an expense", "_e": e}
     # each one's split: name -> share, for the bill's "who pays" breakup
+    members: dict[int, list] = {}
     for v in out.values():
-        v["shares"] = _expense_shares(db, db.get(Expense, v["expense_id"]))
+        e = v.pop("_e", None) or db.get(Expense, v["expense_id"])
+        v["shares"] = _expense_shares(db, e, members)
     return out
 
 
-def _expense_shares(db: Session, e) -> dict:
+def _expense_shares(db: Session, e, members: dict | None = None) -> dict:
     import json
     from models import Group
     from routers.stats import _member_share
@@ -797,8 +827,11 @@ def _expense_shares(db: Session, e) -> dict:
             pass
     names = [p.strip() for p in (e.participants or "").split(",") if p.strip()]
     if not names:
-        g = db.get(Group, e.group_id)
-        names = [m.name for m in g.members] if g else []
+        from models import Member
+        members = {} if members is None else members
+        if e.group_id not in members:
+            members[e.group_id] = [n for (n,) in db.query(Member.name).filter(Member.group_id == e.group_id)]
+        names = members[e.group_id]
     out = {}
     for n in names:
         s = _member_share(e, n)
