@@ -100,12 +100,23 @@ function DueBy({ emis, positive }) {
 }
 
 /** The next EMI across someone's loans: {date, amount} (every EMI on that date added up), or null. */
+// The next date money is due from loans, and everything due by then: EMIs
+// (what's left of each) and loans with a single due date (what's left of
+// the loan) - anything overdue included. "EMI" only when it's all EMIs.
 const nextEmi = (items) => {
-  const all = items.flatMap((it) => it.emis || [])
-  if (!all.length) return null
-  const date = all.map((i) => i.date).sort()[0]
-  return { date, amount: all.filter((i) => i.date === date).reduce((s, i) => s + i.balance, 0),
-           overdue: all.some((i) => i.date === date && i.overdue) }
+  const today = new Date().toISOString().slice(0, 10)
+  const dues = items.flatMap((it) => {
+    const sign = it.positive ? 1 : -1
+    if (it.emis?.length) return it.emis.map((i) => ({ date: i.date, amount: sign * i.balance, emi: true, overdue: !!i.overdue || i.date < today }))
+    if (it.tag === 'Loan' && it.dueDate) return [{ date: it.dueDate, amount: sign * it.amount, emi: false, overdue: it.dueDate < today }]
+    return []
+  }).filter((x) => x.date)
+  if (!dues.length) return null
+  const upcoming = dues.filter((x) => !x.overdue).map((x) => x.date).sort()
+  const date = upcoming[0] || dues.map((x) => x.date).sort().reverse()[0]
+  const by = dues.filter((x) => x.date <= date)
+  return { date, amount: Math.abs(by.reduce((s, x) => s + x.amount, 0)), overdue: by.some((x) => x.overdue),
+           allEmi: by.every((x) => x.emi), count: by.length }
 }
 
 /** A loan or recurring bill in a balance breakdown. */
@@ -341,7 +352,9 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
       <Parts row={row} owing={owing} />
       {next && (
         <button onClick={onToggle} className={`block text-left text-[10.84px] font-bold mt-1 pl-5 ${next.overdue ? 'text-red-600' : 'text-gray-600'}`}>
-          {next.overdue ? 'EMI overdue' : 'Next EMI'}: {INR(next.amount)} by {shortDate(next.date)}
+          {next.allEmi && next.count === 1
+            ? <>{next.overdue ? 'EMI overdue' : 'Next EMI'}: {INR(next.amount)} by {shortDate(next.date)}</>
+            : <>Due by {shortDate(next.date)}: {INR(next.amount)}{next.overdue ? ' · some overdue' : ''}</>}
           <span className="font-normal text-gray-400"> · tap for the schedule</span>
         </button>
       )}
