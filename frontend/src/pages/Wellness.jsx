@@ -10,6 +10,7 @@ import {
 import { pushSupported, getExistingSubscription, enablePush } from '../push'
 import DatePicker from '../components/DatePicker'
 import LoadingSpinner from '../components/LoadingSpinner'
+import WaterCompare from '../components/WaterCompare'
 
 Chart.register(BarElement, BarController, CategoryScale, LinearScale, Tooltip, LineElement, LineController, PointElement)
 
@@ -368,6 +369,8 @@ export default function Wellness() {
             <span className="flex items-center gap-1"><span className="w-4 border-t border-dashed border-slate-400" />Your goal</span>
           </div>
         </div>
+
+        <WaterCompare refreshKey={d.today_ml} />
 
         {/* ── alcohol ── */}
         <div className="card">

@@ -91,6 +91,8 @@ export const addDry             = (start, end) => api.post('/wellness/alcohol/dr
 export const removeDry          = (id)   => api.delete(`/wellness/alcohol/dry/${id}`)
 export const setWaterDay        = (day, ml) => api.put('/wellness/water/day', { day, ml })
 export const setWaterReminders  = (on, times) => api.put('/wellness/reminders', { on, times })
+export const waterCompare       = ()     => api.get('/wellness/compare')
+export const shareWater         = (name, on) => api.post('/wellness/share', { name, on })
 export const setDrinksAccess    = (name, enabled) => api.post('/users/admin/drinks-access', { name, enabled })
 export const setMySalary        = (data)     => api.post('/users/me/salary', data)
 // multipart, not JSON - axios sets the right Content-Type + boundary on

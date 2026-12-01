@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from auth import caller_groups, current_user
 from database import get_db
-from models import AlcoholDry, AlcoholLog, Expense, HealthProfile, User, WaterLog
+from models import AlcoholDry, AlcoholLog, Expense, HealthProfile, User, WaterLog, WaterShare
 
 router = APIRouter(prefix="/wellness", tags=["wellness"])
 
@@ -408,3 +408,71 @@ def send_reminders(db: Session, now: datetime | None = None) -> int:
                 print(f"[wellness] push to {u.name} failed: {e}")
             break
     return sent
+
+
+# ── comparing water with people who share theirs ────────────────────────────
+
+def _water_stats(db: Session, u: User, days: int = 30) -> dict:
+    p = db.get(HealthProfile, u.id)
+    goal = _goal(p)[0] if p else DEFAULT_GOAL
+    today = _today()
+    start = today - timedelta(days=days - 1)
+    per: dict[str, int] = {}
+    for d, ml in db.query(WaterLog.day, WaterLog.ml).filter(WaterLog.user_id == u.id, WaterLog.day >= start.isoformat()):
+        per[d] = per.get(d, 0) + ml
+    series = [{"day": (start + timedelta(days=i)).isoformat(), "ml": per.get((start + timedelta(days=i)).isoformat(), 0)}
+              for i in range(days)]
+    last7 = [x["ml"] for x in series[-8:-1]]
+    return {"name": u.name, "full_name": u.full_name, "goal_ml": goal, "today_ml": per.get(today.isoformat(), 0),
+            "avg7_ml": round(sum(last7) / 7), "good_days": sum(1 for x in series if x["ml"] >= 2500),
+            "logged_days": sum(1 for x in series if x["ml"] > 0), "days": series}
+
+
+@router.get("/compare", response_model=dict)
+def compare(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """You and everyone sharing their water with you; who you share yours
+    with; and who you could share with (people who have Water & alcohol)."""
+    _allowed(caller)
+    theirs = [db.get(User, o) for (o,) in db.query(WaterShare.owner_id).filter(WaterShare.viewer_id == caller.id)]
+    mine = {v for (v,) in db.query(WaterShare.viewer_id).filter(WaterShare.owner_id == caller.id)}
+    people = [u for u in db.query(User).order_by(User.name) if u.id != caller.id and u.has_health_access]
+    return {
+        "me": _water_stats(db, caller),
+        "others": [_water_stats(db, u) for u in theirs if u is not None and u.has_health_access],
+        "people": [{"name": u.name, "full_name": u.full_name, "sharing_with_them": u.id in mine,
+                    "they_share": any(t and t.id == u.id for t in theirs)} for u in people],
+    }
+
+
+class ShareIn(BaseModel):
+    name: str
+    on: bool
+
+
+def share_water(db: Session, owner: User, viewer: User, on: bool) -> None:
+    row = db.query(WaterShare).filter(WaterShare.owner_id == owner.id, WaterShare.viewer_id == viewer.id).first()
+    if on and row is None:
+        db.add(WaterShare(owner_id=owner.id, viewer_id=viewer.id))
+        db.commit()
+        try:
+            import push
+            push.send_push_to_user(db, viewer.name, "Water", f"{owner.full_name or owner.name} is sharing their water "
+                                   "with you - compare on the Water page.", url="/wellness")
+        except Exception as e:
+            print(f"[wellness] share push failed: {e}")
+    elif not on and row is not None:
+        db.delete(row)
+        db.commit()
+
+
+@router.post("/share", response_model=dict)
+def set_share(payload: ShareIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Let someone see your water days - or stop. Only your own water."""
+    _allowed(caller)
+    viewer = db.query(User).filter(User.name.ilike((payload.name or "").strip())).first()
+    if viewer is None or viewer.id == caller.id:
+        raise HTTPException(404, "No such person")
+    if payload.on and not viewer.has_health_access:
+        raise HTTPException(400, f"{viewer.name} doesn't have Water & alcohol")
+    share_water(db, caller, viewer, payload.on)
+    return compare(db, caller)

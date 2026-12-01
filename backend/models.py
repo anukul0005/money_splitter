@@ -2071,3 +2071,15 @@ class AlcoholDry(Base):
     start = Column(String(10), nullable=False)
     end = Column(String(10), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class WaterShare(Base):
+    """Owner lets viewer see their water days (wellness /compare) - water
+    only, never drinks. Each side decides for their own data."""
+    __tablename__ = "water_shares"
+    __table_args__ = (UniqueConstraint("owner_id", "viewer_id", name="ux_water_share"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    viewer_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
