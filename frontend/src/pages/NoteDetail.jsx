@@ -388,9 +388,20 @@ export default function NoteDetail() {
             <label className="block text-[11px] font-bold text-gray-600">Name
               <input value={title} onChange={(e) => setTitle(e.target.value)} className="input text-sm mt-1" />
             </label>
-            <p className="text-[11px] font-bold text-gray-600">Columns</p>
+            <p className="text-[11px] font-bold text-gray-600">Columns <span className="font-normal text-gray-400">· ↑ ↓ to change the order - each column's entries move with it</span></p>
             {cols.map((c, i) => (
               <div key={i} className="flex gap-2 items-center">
+                {/* move a column - its cells follow (colFrom says where each came from) */}
+                <div className="flex flex-col shrink-0">
+                  {[[-1, '↑', 'up'], [1, '↓', 'down']].map(([d, icon, word]) => (
+                    <button key={word} type="button" disabled={i + d < 0 || i + d >= cols.length} aria-label={`Move ${c} ${word}`}
+                      onClick={() => {
+                        const swap = (xs) => { const n = [...xs]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n }
+                        setCols(swap); setColFrom(swap)
+                      }}
+                      className="w-7 h-4 leading-none text-xs font-black text-gray-500 hover:text-brand-600 disabled:opacity-20">{icon}</button>
+                  ))}
+                </div>
                 <input value={c} onChange={(e) => setCols((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))} className="input text-xs py-1.5 flex-1" />
                 <button type="button" disabled={cols.length <= 1}
                   onClick={() => window.confirm(`Remove the "${c}" column and what's in it?`) && (setCols((cs) => cs.filter((_, j) => j !== i)), setColFrom((cs) => cs.filter((_, j) => j !== i)))}
