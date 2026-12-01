@@ -42,6 +42,7 @@ function Summary({ columns, rows, me, pick, onPick }) {
   const tent = columns.map((_, ci) => (numeric[ci] ? rows.reduce((t, r) => t + (String(r.cells[ci] || '').includes('*') ? num(r.cells[ci]) || 0 : 0), 0) : 0))
   const name = (n) => (n.toLowerCase() === (me || '').toLowerCase() ? 'You' : dn(n))
   const cellB = 'border border-amber-200 px-2 py-1.5'
+  const numCount = numeric.filter(Boolean).length
   return (
     <div className="card max-w-2xl space-y-3">
       {/* the totals, each in its own box */}
@@ -58,15 +59,21 @@ function Summary({ columns, rows, me, pick, onPick }) {
           </div>
         ))}
       </div>
-      {/* the same for each person who added rows */}
-      {/* Sized by the browser from what each column holds: a heading wraps
-          only between words (or after a comma), whatever it's renamed to */}
-      <table className="w-full table-auto text-xs border-collapse">
+      {/* the same for each person who added rows - every number column the
+          same width, headings wrapping only between words; when they don't
+          fit, this table scrolls sideways in its own box (the name stays put)
+          and the page itself never moves */}
+      <div className="overflow-x-auto overscroll-x-contain -mx-1 px-1">
+      <table className="w-full table-fixed text-xs border-collapse" style={{ minWidth: `${8.5 + numCount * 6.5}rem` }}>
+        <colgroup>
+          <col style={{ width: '5rem' }} /><col style={{ width: '3.5rem' }} />
+          {columns.map((c, ci) => numeric[ci] && <col key={c} style={{ width: '6.5rem' }} />)}
+        </colgroup>
         <thead>
           <tr className="bg-amber-50 text-[11px] text-gray-600 leading-tight">
-            <th className={`${cellB} text-left font-bold align-bottom`}>Added by</th>
+            <th className={`${cellB} text-left font-bold align-bottom sticky left-0 z-[1] bg-amber-50`}>Added by</th>
             <th className={`${cellB} text-right font-bold align-bottom`}>Rows</th>
-            {columns.map((c, ci) => numeric[ci] && <th key={c} className={`${cellB} text-right font-bold align-bottom [overflow-wrap:normal] [word-break:normal]`}>{soft(c)}</th>)}
+            {columns.map((c, ci) => numeric[ci] && <th key={c} className={`${cellB} text-right font-bold align-bottom [overflow-wrap:normal] [word-break:normal] hyphens-none`}>{soft(c)}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -75,19 +82,20 @@ function Summary({ columns, rows, me, pick, onPick }) {
             return (
               <tr key={who} onClick={() => onPick?.(pick === who.toLowerCase() ? '' : who.toLowerCase())}
                 className={`cursor-pointer hover:bg-amber-50 ${pick === who.toLowerCase() ? 'bg-amber-100' : ''}`} title="Show only their rows">
-                <td className={`${cellB} font-bold text-gray-800`}>{name(who)}</td>
+                <td className={`${cellB} font-bold text-gray-800 truncate sticky left-0 z-[1] ${pick === who.toLowerCase() ? 'bg-amber-100' : 'bg-white'}`}>{name(who)}</td>
                 <td className={`${cellB} text-right font-black text-gray-900 tabular-nums`}>{rs.length}</td>
                 {columns.map((c, ci) => numeric[ci] && <td key={c} className={`${cellB} text-right font-black text-gray-900 tabular-nums`}>{fmt(s2[ci])}</td>)}
               </tr>
             )
           })}
           <tr className="bg-amber-50">
-            <td className={`${cellB} font-black text-gray-900`}>Total</td>
+            <td className={`${cellB} font-black text-gray-900 sticky left-0 z-[1] bg-amber-50`}>Total</td>
             <td className={`${cellB} text-right font-black text-gray-900 tabular-nums`}>{rows.length}</td>
             {columns.map((c, ci) => numeric[ci] && <td key={c} className={`${cellB} text-right font-black text-gray-900 tabular-nums`}>{fmt(total[ci])}</td>)}
           </tr>
         </tbody>
       </table>
+      </div>
       <p className="text-[10px] text-gray-500">* after a number means tentative - it may go up or down.</p>
     </div>
   )
@@ -347,7 +355,7 @@ export default function NoteDetail() {
   const saveSharing = async () => { if (await save({ people: people.map((p) => p.name) })) setSharing(false) }
 
   return (
-    <div className="pb-24 md:pb-8">
+    <div className="pb-24 md:pb-8 overflow-x-clip max-w-full">
       <div className="bg-gradient-to-br from-field-800 to-field-950 text-white px-5 pt-10 md:pt-8 pb-5 border-b border-field-700">
         <div className="flex items-center justify-between gap-2">
           <button onClick={() => nav('/discuss')} className="text-slate-300/70 text-xs font-bold">‹ Discussions & notes</button>
