@@ -61,40 +61,65 @@ def _is_reminder_day(due: date, today: date) -> bool:
     return today > due and today.day == min(due.day, 28)
 
 
+def _dues(loan, owed: dict) -> list[tuple[date, float]]:
+    """What's owed on a loan and when: each open EMI with what's left of it,
+    or the whole of what's left by the loan's one due date."""
+    if owed["installments"]:
+        return [(date.fromisoformat(i["date"]), i["balance"]) for i in owed["installments"] if i["balance"] > 0.01]
+    d = owed["next_due_date"] or loan.due_date
+    return [(date.fromisoformat(d), owed["total_due"])] if d else []
+
+
 def run_loan_reminders(db, today: date) -> dict:
+    """One reminder per borrower and lender, not one per loan: on a reminder
+    day of any of their loans, everything due by that date - every loan and
+    EMI instalment then, anything overdue included - added up."""
     iso = today.isoformat()
     reminded, failed = [], []
+    pairs: dict[tuple[str, str], list] = {}
     for loan in db.query(Loan).all():
-        if loan.last_reminded == iso:
-            continue
         owed = outstanding(loan, today)
-        # An EMI loan is reminded about its next open instalment, not only
-        # about its final date.
-        due = date.fromisoformat(owed["next_due_date"] or loan.due_date)
-        if owed["total_due"] <= 0.01 or not _is_reminder_day(due, today):
+        if owed["total_due"] <= 0.01:
             continue
+        dues = _dues(loan, owed)
+        if dues:
+            pairs.setdefault((loan.borrower.lower(), loan.lender.lower()), []).append((loan, owed, dues))
+    for items in pairs.values():
+        # loans whose own next date makes today a reminder day
+        due_now = [min(d for d, _ in dues) for loan, _, dues in items
+                   if loan.last_reminded != iso and _is_reminder_day(min(d for d, _ in dues), today)]
+        if not due_now:
+            continue
+        by = max(due_now)
+        parts = [(loan, sum(a for d, a in dues if d <= by), min(d for d, _ in dues)) for loan, _, dues in items]
+        parts = [(loan, round(a, 2), first) for loan, a, first in parts if a > 0.01]
+        total = round(sum(a for _, a, _ in parts), 2)
+        loan0 = parts[0][0]
         try:
-            if today < due:
-                when = f"due on {due.strftime('%d %b %Y')}"
-            elif today == due:
+            first = min(f for _, _, f in parts)
+            if first < today:
+                when = f"due by {by.strftime('%d %b %Y')} - some of it overdue since {first.strftime('%d %b %Y')}"
+            elif by == today:
                 when = "due today"
             else:
-                when = f"overdue since {due.strftime('%d %b %Y')}"
-            extra = ""
-            if loan.has_interest and owed["interest"] > 0:
-                extra = (f" That includes ₹{owed['interest']:,.2f} interest "
-                         f"({loan.rate_pct:g}% a month, compounding).")
-            elif loan.has_interest and today <= due:
-                extra = f" Pay by the due date and no interest is charged; after it, {loan.rate_pct:g}% a month is added."
+                when = f"due by {by.strftime('%d %b %Y')}"
+            lines = [f"You owe {loan0.lender} ₹{total:,.2f}, {when}."]
+            if len(parts) > 1:
+                for loan, a, _ in parts:
+                    what = loan.note or f"loan of ₹{float(loan.principal):,.0f}"
+                    lines.append(f"• ₹{a:,.2f} - {what}")
+            interest = [loan for loan, _, _ in parts if loan.has_interest]
+            if interest:
+                lines.append("Pay by the due date and no interest is charged; after it, interest is added.")
             send_notice(
-                db, loan.borrower, f"Reminder: ₹{owed['total_due']:,.2f} owed to {loan.lender}",
-                [f"You owe {loan.lender} ₹{owed['total_due']:,.2f}, {when}.{extra}"],
-                f"You owe {loan.lender} ₹{owed['total_due']:,.2f} ({when})",
+                db, loan0.borrower, f"Reminder: ₹{total:,.2f} owed to {loan0.lender} {when}",
+                lines, f"You owe {loan0.lender} ₹{total:,.2f} ({when})",
             )
-            loan.last_reminded = iso
+            for loan, _, _ in parts:
+                loan.last_reminded = iso
             db.commit()
-            reminded.append(f"{loan.borrower}->{loan.lender}")
+            reminded.append(f"{loan0.borrower}->{loan0.lender}")
         except Exception as e:  # pragma: no cover
             db.rollback()
-            failed.append(f"loan {loan.id}: {e}")
+            failed.append(f"loans {[l.id for l, _, _ in parts]}: {e}")
     return {"loan_reminders_sent": reminded, "loan_reminders_failed": failed}
