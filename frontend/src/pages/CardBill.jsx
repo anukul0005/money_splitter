@@ -7,6 +7,8 @@ import {
 import Dropdown from '../components/Dropdown'
 import { PassOnSheet, emiOf, passable } from '../components/PassOn'
 import { cardLineToGroup } from '../api'
+import { useUser } from '../UserContext'
+import { dn } from '../utils/displayName'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
@@ -165,7 +167,114 @@ function SpendStats({ spends, from, to }) {
   )
 }
 
+// People's colours on the "who pays" bar - fixed order, yours always orange
+const WHO_COLORS = ['#0284c7', '#7c3aed', '#059669', '#d97706', '#db2777', '#475569']
+
+/**
+ * What of this bill's spends is whose: passed on to someone (a loan - their
+ * EMI instalments included), their share of a spend put in a group, and the
+ * rest - yours. A purchase that went on EMI counts only what this bill
+ * charges; what's passed on of it beyond that comes in later bills.
+ */
+function WhoPays({ d, kept, me }) {
+  const lc = (n) => (n || '').toLowerCase()
+  const people = {}     // name -> { loans, groups, later, lines }
+  const P = (n) => (people[n] ||= { loans: 0, groups: 0, later: 0, lines: 0 })
+  let alone = 0, inGroups = 0, fees = 0
+  for (const x of kept) {
+    if (x.type !== 'debit') continue
+    const line = String(d.transactions.indexOf(x))
+    const eff = Math.max(0, x.amount - (x.on_emi || 0))
+    if (x.category === 'Card fees & interest') { fees += eff; continue }
+    const sent = d.transfers?.[line] || []
+    const covered = d.emi_covered?.[line]
+    const grp = d.in_groups?.[line]
+    if (sent.length) {
+      const total = sent.reduce((a, t) => a + t.amount, 0)
+      const onBill = Math.min(total, eff)
+      for (const t of sent) {
+        const p = P(t.to)
+        const here = total ? onBill * (t.amount / total) : 0
+        p.loans += here; p.later += t.amount - here; p.lines += 1
+      }
+      alone += eff - onBill
+    } else if (covered) {
+      const p = P(covered.to); p.loans += eff; p.lines += 1
+    } else if (grp?.shares && Object.keys(grp.shares).length) {
+      const sum = Object.values(grp.shares).reduce((a, v) => a + v, 0) || 1
+      for (const [n, v] of Object.entries(grp.shares)) {
+        const part = eff * (v / sum)
+        if (lc(n) === lc(me)) inGroups += part
+        else { const p = P(n); p.groups += part; p.lines += 1 }
+      }
+    } else {
+      alone += eff
+    }
+  }
+  const rows = Object.entries(people).map(([name, v]) => ({ name, ...v, total: v.loans + v.groups }))
+    .filter((r) => r.total > 0.5 || r.later > 0.5).sort((a, b) => b.total - a.total)
+  const theirs = rows.reduce((a, r) => a + r.total, 0)
+  const mine = alone + inGroups + fees
+  const all = theirs + mine
+  if (!rows.length || all < 1) return null
+  const pct = (v) => (all ? Math.round((v / all) * 100) : 0)
+  const color = (i) => WHO_COLORS[i % WHO_COLORS.length]
+  return (
+    <div className="card space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <Label>Who pays this bill</Label>
+        <span className="text-[11px] text-gray-500">{INR(Math.round(all))} of spends</span>
+      </div>
+      <div className="flex h-3 w-full overflow-hidden rounded-sm bg-gray-100 gap-[2px]">
+        <div style={{ width: `${(mine / all) * 100}%`, background: '#ea580c' }} title={`You ${INR(Math.round(mine))}`} />
+        {rows.map((r, i) => r.total > 0.5 && (
+          <div key={r.name} style={{ width: `${(r.total / all) * 100}%`, background: color(i) }} title={`${dn(r.name)} ${INR(Math.round(r.total))}`} />
+        ))}
+      </div>
+      <div className="divide-y divide-amber-100 border border-amber-100 rounded-md">
+        <div className="flex items-start justify-between gap-3 px-3 py-2">
+          <span className="min-w-0">
+            <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+              <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: '#ea580c' }} />Your share
+            </span>
+            <span className="block text-[10px] text-gray-500 mt-0.5">
+              {[alone > 0.5 && `${INR(Math.round(alone))} just yours`, inGroups > 0.5 && `${INR(Math.round(inGroups))} your share in groups`,
+                fees > 0.5 && `${INR(Math.round(fees))} fees & interest`].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <span className="text-right shrink-0">
+            <span className="block text-sm font-black text-gray-900">{INR(Math.round(mine))}</span>
+            <span className="block text-[10px] text-gray-400">{pct(mine)}%</span>
+          </span>
+        </div>
+        {rows.map((r, i) => (
+          <div key={r.name} className="flex items-start justify-between gap-3 px-3 py-2">
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5 text-sm font-bold text-gray-900">
+                <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: color(i) }} />{dn(r.name)}
+              </span>
+              <span className="block text-[10px] text-gray-500 mt-0.5">
+                {[r.loans > 0.5 && `${INR(Math.round(r.loans))} passed on`, r.groups > 0.5 && `${INR(Math.round(r.groups))} share in groups`,
+                  r.later > 0.5 && `+ ${INR(Math.round(r.later))} in EMIs on later bills`].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+            <span className="text-right shrink-0">
+              <span className="block text-sm font-black text-gray-900">{INR(Math.round(r.total))}</span>
+              <span className="block text-[10px] text-gray-400">{pct(r.total)}%</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="text-[10px] text-gray-400">
+        Others owe you {INR(Math.round(theirs))} of this bill - through the loans you passed on and their shares of spends in groups.
+        Payments and refunds on the bill aren't part of this.
+      </p>
+    </div>
+  )
+}
+
 function BillBreakup({ billId: id }) {
+  const me = useUser()?.name
   const nav = useNavigate()
   const [passing, setPassing] = useState(null)     // { x, line } - the spend being passed on
   // Filing a spend yourself: the line being re-filed, and the list to pick from
@@ -356,6 +465,8 @@ function BillBreakup({ billId: id }) {
             </p>
           )}
         </div>
+
+        <WhoPays d={d} kept={kept} me={me} />
 
         <SpendStats spends={kept.filter(isSpend)} from={s.period_from} to={s.period_to} />
 

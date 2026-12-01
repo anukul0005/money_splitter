@@ -778,6 +778,32 @@ def _in_groups(db: Session, bill_id: int, caller: User | None = None, txns: list
                 g = db.get(Group, e.group_id)
                 out[str(i)] = {"group_id": g.id, "group": g.name, "expense_id": e.id,
                                "matched": e.title or e.venue or "an expense"}
+    # each one's split: name -> share, for the bill's "who pays" breakup
+    for v in out.values():
+        v["shares"] = _expense_shares(db, db.get(Expense, v["expense_id"]))
+    return out
+
+
+def _expense_shares(db: Session, e) -> dict:
+    import json
+    from models import Group
+    from routers.stats import _member_share
+    if e is None:
+        return {}
+    if e.split_json:
+        try:
+            return {k: round(float(v), 2) for k, v in json.loads(e.split_json).items() if float(v) > 0}
+        except (ValueError, TypeError, AttributeError):
+            pass
+    names = [p.strip() for p in (e.participants or "").split(",") if p.strip()]
+    if not names:
+        g = db.get(Group, e.group_id)
+        names = [m.name for m in g.members] if g else []
+    out = {}
+    for n in names:
+        s = _member_share(e, n)
+        if s:
+            out[n] = round(float(s), 2)
     return out
 
 
