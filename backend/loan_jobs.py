@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from emailer import send_notice
+from emailer import breakdown_table, send_notice
 from loan_calc import outstanding
 from models import Loan, RecurringBill, RecurringCharge
 
@@ -70,6 +70,63 @@ def _dues(loan, owed: dict) -> list[tuple[date, float]]:
     return [(date.fromisoformat(d), owed["total_due"])] if d else []
 
 
+def _inr(n: float) -> str:
+    """₹1,42,953.14 - Indian grouping, paise only when there are any."""
+    neg = n < 0
+    n = abs(round(n, 2))
+    whole, paise = int(n), round((n - int(n)) * 100)
+    s = str(whole)
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            groups.insert(0, head)
+        s = ",".join(groups) + "," + tail
+    return f"{'-' if neg else ''}₹{s}" + (f".{paise:02d}" if paise else "")
+
+
+def _rows(loan, owed: dict, by: date, today: date) -> list[dict]:
+    """A loan's lines in a reminder's breakdown: each EMI due by `by` (which
+    one of how many, and what's left after), or the loan's one amount (lent
+    when, paid so far, interest)."""
+    note = (loan.note or "").split(" · ")
+    what = note[0].strip().lstrip("#").strip() or f"Loan of {_inr(float(loan.principal))}"
+    rest = " · ".join(x.strip() for x in note[1:3] if x.strip())
+    fmt = lambda d: d.strftime("%d %b %Y")
+    insts = owed["installments"]
+    if insts:
+        n = len(insts)
+        out = []
+        upto = [(k, i) for k, i in enumerate(insts) if i["balance"] > 0.01 and date.fromisoformat(i["date"]) <= by]
+        later = round(sum(i["balance"] for i in insts if i["balance"] > 0.01 and date.fromisoformat(i["date"]) > by), 2)
+        later_n = sum(1 for i in insts if i["balance"] > 0.01 and date.fromisoformat(i["date"]) > by)
+        for j, (k, i) in enumerate(upto):
+            d = date.fromisoformat(i["date"])
+            part = f" (₹{i['amount'] - i['balance']:,.0f} of it paid)" if i["amount"] - i["balance"] > 0.5 else ""
+            sub = [f"EMI {k + 1} of {n}{part}"]
+            if rest:
+                sub.append(rest)
+            if j == len(upto) - 1 and later_n:
+                sub.append(f"{later_n} more EMI{'s' if later_n > 1 else ''} after this, {_inr(later)} in all")
+            out.append({"what": what, "sub": " · ".join(sub), "when": ("Overdue since " if d < today else "") + fmt(d),
+                        "late": d < today, "amount": _inr(i["balance"]), "later": later if j == len(upto) - 1 else 0})
+        return out
+    d = date.fromisoformat(owed["next_due_date"] or loan.due_date)
+    paid = float(loan.principal) - owed["principal_remaining"]
+    sub = [f"Lent {_inr(float(loan.principal))}" + (f" on {fmt(date.fromisoformat(loan.start_date))}" if loan.start_date else "")]
+    if paid > 0.5:
+        sub.append(f"{_inr(paid)} paid so far")
+    if owed["interest"] > 0.01:
+        sub.append(f"includes {_inr(owed['interest'])} interest")
+    if rest:
+        sub.append(rest)
+    return [{"what": what, "sub": " · ".join(sub), "when": ("Overdue since " if d < today else "") + fmt(d),
+             "late": d < today, "amount": _inr(owed["total_due"]), "later": 0}]
+
+
 def run_loan_reminders(db, today: date) -> dict:
     """One reminder per borrower and lender, not one per loan: on a reminder
     day of any of their loans, everything due by that date - every loan and
@@ -93,6 +150,7 @@ def run_loan_reminders(db, today: date) -> dict:
         by = max(due_now)
         parts = [(loan, sum(a for d, a in dues if d <= by), min(d for d, _ in dues)) for loan, _, dues in items]
         parts = [(loan, round(a, 2), first) for loan, a, first in parts if a > 0.01]
+        owed_of = {loan.id: owed for loan, owed, _ in items}
         total = round(sum(a for _, a, _ in parts), 2)
         loan0 = parts[0][0]
         try:
@@ -103,17 +161,26 @@ def run_loan_reminders(db, today: date) -> dict:
                 when = "due today"
             else:
                 when = f"due by {by.strftime('%d %b %Y')}"
-            lines = [f"You owe {loan0.lender} ₹{total:,.2f}, {when}."]
-            if len(parts) > 1:
-                for loan, a, _ in parts:
-                    what = loan.note or f"loan of ₹{float(loan.principal):,.0f}"
-                    lines.append(f"• ₹{a:,.2f} - {what}")
+            lines = [f"You owe {loan0.lender} {_inr(total)}, {when}. Here's what it's made of:"]
+            rows = []
+            for loan, _, _ in parts:
+                rows += _rows(loan, owed_of[loan.id], by, today)
             interest = [loan for loan, _, _ in parts if loan.has_interest]
+            after = []
+            later = sum(r["later"] for r in rows)
+            if later > 0.01:
+                after.append(f"After this, {_inr(later)} more comes due in later EMIs.")
             if interest:
-                lines.append("Pay by the due date and no interest is charged; after it, interest is added.")
+                after.append("Pay by the due date and no interest is charged; after it, interest is added.")
+            text = "\n".join(f"- {r['what']}: {r['amount']}, {r['when']}" + (f" ({r['sub']})" if r.get("sub") else "")
+                             for r in rows) + f"\nTotal due: {_inr(total)}"
+            from html import escape
             send_notice(
-                db, loan0.borrower, f"Reminder: ₹{total:,.2f} owed to {loan0.lender} {when}",
-                lines, f"You owe {loan0.lender} ₹{total:,.2f} ({when})",
+                db, loan0.borrower, f"Reminder: {_inr(total)} owed to {loan0.lender} {when}",
+                lines, f"You owe {loan0.lender} {_inr(total)} ({when})",
+                extra_html=breakdown_table(rows, _inr(total)) + "".join(
+                    f'<p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#64748b;">{escape(a)}</p>' for a in after),
+                extra_text=text + "".join(f"\n\n{a}" for a in after),
             )
             for loan, _, _ in parts:
                 loan.last_reminded = iso

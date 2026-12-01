@@ -82,7 +82,8 @@ MONO = "'IBM Plex Mono', 'Courier New', Courier, monospace"
 
 def _layout(heading: str, lines: list[str], button_url: str = "",
             button_label: str = "", highlight: str = "",
-            footer: str = "Sent automatically by Settle because you're in this group.") -> str:
+            footer: str = "Sent automatically by Settle because you're in this group.",
+            extra_html: str = "") -> str:
     """One Settle-branded HTML email, deliberately restrained.
 
     Table-based with every style inlined, which looks archaic next to the
@@ -152,6 +153,7 @@ def _layout(heading: str, lines: list[str], button_url: str = "",
                  letter-spacing:-0.01em;color:{INK};">{heading}</h1>
       {highlight_html}
       {body_html}
+      {extra_html}
       {link_html}
     </td></tr>
     <tr><td style="padding:22px 4px 0;font-family:{FONT};font-size:12px;
@@ -820,8 +822,30 @@ def notify_added_to_group_bg(group_id: int, actor_name: str, added_names: list[s
         db.close()
 
 
+def breakdown_table(rows: list[dict], total: str) -> str:
+    """A breakdown in an email: rows of {what, sub, when, amount, late} and a
+    total line - inline-styled table, as everything here (see _layout)."""
+    cell = f"padding:10px 8px;border-bottom:1px solid {BORDER};vertical-align:top;font-size:14px;color:{BODY_TEXT};"
+    head = f"padding:6px 8px;border-bottom:2px solid {BORDER};font-size:11px;letter-spacing:1px;text-transform:uppercase;color:{MUTED};text-align:left;"
+    body = "".join(
+        f'<tr><td style="{cell}"><div style="font-weight:600;color:{INK};">{escape(r["what"])}</div>'
+        + (f'<div style="font-size:12px;color:{MUTED};margin-top:2px;">{escape(r["sub"])}</div>' if r.get("sub") else "")
+        + f'</td><td style="{cell}white-space:nowrap;{"color:#dc2626;font-weight:600;" if r.get("late") else ""}">{escape(r["when"])}</td>'
+        f'<td style="{cell}text-align:right;white-space:nowrap;font-weight:600;color:{INK};">{escape(r["amount"])}</td></tr>'
+        for r in rows)
+    return (
+        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+        f'style="border-collapse:collapse;margin:0 0 20px;border:1px solid {BORDER};">'
+        f'<tr><th style="{head}">What</th><th style="{head}">Due</th><th style="{head}text-align:right;">Amount</th></tr>'
+        f'{body}'
+        f'<tr><td colspan="2" style="padding:10px 8px;font-size:14px;font-weight:700;color:{INK};background:{CANVAS};">Total due</td>'
+        f'<td style="padding:10px 8px;font-size:15px;font-weight:700;color:{INK};text-align:right;white-space:nowrap;background:{CANVAS};">{escape(total)}</td></tr>'
+        f'</table>')
+
+
 def send_notice(db, name: str, subject: str, lines: list[str], push_body: str,
-                url: str = "/loans", button_label: str = "Open in Settle") -> None:
+                url: str = "/loans", button_label: str = "Open in Settle", extra_html: str = "",
+                extra_text: str = "") -> None:
     """One plain notification to one person - email if they have one, push
     if they've enabled it, independently, the same rule the group
     notifications follow. `lines` are plain text; escaped here for the HTML
@@ -831,10 +855,10 @@ def send_notice(db, name: str, subject: str, lines: list[str], push_body: str,
         link = f"{get_settings().frontend_url}{url}"
         try:
             _send(
-                email, subject, "\n\n".join(lines) + f"\n\n{button_label}: {link}",
+                email, subject, "\n\n".join(lines) + (f"\n\n{extra_text}" if extra_text else "") + f"\n\n{button_label}: {link}",
                 _layout(subject, [escape(l) for l in lines],
                         button_url=link, button_label=button_label,
-                        footer="Sent automatically by Settle."),
+                        footer="Sent automatically by Settle.", extra_html=extra_html),
             )
         except Exception as e:
             print(f"[email] send_notice error: {e}")
