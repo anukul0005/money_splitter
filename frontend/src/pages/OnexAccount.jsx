@@ -2,6 +2,88 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { onexView, onexAddBalance, onexDeleteBalance, onexSetTargets } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
+import { Chart, LineElement, LineController, PointElement, CategoryScale, LinearScale, Tooltip, Filler } from 'chart.js'
+import { Line } from 'react-chartjs-2'
+
+Chart.register(LineElement, LineController, PointElement, CategoryScale, LinearScale, Tooltip, Filler)
+const TICK_FONT = { size: 10, family: "Num, 'IBM Plex Sans', system-ui, sans-serif" }
+const kInr = (v) => (Math.abs(v) >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : Math.abs(v) >= 1000 ? `₹${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `₹${v}`)
+const RANGES = [['7', '7D'], ['30', '30D'], ['90', '90D'], ['all', 'All']]
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** The balance day by day (a day nobody wrote one keeps the day before's),
+ *  with the daily target's pace from the start of the range, dashed. */
+function BalanceChart({ days, targets }) {
+  const [range, setRange] = useState('30')
+  if (days.length < 2) return null
+  const close = Object.fromEntries(days.map((x) => [x.day, x.close]))
+  const first = new Date(`${days[days.length - 1].day}T00:00:00`)
+  const last = new Date(`${days[0].day}T00:00:00`)
+  const series = []
+  let carry = null
+  for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const k = iso(d)
+    if (close[k] != null) carry = close[k]
+    series.push({ day: k, v: carry })
+  }
+  const shown = range === 'all' ? series : series.slice(-Number(range))
+  const start = shown[0].v
+  const pace = targets.daily == null ? null : shown.map((_, i) => Math.round(
+    targets.daily_unit === 'pct' ? start * (1 + targets.daily / 100) ** i : start + targets.daily * i))
+  const labels = shown.map((x) => new Date(`${x.day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }))
+  const change = shown[shown.length - 1].v - start
+
+  return (
+    <div className="card space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
+          <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Balance over time</p>
+          <p className={`text-[11px] font-bold ${change >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            {signed(change)} over {shown.length === series.length && range === 'all' ? 'all time' : `${shown.length} days`}
+          </p>
+        </div>
+        <div className="flex rounded-lg border border-amber-200 overflow-hidden shrink-0">
+          {RANGES.map(([v, l]) => (
+            <button key={v} onClick={() => setRange(v)}
+              className={`px-2 py-1 text-[10px] font-black ${range === v ? 'bg-brand-400 text-white' : 'bg-white text-gray-500'}`}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="relative h-48">
+        <Line
+          data={{
+            labels,
+            datasets: [
+              { label: 'Balance', data: shown.map((x) => x.v), borderColor: '#f97316', borderWidth: 2, tension: 0.25,
+                backgroundColor: 'rgba(249,115,22,0.08)', fill: true,
+                pointRadius: shown.length > 31 ? 0 : 2.5, pointHoverRadius: 4, pointBackgroundColor: '#f97316' },
+              ...(pace ? [{ label: 'Target pace', data: pace, borderColor: '#94a3b8', borderWidth: 1.5, borderDash: [4, 4],
+                pointRadius: 0, pointHoverRadius: 3, fill: false, tension: 0 }] : []),
+            ],
+          }}
+          options={{
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}: ${INR(c.raw)}` } },
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { font: TICK_FONT, maxTicksLimit: 6, maxRotation: 0 } },
+              y: { grid: { color: '#f1f5f9' }, border: { display: false }, ticks: { font: TICK_FONT, maxTicksLimit: 5, callback: (v) => kInr(v) } },
+            },
+          }}
+        />
+      </div>
+      {pace && (
+        <div className="flex gap-3 text-[10px] font-semibold text-gray-500">
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-brand-400" />Balance</span>
+          <span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-gray-400" />Daily target pace</span>
+        </div>
+      )}
+    </div>
+  )
+}
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const signed = (n) => `${n >= 0 ? '+' : '−'}${INR(Math.abs(n))}`
@@ -167,6 +249,8 @@ export default function OnexAccount() {
                   )} />
               </div>
             )}
+
+            <BalanceChart days={d.days} targets={t} />
 
             {/* Day by day */}
             {d.days.length > 0 && (

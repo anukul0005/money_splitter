@@ -99,7 +99,7 @@ def _view(db: Session, user: User) -> dict:
             "targets": t, "today": period(day0, t["daily"], t["daily_unit"]),
             "month": {**period(month0, t["monthly"], t["monthly_unit"]), "name": now.strftime("%B"),
                       "days_left": left, "projected": projected},
-            "days": days[:60],
+            "days": days[:400],
             "entries": [{"id": r.id, "amount": r.amount, "note": r.note, "at": r.at.isoformat()} for r in reversed(rows[-50:])]}
 
 

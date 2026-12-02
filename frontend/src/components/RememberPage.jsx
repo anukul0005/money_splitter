@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { pagesAbove } from '../utils/parentPage'
 
 /**
  * Opening the app again (after closing it, or after a redeploy reloads it)
@@ -21,12 +22,26 @@ export default function RememberPage() {
   useEffect(() => {
     let restored = false
     try { restored = sessionStorage.getItem(SESSION) === '1'; sessionStorage.setItem(SESSION, '1') } catch { /* private mode */ }
+    const here = loc.pathname + loc.search
+    let target = here
     if (!restored && (loc.pathname === '/' || NOT_KEPT.includes(loc.pathname))) {
       let last = null
       try { last = localStorage.getItem(KEY) } catch { /* private mode */ }
-      const here = loc.pathname + loc.search
-      if (last && last !== here) nav(last, { replace: true })
-      else if (NOT_KEPT.includes(loc.pathname)) nav('/', { replace: true })
+      if (last) target = last
+      else if (NOT_KEPT.includes(loc.pathname)) target = '/'
+    }
+    // Opened straight onto a page (restored, a notification, a refresh) with
+    // nothing behind it: ← Back and the phone's back did nothing, or closed
+    // the app. The pages above it go in underneath - /groups/12 has Groups
+    // then Home behind it - so back walks up to Home.
+    const first = (window.history.state?.idx ?? 0) === 0
+    const above = first ? pagesAbove(target) : []
+    if (above.length) {
+      nav(above[0], { replace: true })
+      above.slice(1).forEach((p) => nav(p))
+      nav(target)
+    } else if (target !== here) {
+      nav(target, { replace: true })
     }
   }, [])
 
