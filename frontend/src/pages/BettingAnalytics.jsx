@@ -1691,6 +1691,11 @@ export default function BettingAnalytics() {
               My bets ›
             </button>
           )}
+          {hasBetAccess(me) && (
+            <button onClick={() => nav('/1x')} className="px-2 py-1 rounded-md border border-amber-300 bg-white text-[11px] font-bold text-brand-600 whitespace-nowrap">
+              1x account ›
+            </button>
+          )}
         </div>
         {sport === 'football' ? (
           <>

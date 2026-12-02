@@ -10,6 +10,7 @@ import {
 } from '../api'
 import Dropdown from './Dropdown'
 import DatePicker from './DatePicker'
+import MerchantQuiz from './MerchantQuiz'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const ord = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th')}`
@@ -537,6 +538,7 @@ function PayForm({ cards, cardId, setCardId, busy, onSave, onClose }) {
  * before) are still used on the server when a bill is only in a PDF.
  */
 export default function CreditCards({ initialMsg = '' }) {
+  const [quizTick, setQuizTick] = useState(0)     // a merchant identified: the month's charts read again
   const [gmail, setGmail] = useState(null)
   const [bankOptions, setBankOptions] = useState([])
   const [cards, setCards] = useState(null)
@@ -625,7 +627,8 @@ export default function CreditCards({ initialMsg = '' }) {
       {error && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2">{error}</p>}
 
       {cards?.length > 0 && <CardsDashboard cards={cards} colorOf={colorOf} onPay={openPay} />}
-      {cards?.length > 0 && <MonthInsights cards={cards} colorOf={colorOf} />}
+      {cards?.length > 0 && <MerchantQuiz onAnswered={() => setQuizTick((n) => n + 1)} />}
+      {cards?.length > 0 && <MonthInsights key={quizTick} cards={cards} colorOf={colorOf} />}
 
       {cards === null && <p className="text-xs text-gray-400 text-center py-4">Loading…</p>}
       {cards?.length === 0 && !adding && <p className="text-sm text-gray-400 text-center py-8">No cards yet</p>}

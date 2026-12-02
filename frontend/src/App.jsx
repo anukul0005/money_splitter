@@ -15,6 +15,7 @@ import LedgerImport      from './pages/LedgerImport'
 import MyBottles         from './pages/MyBottles'
 import BettingAnalytics  from './pages/BettingAnalytics'
 import MyBets            from './pages/MyBets'
+import OnexAccount from './pages/OnexAccount'
 import PnlDashboard      from './pages/PnlDashboard'
 import FootballTeams from './pages/FootballTeams'
 import FootballMatch from './pages/FootballMatch'
@@ -191,6 +192,7 @@ export default function App() {
                     <Route path="/betting/match" element={<TennisMatch />} />
                     <Route path="/betting/badminton-match" element={<BadmintonMatch />} />
                     {hasBetAccess(user) && <Route path="/my-bets" element={<MyBets />} />}
+                    {hasBetAccess(user) && <Route path="/1x" element={<OnexAccount />} />}
                     <Route path="/betting/pnl" element={<PnlDashboard />} />
                     <Route path="/football/teams" element={<FootballTeams />} />
                     <Route path="/football/match" element={<FootballMatch />} />

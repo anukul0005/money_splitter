@@ -10,7 +10,7 @@ function HistoryIcon() { return <svg className="w-4 h-4" fill="none" stroke="cur
 
 // Sports is the main feature (the sports section, or the news for those
 // without it); History is the small link at the foot.
-const SPORTS_PATHS = ['/betting', '/football', '/my-bets', '/tennis']
+const SPORTS_PATHS = ['/betting', '/football', '/my-bets', '/1x', '/tennis']
 const itemsFor = (user) => [
   { to: '/',        label: 'Home',        icon: HomeIcon,    exact: true },
   { to: '/recommend', label: 'Recommend', icon: SparkIcon,  exact: false },

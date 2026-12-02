@@ -6,6 +6,7 @@ from routers import (
     groups, expenses, settlements, stats, users, payments, activity, recommend,
     food, knowledge_api, forecast, cron, receipts, push, loans, gmail_auth,
     credit_cards, payment_claims, nudges, ledger, drinks, tennis, bets, badminton, hockey, football, picks, recipes, ask, salary, discussions, lessons, gplaces, treats, notes, wellness,
+    sync_reminder, onex,
 )
 
 
@@ -163,6 +164,8 @@ app.include_router(gplaces.router)
 app.include_router(treats.router)
 app.include_router(notes.router)
 app.include_router(wellness.router)
+app.include_router(sync_reminder.router)
+app.include_router(onex.router)
 
 
 @app.get("/health")

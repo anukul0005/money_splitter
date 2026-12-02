@@ -6,7 +6,7 @@ import { isAdmin, isAnalyticsUser } from '../UserContext'
 // inside any group, so the bar is just the main pages, all alike. Sports is
 // the main feature: the sports section for the sports people, the news for
 // everyone else; History lives in the Account menu.
-const SPORTS_PATHS = ['/betting', '/football', '/my-bets', '/tennis']
+const SPORTS_PATHS = ['/betting', '/football', '/my-bets', '/1x', '/tennis']
 const itemsFor = (user) => [
   { to: '/',          label: 'Home',      icon: HomeIcon },
   { to: '/recommend', label: 'Recommend', icon: CompassIcon },

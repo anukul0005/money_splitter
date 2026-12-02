@@ -899,6 +899,9 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
     # learnt during this import re-filed or named (merchant_memory).
     created_ids = [e.id for e in created]
     created_ids += [i for i in merchant_memory.touched(db) if i not in set(created_ids)]
+    # This month's "sync your statements" reminder is done (routers/sync_reminder.py)
+    from routers import sync_reminder
+    sync_reminder.record(db, caller.id, source)
     db.commit()
 
     return {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getGroups, getOverview, getUserSummary, getUserGroupBalances, getFriends, getLoans, betsPromos } from '../api'
+import { getGroups, getOverview, getUserSummary, getUserGroupBalances, getFriends, getLoans, betsPromos, getSyncReminder, markSyncDone } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { useUser, isAdmin, hasBetAccess, hasHealthAccess } from '../UserContext'
 import { buildMasterGroups } from '../utils/masterGroups'
@@ -66,6 +66,11 @@ export default function Home() {
     if (!hasBetAccess(user)) return
     betsPromos().then((r) => setFridayAsk(r.data.pending.length > 0)).catch(() => {})
   }, [user?.name])
+
+  // From the 1st of each month until it's done: sync last month's PhonePe / bank statements
+  const [syncAsk, setSyncAsk] = useState(null)
+  useEffect(() => { getSyncReminder().then((r) => setSyncAsk(r.data.pending ? r.data : null)).catch(() => {}) }, [user?.name])
+  const syncDone = () => { setSyncAsk(null); markSyncDone().catch(() => {}) }
 
   useEffect(() => {
     const onChanged = () => load()
@@ -185,6 +190,22 @@ export default function Home() {
       <div className="px-5 mt-5 space-y-5">
         {/* A meal of this week's plan that's over and not logged yet */}
         <MealCheck />
+
+        {syncAsk && (
+          <div className="card bg-amber-50 border-brand-400 space-y-2.5">
+            <div className="flex items-start gap-3">
+              <span className="text-xl">🔄</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-black text-gray-900">Sync your statements for {syncAsk.for_month}</span>
+                <span className="block text-[11px] text-gray-600">Upload this month's PhonePe and bank statements so {syncAsk.for_month}'s spending is complete. You'll be reminded every day until it's done.</span>
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => nav('/add')} className="btn-primary !w-auto flex-1 py-2 text-xs">Sync now</button>
+              <button onClick={syncDone} className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-gray-600">I've done it</button>
+            </div>
+          </div>
+        )}
 
         {fridayAsk && (
           <button onClick={() => nav('/my-bets')}

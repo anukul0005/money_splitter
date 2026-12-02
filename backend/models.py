@@ -2083,3 +2083,55 @@ class WaterShare(Base):
     owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     viewer_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SyncReminder(Base):
+    """The monthly "sync your PhonePe / bank statements" reminder, one row
+    per person: the IST month ("YYYY-MM") it was last done for, how (a
+    statement import names its app; "marked" is the person saying so), and
+    the day the last push went out - from the 1st it is pushed once a day
+    until that month is done (routers/sync_reminder.py)."""
+    __tablename__ = "sync_reminders"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    month = Column(String(7), nullable=True)
+    done_at = Column(DateTime(timezone=True), nullable=True)
+    done_via = Column(String(60), nullable=True)
+    last_push = Column(String(10), nullable=True)
+
+
+class MerchantSkip(Base):
+    """A card merchant the person said they don't know either - the
+    questionnaire (credit_cards /unknown-merchants) stops asking about it."""
+    __tablename__ = "merchant_skips"
+    __table_args__ = (UniqueConstraint("user_id", "merchant_key", name="ux_merchant_skip"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    merchant_key = Column(String(200), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class OnexBalance(Base):
+    """The 1xbet account balance as the person writes it down, at a moment -
+    the /1x page's history (routers/onex.py)."""
+    __tablename__ = "onex_balances"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount = Column(Float, nullable=False)
+    note = Column(String(200), nullable=True)
+    at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
+class OnexTarget(Base):
+    """How much the 1xbet balance should grow: per day and per month, each
+    in rupees or as a percent of the balance the period started with."""
+    __tablename__ = "onex_targets"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    daily = Column(Float, nullable=True)
+    daily_unit = Column(String(3), nullable=False, default="inr")     # inr | pct
+    monthly = Column(Float, nullable=True)
+    monthly_unit = Column(String(3), nullable=False, default="inr")
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

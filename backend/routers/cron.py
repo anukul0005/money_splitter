@@ -280,6 +280,13 @@ def daily_jobs(db: Session) -> dict:
         except RuntimeError:
             pass                                  # one already running
 
+    # From the 1st, a push a day until this month's statements are synced
+    from routers import sync_reminder
+    try:
+        sync_pushes = sync_reminder.push_due(db, today)
+    except Exception as e:  # pragma: no cover
+        sync_pushes = [f"failed: {e}"]
+
     # Yesterday's spending, for whoever turned it on (User.daily_summary).
     from daily_summary import summarise
     summaries_sent, summaries_failed = [], []
@@ -295,7 +302,7 @@ def daily_jobs(db: Session) -> dict:
             db.rollback()
             summaries_failed.append(f"{user.name}: {e}")
 
-    return {"date": iso_today, "birthdays_today": sent, **loan_summary, "card_sync": "started", "tennis_sync": "started",
+    return {"date": iso_today, "birthdays_today": sent, **loan_summary, "card_sync": "started", "sync_reminders": sync_pushes, "tennis_sync": "started",
             "daily_summaries_sent": summaries_sent, "daily_summaries_failed": summaries_failed,
             "skipped_no_email": skipped_no_email, "failed": failed,
             "memories_sent": memory_groups, "memories_failed": memory_failed,

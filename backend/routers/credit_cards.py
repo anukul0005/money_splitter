@@ -5,6 +5,7 @@ card_bills.py. Lives alongside /loans as its own section of the same page.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -529,6 +530,114 @@ def set_line_category(bill_id: int, line: int, payload: LineCategory, db: Sessio
                           caller.name, shared=not re.match(r"\s*upi", t["description"], re.I))
     db.commit()
     return {"ok": True, "merchant": card_details.merchant_name(t["description"])}
+
+
+# Categories that say the AI and the rules couldn't tell what a merchant is
+_UNKNOWN = {"Other", "Small vendors", "One-off payments"}
+
+
+class MerchantAnswer(BaseModel):
+    key: str
+    category: str | None = None        # None with skip: "I don't know either"
+    subcategory: str | None = None
+    venue: str | None = None           # the place's name, for a place to eat
+    skip: bool = False
+
+
+def _unknown_lines(db: Session, caller: User) -> dict[str, dict]:
+    """Every card spend, on every bill read so far, whose merchant nobody has
+    filed and the AI couldn't place - grouped by merchant (merchant_memory.key
+    of its shown name), biggest first. Merchants the caller skipped aren't
+    included."""
+    import json
+    import card_details
+    import merchant_memory as mm
+    from models import MerchantSkip
+    skipped = {k for (k,) in db.query(MerchantSkip.merchant_key).filter(MerchantSkip.user_id == caller.id)}
+    rows = (db.query(CreditCardStatement, CreditCard)
+            .join(CreditCard, CreditCard.id == CreditCardStatement.card_id)
+            .filter(CreditCardStatement.user_id == caller.id, CreditCardStatement.details_json.isnot(None)).all())
+    out: dict[str, dict] = {}
+    for bill, card in rows:
+        saved = json.loads(bill.details_json)
+        ts = saved.get("transactions") or []
+        card_details.rerule(ts)
+        card_details.apply_known(ts, card_details.known_categories(db, ts, caller.name))
+        card_details.assemble(saved.get("summary") or {}, ts, saved.get("read_at"), _cycle(bill))
+        for i, t in enumerate(ts):
+            if t.get("excluded") or t.get("type") != "debit" or t.get("kind") in ("fee", "interest", "tax")                     or t.get("category") == "Card fees & interest" or t.get("venue")                     or t.get("category_by") in ("you", "shared"):
+                continue
+            if t.get("category") not in _UNKNOWN and t.get("subcategory") != "Unclassified merchant":
+                continue
+            name = card_details.merchant_name(t["description"])
+            k = mm.key(name)
+            if len(k) < 3 or k in skipped:
+                continue
+            g = out.setdefault(k, {"key": k, "name": name, "amount": 0.0, "count": 0, "last": None, "cards": [],
+                                   "examples": [], "upi": True, "lines": []})
+            g["amount"] += t["amount"]
+            g["count"] += 1
+            if t.get("date") and (not g["last"] or t["date"] > g["last"]):
+                g["last"] = t["date"]
+            cn = card_bills.card_name(card)
+            if cn not in g["cards"]:
+                g["cards"].append(cn)
+            if t["description"] not in g["examples"] and len(g["examples"]) < 3:
+                g["examples"].append(t["description"])
+            g["upi"] = g["upi"] and bool(re.match(r"\s*upi", t["description"], re.I))
+            g["lines"].append((bill.id, i))
+    return out
+
+
+@router.get("/unknown-merchants", response_model=dict)
+def unknown_merchants(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """The questionnaire on the Credit cards page: the merchants the app
+    couldn't identify, across every card, for the person to say what they are."""
+    from spend_categories import TAXONOMY
+    groups = sorted(_unknown_lines(db, caller).values(), key=lambda g: (-g["amount"], g["name"]))
+    return {"merchants": [{k: (round(v, 2) if k == "amount" else v) for k, v in g.items() if k not in ("lines", "upi")}
+                          for g in groups],
+            "categories": {c: subs for c, subs in TAXONOMY.items() if c not in _UNKNOWN}}
+
+
+@router.post("/unknown-merchants", response_model=dict)
+def answer_unknown_merchant(payload: MerchantAnswer, db: Session = Depends(get_db),
+                            caller: User = Depends(current_user)):
+    """One answer: the merchant is filed - every line of it on every bill, and
+    in the shared merchant memory, as filing one line on a bill does - or,
+    with skip, never asked about again."""
+    import json
+    import card_details
+    import merchant_memory
+    from models import MerchantSkip
+    from spend_categories import TAXONOMY
+    if payload.skip:
+        if not db.query(MerchantSkip.id).filter(MerchantSkip.user_id == caller.id,
+                                                MerchantSkip.merchant_key == payload.key).first():
+            db.add(MerchantSkip(user_id=caller.id, merchant_key=payload.key[:200]))
+        db.commit()
+        return {"ok": True}
+    if payload.category not in TAXONOMY or payload.category in _UNKNOWN or             (payload.subcategory and payload.subcategory not in TAXONOMY[payload.category]):
+        raise HTTPException(400, "Pick a category from the list")
+    g = _unknown_lines(db, caller).get(payload.key)
+    if not g:
+        raise HTTPException(404, "That merchant is already filed")
+    by_bill: dict[int, list[int]] = {}
+    for bill_id, line in g["lines"]:
+        by_bill.setdefault(bill_id, []).append(line)
+    for bill_id, lines in by_bill.items():
+        bill = _own_bill(db, bill_id, caller)
+        details = json.loads(bill.details_json or "{}")
+        txns = details.get("transactions") or []
+        for line in lines:
+            if 0 <= line < len(txns):
+                txns[line]["category"], txns[line]["subcategory"], txns[line]["category_by"] =                     payload.category, payload.subcategory, "you"
+        bill.details_json = json.dumps(details)
+    venue = (payload.venue or "").strip()[:120] or None
+    merchant_memory.learn(db, g["name"], payload.category, payload.subcategory, caller.name,
+                          venue=venue, shared=not g["upi"])
+    db.commit()
+    return {"ok": True, "lines": len(g["lines"])}
 
 
 def _emi_bookings(db: Session, bill: CreditCardStatement, card, txns: list, caller: User) -> dict:

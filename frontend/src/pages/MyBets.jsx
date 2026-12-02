@@ -823,6 +823,9 @@ export default function MyBets() {
               1xbet · {isPast ? 'Past · ' : ''}{shown ? `${longDay(shown.from)} – ${longDay(shown.to)}` : ''}{t ? ` · ${t.bets} bets` : ''}
             </p>
           </div>
+          <button onClick={() => nav('/1x')} className="px-2.5 py-1.5 rounded-md border border-amber-300 bg-white text-[11px] font-bold text-brand-600 whitespace-nowrap">
+            1x account
+          </button>
           <SyncButton st={st} onSynced={() => { setView(null); load() }} autoStart={gmail === 'connected'} />
         </div>
       </div>
