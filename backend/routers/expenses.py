@@ -1213,6 +1213,16 @@ def _run_mail_job(job_id: str, user_id: int, password: str | None, remember: boo
         total["source"] = " + ".join(apps)
         total["mail"] = mail
         conn.mail_synced_at = datetime.now(timezone.utc)
+        # Nothing new, but this month's statement was already imported from the
+        # mail (an earlier sync): the monthly reminder is done all the same
+        if not mail["imported"] and mail["already"]:
+            from routers import sync_reminder
+            month0 = datetime.now(sync_reminder.IST).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            got = (db.query(MailStatement).filter(MailStatement.user_id == user_id, MailStatement.status == "imported",
+                                                  MailStatement.created_at >= month0)
+                   .order_by(MailStatement.created_at.desc()).first())
+            if got:
+                sync_reminder.record(db, user_id, got.source)
         db.commit()
         if mail["locked"] and not mail["imported"]:
             _job_finish(job_id, error={"code": "password_wrong" if password else "password_required",

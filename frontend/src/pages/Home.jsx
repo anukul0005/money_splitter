@@ -12,6 +12,7 @@ import GroupCard from '../components/GroupCard'
 import NotificationBell from '../components/NotificationBell'
 import MealCheck from '../components/MealCheck'
 import { MONEY_CHANGED } from '../components/PaymentClaimsInbox'
+import { useStatementUpload } from '../components/StatementUpload'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
@@ -69,7 +70,14 @@ export default function Home() {
 
   // From the 1st of each month until it's done: sync last month's PhonePe / bank statements
   const [syncAsk, setSyncAsk] = useState(null)
-  useEffect(() => { getSyncReminder().then((r) => setSyncAsk(r.data.pending ? r.data : null)).catch(() => {}) }, [user?.name])
+  const [syncOpen, setSyncOpen] = useState(false)     // the card stays up while its sync runs and shows its result
+  const checkSync = () => getSyncReminder().then((r) => { setSyncAsk(r.data.pending ? r.data : null); if (r.data.pending) setSyncOpen(true) }).catch(() => {})
+  useEffect(() => { checkSync() }, [user?.name])
+  // Sync now: the Gmail statement sync, right here - the latest PhonePe (or
+  // Paytm / Google Pay) statement emails since the end of last month, each
+  // payment filed into its own month's group (November's into November)
+  const mailImport = useStatementUpload(() => { checkSync(); load() }, { panelClassName: '' })
+  const syncNow = () => mailImport.mailSync('', false, new Date().getDate() + 5)
   const syncDone = () => { setSyncAsk(null); markSyncDone().catch(() => {}) }
 
   useEffect(() => {
@@ -191,19 +199,34 @@ export default function Home() {
         {/* A meal of this week's plan that's over and not logged yet */}
         <MealCheck />
 
-        {syncAsk && (
+        {syncOpen && (syncAsk || mailImport.panel) && (
           <div className="card bg-amber-50 border-brand-400 space-y-2.5">
             <div className="flex items-start gap-3">
-              <span className="text-xl">🔄</span>
+              <span className="text-xl">{syncAsk ? '🔄' : '✅'}</span>
               <span className="flex-1 min-w-0">
-                <span className="block text-sm font-black text-gray-900">Sync your statements for {syncAsk.for_month}</span>
-                <span className="block text-[11px] text-gray-600">Upload this month's PhonePe and bank statements so {syncAsk.for_month}'s spending is complete. You'll be reminded every day until it's done.</span>
+                <span className="block text-sm font-black text-gray-900">
+                  {syncAsk ? `Sync your statements for ${syncAsk.for_month}` : 'Statements synced'}
+                </span>
+                {syncAsk && (
+                  <span className="block text-[11px] text-gray-600">
+                    Sync now reads your Gmail for the latest PhonePe statement PDF and adds its payments to {syncAsk.for_month}'s monthly expenses.
+                    No statement there yet? In PhonePe: History → Download statement → last month, and it's emailed to you.
+                  </span>
+                )}
               </span>
             </div>
-            <div className="flex gap-2">
-              <button onClick={() => nav('/add')} className="btn-primary !w-auto flex-1 py-2 text-xs">Sync now</button>
-              <button onClick={syncDone} className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-gray-600">I've done it</button>
-            </div>
+            {mailImport.panel}
+            {mailImport.input}
+            {syncAsk ? (
+              <div className="flex gap-2">
+                <button onClick={syncNow} disabled={mailImport.busy} className="btn-primary !w-auto flex-1 py-2 text-xs disabled:opacity-60">
+                  {mailImport.busy ? 'Syncing…' : 'Sync now'}
+                </button>
+                <button onClick={syncDone} disabled={mailImport.busy} className="px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs font-bold text-gray-600 disabled:opacity-60">I've done it</button>
+              </div>
+            ) : (
+              <button onClick={() => setSyncOpen(false)} className="text-xs font-bold text-gray-500">Close</button>
+            )}
           </div>
         )}
 
