@@ -418,7 +418,30 @@ def backfill() -> int:
     return made
 
 
-_AUTOPAY_MARK = "#repair-autopay-v1"
+_AUTOPAY_MARK = "#repair-autopay-v2"   # v2: entries filed under Entertainment too; shared-group ones moved to the month
+
+
+def _monthly_group(db, person: str | None, day: str | None):
+    """person's "MONTHLY EXPENSES <MON> <YEAR>" group for day's month - made
+    if missing, as a statement import would. None when day can't be read."""
+    from models import Group, Member
+    months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    try:
+        name = f"MONTHLY EXPENSES {months[int(day[5:7]) - 1]} {day[:4]}"
+    except (TypeError, ValueError, IndexError):
+        return None
+    if not person:
+        return None
+    for g in db.query(Group).filter(func.upper(Group.name) == name).all():
+        if len(g.members) == 1 and (g.members[0].name or "").lower() == person.lower():
+            return g
+    g = Group(name=name, description="", emoji="💰", category="personal")
+    db.add(g)
+    db.flush()
+    db.add(Member(group_id=g.id, name=person))
+    db.flush()
+    db.refresh(g)
+    return g
 
 
 def repair_autopay() -> dict:
@@ -456,7 +479,7 @@ def repair_autopay() -> dict:
         db.flush()
         rows = db.query(Expense).filter(Expense.merchant.isnot(None)).all()
         for e in rows:
-            if _rule(e.merchant) != autopay or e.category == autopay[0]:
+            if _rule(e.merchant) != autopay or (e.category, e.subcategory) == autopay:
                 continue
             if e.category_source == "merchant" or (e.category_source == "import" and key(e.merchant) in bad_keys):
                 e.category, e.subcategory = autopay
@@ -470,11 +493,12 @@ def repair_autopay() -> dict:
             if key(e.merchant)[:5] in words:
                 continue                 # the entry says it was this payee
             group = db.get(Group, e.group_id)
-            monthly = group and group.name.upper().startswith("MONTHLY EXPENSES") and len(group.members) == 1
+            monthly = group if (group and group.name.upper().startswith("MONTHLY EXPENSES")
+                                and len(group.members) == 1) else _monthly_group(db, e.paid_by, e.date)
             print(f"[repair-autopay] {e.date} Rs {e.amount} {e.title!r} gives back {e.merchant!r}"
-                  f" ({'split out' if monthly else 'unlinked'})")
+                  f" ({'to ' + monthly.name if monthly else 'unlinked'})")
             if monthly:
-                db.add(Expense(group_id=e.group_id, date=e.date, category=autopay[0], subcategory=autopay[1],
+                db.add(Expense(group_id=monthly.id, date=e.date, category=autopay[0], subcategory=autopay[1],
                                category_source="import", title=e.merchant, merchant=e.merchant, amount=e.amount,
                                paid_by=e.paid_by, participants=None, divider=1, individual_amount=e.amount,
                                payment_mode="upi", notes=None, txn_time=e.txn_time, time_bucket=e.time_bucket,

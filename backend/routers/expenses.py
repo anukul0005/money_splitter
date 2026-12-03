@@ -429,9 +429,13 @@ def _fit(e, t) -> int:
     if _norm(t.merchant)[:5] and _norm(t.merchant)[:5] in words:
         return 2
     cat = e.category
+    if hit in _AUTOPAY:
+        # A renewal is only an entry that says it's a subscription - not one
+        # still uncategorised, nor "Laxman Jhula" filed as sightseeing
+        return 2 if (cat, e.subcategory) == hit else 0
     if not cat or e.category_source == "pending" or cat in _UNPLACED or cat == hit[0]:
         return 2
-    return 0 if hit in _AUTOPAY else 1
+    return 1
 
 
 # Payees whose debits aren't spending, so never a monthly expense: money
