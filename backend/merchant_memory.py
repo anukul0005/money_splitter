@@ -219,6 +219,13 @@ def learn_from(db, e) -> None:
         return
     if e.category_source not in ("llm", "user", "rules") or e.category in _UNINFORMATIVE:
         return
+    # A payee the rules already know ("APPLE MEDIA SERVICES" is a
+    # subscription) described as something else is almost always a payment
+    # an import paired with the wrong entry on amount and date - not what the
+    # payee is. Only a category picked by hand overrides the rules.
+    hit = _rule(e.merchant)
+    if hit and hit[0] != e.category and e.category_source != "user":
+        return
     venue = e.venue if is_food(e.category, e.subcategory) else None
     learn(db, e.merchant, e.category, e.subcategory, e.paid_by, venue)
 
@@ -409,6 +416,86 @@ def backfill() -> int:
         from routers.expenses import _index_many_bg
         _index_many_bg(changed)
     return made
+
+
+_AUTOPAY_MARK = "#repair-autopay-v1"
+
+
+def repair_autopay() -> dict:
+    """Once: undo what wrong amount-and-date pairings taught about autopay
+    payees. A ₹119 Apple Music renewal was merged into a ₹119 "Laxman Jhula"
+    entry of the same day; the entry's description then taught that APPLE
+    MEDIA SERVICES is Laxman Jhula, and every Apple payment was re-filed so.
+
+      1. a label saying a subscription payee (spend_categories' rule) is
+         something else is dropped, and the payments it re-filed go back to
+         the rule's category;
+      2. an entry described by a person that took such a payee's payment but
+         doesn't name it gives the payment back: the entry loses the payee
+         and transaction id, and the payment becomes its own expense in the
+         same monthly group (in a shared group it is only unlinked - the
+         next statement import adds it to the month).
+    Returns counts; prints what it changed."""
+    from database import get_session_factory
+    from models import Expense, Group, MerchantLabel
+    from spend_categories import _rule
+
+    autopay = ("Entertainment", "Subscriptions")
+    db = get_session_factory()()
+    out = {"labels": 0, "refiled": 0, "split": 0, "unlinked": 0}
+    try:
+        if db.query(MerchantLabel.id).filter(MerchantLabel.merchant_key == _AUTOPAY_MARK).first():
+            return out
+        bad_keys = set()
+        for lab in db.query(MerchantLabel).filter(MerchantLabel.owner != "#system").all():
+            if _rule(lab.merchant) == autopay and lab.category != autopay[0]:
+                print(f"[repair-autopay] label {lab.merchant!r} -> {lab.category}/{lab.venue} dropped")
+                bad_keys.add(lab.merchant_key)
+                db.delete(lab)
+                out["labels"] += 1
+        db.flush()
+        rows = db.query(Expense).filter(Expense.merchant.isnot(None)).all()
+        for e in rows:
+            if _rule(e.merchant) != autopay or e.category == autopay[0]:
+                continue
+            if e.category_source == "merchant" or (e.category_source == "import" and key(e.merchant) in bad_keys):
+                e.category, e.subcategory = autopay
+                e.venue, e.title, e.category_source = None, e.merchant, "import"
+                _touched(db, [e.id])
+                out["refiled"] += 1
+                continue
+            if e.category_source in ("import", "merchant") or not e.txn_ref or e.parts:
+                continue
+            words = key(f"{e.title or ''} {_MERGE_NOTE.sub('', e.notes or '')} {e.venue or ''}")
+            if key(e.merchant)[:5] in words:
+                continue                 # the entry says it was this payee
+            group = db.get(Group, e.group_id)
+            monthly = group and group.name.upper().startswith("MONTHLY EXPENSES") and len(group.members) == 1
+            print(f"[repair-autopay] {e.date} Rs {e.amount} {e.title!r} gives back {e.merchant!r}"
+                  f" ({'split out' if monthly else 'unlinked'})")
+            if monthly:
+                db.add(Expense(group_id=e.group_id, date=e.date, category=autopay[0], subcategory=autopay[1],
+                               category_source="import", title=e.merchant, merchant=e.merchant, amount=e.amount,
+                               paid_by=e.paid_by, participants=None, divider=1, individual_amount=e.amount,
+                               payment_mode="upi", notes=None, txn_time=e.txn_time, time_bucket=e.time_bucket,
+                               txn_ref=e.txn_ref))
+                out["split"] += 1
+            else:
+                out["unlinked"] += 1
+            e.notes = _MERGE_NOTE.sub("", e.notes or "").strip(" ·") or None
+            e.merchant, e.txn_ref = None, None
+            _touched(db, [e.id])
+        db.add(MerchantLabel(merchant_key=_AUTOPAY_MARK, owner="#system", merchant="-",
+                             category="-", taught_by="#system"))
+        changed = touched(db)
+        db.commit()
+        print(f"[repair-autopay] {out}")
+    finally:
+        db.close()
+    if changed:
+        from routers.expenses import _index_many_bg
+        _index_many_bg(changed)
+    return out
 
 
 def labels_for(db, keys, user_name: str) -> dict:

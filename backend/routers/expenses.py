@@ -16,7 +16,7 @@ from models import BankPassword, Group, Expense, Loan, Member, PayeeLabel, State
 from schemas import ExpenseCreate, ExpenseOut
 from emailer import notify_group_activity_bg
 from activity import record_activity
-from spend_categories import UNCLASSIFIED, categorize, tea_stall_overpaid
+from spend_categories import UNCLASSIFIED, _rule, categorize, tea_stall_overpaid
 from statement_import import StatementLocked, is_self_transfer, own_accounts, parse_statement, time_bucket
 import expense_classifier
 import expense_guests
@@ -383,10 +383,11 @@ def _days_apart(a: str, b: str | None) -> int | None:
         return None
 
 
-def _closest(pool: list, t, date_of, amount_of):
+def _closest(pool: list, t, date_of, amount_of, fit=None):
     """The entry of `pool` that is this statement line: within ₹1 of its
     amount (a hand-entered 407 for a 407.42 payment) and dated the same day
     or one either side (entered the next morning), nearest date first.
+    `fit(entry)` False rules an entry out (see _fit).
 
     Matching on amount, not on the date alone, is the point - a shared
     dinner on the 20th says nothing about the Airbnb and fuel paid that same
@@ -398,9 +399,39 @@ def _closest(pool: list, t, date_of, amount_of):
         gap = _days_apart(t.date, date_of(item))
         if gap is None or gap > 1:
             continue
+        if fit is not None and not fit(item):
+            continue
         if best is None or gap < best_gap:
             best, best_gap = item, gap
     return best
+
+
+# Payees paid by autopay - a subscription renewing itself. Never the same
+# payment as something entered by hand unless that entry says so: a ₹119
+# Apple Music renewal on the day of a ₹119 "Laxman Jhula" entry is two
+# payments, not one.
+_AUTOPAY = {("Entertainment", "Subscriptions")}
+
+
+def _fit(e, t) -> int:
+    """How well an entry already in the app fits statement line t, beyond
+    amount and date:
+      2 - nothing against it: the entry names the payee, or is filed where
+          the rules put the payee, or either side is unknown;
+      1 - filed somewhere else than the rules put the payee ("Movie snacks",
+          Food, paid at PVR) - matched only once every line that fits
+          better has had its pick, and never taught from;
+      0 - never: the payee is an autopay and the entry is something else."""
+    hit = _rule(t.merchant)
+    if not hit:
+        return 2
+    words = _norm(f"{e.title or ''} {e.notes or ''} {e.venue or ''}")
+    if _norm(t.merchant)[:5] and _norm(t.merchant)[:5] in words:
+        return 2
+    cat = e.category
+    if not cat or e.category_source == "pending" or cat in _UNPLACED or cat == hit[0]:
+        return 2
+    return 0 if hit in _AUTOPAY else 1
 
 
 # Payees whose debits aren't spending, so never a monthly expense: money
@@ -681,18 +712,25 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
     # month's group can show them (StatementSkip).
     skips: list[tuple[str, object, str]] = []
 
-    def merge(exp, parts) -> None:
+    def teach(exp, sure: bool) -> None:
+        """The person's own description on a statement payee: what that
+        payee is, for every later import (merchant_memory). Learnt now if
+        the description is already categorised, else by the categoriser.
+        Not from a match on amount and date alone that the payee's own name
+        argues with (_fit 1) - one wrong pairing would re-file the payee for
+        everyone."""
+        if sure:
+            merchant_memory.recognise_place(db, exp)   # a known place the AI missed
+            merchant_memory.learn_from(db, exp)
+            merchant_memory.fill_venue(db, exp)   # "lunch" at a place someone named
+
+    def merge(exp, parts, sure=True) -> None:
         """Fill an existing monthly-group entry's blanks from its payment(s)."""
         first = parts[0]
         exp.txn_ref = ",".join(p.txn_id for p in parts if p.txn_id) or None
-        # The person's own description on a statement payee: what that
-        # payee is, for every later import (merchant_memory). Learnt now if
-        # the description is already categorised, else by the categoriser.
         if not exp.merchant:
             exp.merchant = first.merchant[:200]
-        merchant_memory.recognise_place(db, exp)   # a known place the AI missed
-        merchant_memory.learn_from(db, exp)
-        merchant_memory.fill_venue(db, exp)   # "lunch" at a place someone named
+        teach(exp, sure)
         if first.time and not exp.txn_time:
             exp.txn_time = first.time
             exp.time_bucket = time_bucket(first.time)
@@ -704,14 +742,11 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
                 and first.merchant.lower() not in (exp.notes or "").lower():
             exp.notes = (f"{exp.notes} · " if exp.notes else "") + f"{first.source}: {first.merchant}"
 
-    def link(exp, parts) -> None:
+    def link(exp, parts, sure=True) -> None:
         exp.txn_ref = ",".join(p.txn_id for p in parts if p.txn_id) or None
-        # As in merge: the payer's description teaches what the payee is.
         if not exp.merchant:
             exp.merchant = parts[0].merchant[:200]
-        merchant_memory.recognise_place(db, exp)
-        merchant_memory.learn_from(db, exp)
-        merchant_memory.fill_venue(db, exp)
+        teach(exp, sure)
         how = f" - paid in {len(parts)} parts" if len(parts) > 1 else ""
         for p in parts:
             linked.append({"date": p.date, "merchant": p.merchant, "amount": p.amount,
@@ -747,14 +782,15 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
             skips.append(("people", t, "excluded payee"))
             continue
 
-        candidate = _closest(monthly_pool, t, lambda e: e.date, lambda e: e.amount)
+        good = lambda e, t=t: _fit(e, t) == 2
+        candidate = _closest(monthly_pool, t, lambda e: e.date, lambda e: e.amount, good)
         if candidate is not None:
             monthly_pool.remove(candidate)
             merge(candidate, [t])
             merged += 1
             continue
 
-        shared = _closest(shared_pool, t, lambda e: e.date, lambda e: e.amount)
+        shared = _closest(shared_pool, t, lambda e: e.date, lambda e: e.amount, good)
         if shared is not None:
             shared_pool.remove(shared)
             link(shared, [t])
@@ -769,6 +805,24 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
             continue
 
         leftover.append(t)
+
+    # Then the weaker pairings (_fit 1: "Movie snacks" filed as Food, paid at
+    # PVR), with what the first pass left - so a ₹119 entry goes to the ₹119
+    # payment that is it, not to whichever ₹119 debit came first that day.
+    for t in list(leftover):
+        weak = lambda e, t=t: _fit(e, t) == 1
+        candidate = _closest(monthly_pool, t, lambda e: e.date, lambda e: e.amount, weak)
+        if candidate is not None:
+            monthly_pool.remove(candidate)
+            leftover.remove(t)
+            merge(candidate, [t], sure=False)
+            merged += 1
+            continue
+        shared = _closest(shared_pool, t, lambda e: e.date, lambda e: e.amount, weak)
+        if shared is not None:
+            shared_pool.remove(shared)
+            leftover.remove(t)
+            link(shared, [t], sure=False)
 
     # Only after every single payment has had its chance: a part must not
     # take an expense some other payment matches exactly.
