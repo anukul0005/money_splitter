@@ -10,6 +10,7 @@ import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 import { PassOnSheet, passable } from '../components/PassOn'
 import GroupTreats from '../components/GroupTreats'
+import StatementCheck from '../components/StatementCheck'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
@@ -172,7 +173,7 @@ export default function GroupDetail() {
               which a solo group like a personal Monthly Expenses tracker
               has no equivalent of to find this in otherwise. */}
           {([['expenses','Expenses'],...(isSolo ? [] : [['settle','Settle Up']]),['stats','Stats'],
-             ...(isMonthly ? [['investments','Investments'],['people','To people']] : [])]).map(([v, label]) => (
+             ...(isMonthly ? [['investments','Investments'],['people','To people'],['check','Check']] : [])]).map(([v, label]) => (
             <button
               key={v}
               onClick={() => setTab(v)}
@@ -203,6 +204,13 @@ export default function GroupDetail() {
           <p className="text-base font-black">{group.members.length}</p>
         </div>
       </div>
+
+      {/* Check - how the month's statement payments were matched */}
+      {tab === 'check' && (
+        <div className="px-5">
+          <StatementCheck groupId={Number(id)} onChanged={fetchData} />
+        </div>
+      )}
 
       {/* Investments / To people - payments from imported statements that
           aren't spending, so they're not in the group, but are this month's */}

@@ -112,6 +112,8 @@ export const scanReceipt        = (file)     => {
   return api.post('/receipts/scan', fd)
 }
 export const getMonthlySkipped  = (groupId)  => api.get(`/expenses/monthly/${groupId}/skipped`)
+export const getStatementCheck  = (groupId)  => api.get(`/expenses/monthly/${groupId}/statement-check`)
+export const unpairExpense      = (id)       => api.post(`/expenses/${id}/unpair`)
 // A statement import as a background job, polled for a progress bar.
 export const startImportJob     = (file, password, onUploadProgress, signal, remember = false) => {
   const fd = new FormData()

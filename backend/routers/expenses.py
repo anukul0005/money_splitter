@@ -574,6 +574,122 @@ def monthly_skipped(group_id: int, db: Session = Depends(get_db),
     return out
 
 
+def _month_of(group) -> str:
+    parts = group.name.upper().split()
+    if (len(parts) != 4 or " ".join(parts[:2]) != "MONTHLY EXPENSES"
+            or parts[2] not in _MONTH_ABBR or not parts[3].isdigit()):
+        raise HTTPException(400, "Only a monthly expenses group has a statement check.")
+    return f"{parts[3]}-{_MONTH_ABBR.index(parts[2]) + 1:02d}"
+
+
+def _pair_flag(e) -> tuple[str, str]:
+    """("ok" | "check" | "wrong", why) for an entry that took a statement
+    payment: does the payee look like what the entry says it was? The
+    import's own merge note ("PhonePe: X") doesn't count as saying so."""
+    payee = e.merchant or ""
+    hit = _rule(payee)
+    if not payee or not hit:
+        return "ok", ""
+    words = _norm(f"{e.title or ''} {e.venue or ''} {merchant_memory._MERGE_NOTE.sub('', e.notes or '')}")
+    if _norm(payee)[:5] in words:
+        return "ok", ""
+    if hit in _AUTOPAY and (e.category, e.subcategory) != hit:
+        return "wrong", f"{payee} is a subscription renewal, not {e.title or e.category}"
+    if e.category and e.category not in _UNPLACED and e.category != hit[0]:
+        return "check", f"{payee} reads as {hit[0]}, the entry is {e.category}"
+    return "ok", ""
+
+
+def _row(e, group=None) -> dict:
+    flag, why = _pair_flag(e) if e.txn_ref else ("ok", "")
+    return {"id": e.id, "date": e.date, "title": e.title, "category": e.category, "amount": e.amount,
+            "payee": e.merchant, "time": e.txn_time, "group": group.name if group else None,
+            "group_id": group.id if group else e.group_id, "flag": flag, "why": why}
+
+
+@router.get("/monthly/{group_id}/statement-check", response_model=dict)
+def statement_check(group_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """How this month's statement payments landed, to check by eye:
+      merged    - entries you added that took a statement payment;
+      linked    - expenses you paid in shared groups that took one;
+      imported  - payments added as new entries;
+      duplicates- an imported payment next to an entry of yours with the
+                  same amount within 2 days that it wasn't matched with -
+                  likely the same spending twice;
+      cash      - entries of yours no payment matched (cash, or not synced);
+      skipped   - left out as investments / payments to people.
+    A pairing whose payee argues with the entry is flagged ("check"; a
+    subscription paired with something else: "wrong")."""
+    group = member_group(group_id, caller, db, with_history=False)
+    month = _month_of(group)
+    me = caller.name.lower()
+    mine = caller_groups(db, caller)
+    monthly_ids = {g.id for g in mine if g.name.upper().startswith("MONTHLY EXPENSES") and len(g.members) == 1}
+    in_month = [(g, e) for g in mine for e in g.expenses
+                if (e.date or "").startswith(month) and (g.id == group.id or (
+                    g.id not in monthly_ids and (e.paid_by or "").lower() == me))]
+    imported_src = ("import", "merchant")
+    merged = [_row(e) for g, e in in_month if g.id == group.id and e.txn_ref and e.category_source not in imported_src]
+    linked = [_row(e, g) for g, e in in_month if g.id != group.id and e.txn_ref]
+    imported = [e for g, e in in_month if g.id == group.id and e.txn_ref and e.category_source in imported_src]
+    cash = [e for g, e in in_month if g.id == group.id and not e.txn_ref]
+
+    # The same spending twice: an imported payment beside an unmatched entry
+    # of yours (this group or a shared one you paid) of the same amount
+    hand = [(g, e) for g, e in in_month if not e.txn_ref]
+    dups, used = [], set()
+    for imp in imported:
+        for g, e in hand:
+            gap = _days_apart(imp.date, e.date)
+            if e.id in used or gap is None or gap > 2 or abs(e.amount - imp.amount) > 1.0:
+                continue
+            used.add(e.id)
+            dups.append({"imported": _row(imp), "entry": _row(e, g)})
+            break
+
+    skips = (db.query(StatementSkip.kind, func.count(StatementSkip.id), func.sum(StatementSkip.amount))
+             .filter(func.lower(StatementSkip.user_name) == me, StatementSkip.date.like(f"{month}-%"))
+             .group_by(StatementSkip.kind).all())
+    order = {"wrong": 0, "check": 1, "ok": 2}
+    return {
+        "month": month,
+        "merged": sorted(merged, key=lambda r: (order[r["flag"]], r["date"] or "")),
+        "linked": sorted(linked, key=lambda r: (order[r["flag"]], r["date"] or "")),
+        "duplicates": dups,
+        "imported": {"count": len(imported), "total": round(sum(e.amount for e in imported), 2)},
+        "cash": {"count": len(cash), "total": round(sum(e.amount for e in cash), 2)},
+        "skipped": {k: {"count": n, "total": round(t or 0, 2)} for k, n, t in skips},
+    }
+
+
+@router.post("/{expense_id}/unpair", response_model=dict)
+def unpair(expense_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """"Not the same payment": the entry gives its statement payment back.
+    The entry keeps what you wrote; the payment becomes its own entry in its
+    month's monthly group, filed by the rules (a subscription as one)."""
+    e = db.get(Expense, expense_id)
+    if not e:
+        raise HTTPException(404, "Expense not found")
+    member_group(e.group_id, caller, db, with_history=False)
+    if not e.txn_ref or not e.merchant or e.category_source in ("import", "merchant"):
+        raise HTTPException(400, "This entry isn't paired with a statement payment")
+    if (e.paid_by or "").lower() != caller.name.lower():
+        raise HTTPException(403, "Only the person who paid can do this")
+    monthly = merchant_memory._monthly_group(db, caller.name, e.date)
+    if monthly is None:
+        raise HTTPException(400, "This entry's date can't be read")
+    cat, sub = categorize(e.merchant, e.amount)
+    new = Expense(group_id=monthly.id, date=e.date, category=cat, subcategory=sub, category_source="import",
+                  title=e.merchant, merchant=e.merchant, amount=e.amount, paid_by=caller.name, participants=None,
+                  divider=1, individual_amount=e.amount, payment_mode="upi", notes=None,
+                  txn_time=e.txn_time, time_bucket=e.time_bucket, txn_ref=e.txn_ref)
+    db.add(new)
+    e.notes = merchant_memory._MERGE_NOTE.sub("", e.notes or "").strip(" ·") or None
+    e.merchant, e.txn_ref = None, None
+    db.commit()
+    return {"entry": e.id, "payment": new.id, "group_id": monthly.id}
+
+
 def _locked_detail(e: StatementLocked) -> dict:
     """The 400 body for a locked PDF: a code the app shows a password box
     for, rather than only a message."""
