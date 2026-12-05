@@ -369,6 +369,57 @@ def _message(ml: int, goal: int, first: bool, late: bool, yesterday: int) -> str
     return f"Time for a glass - {_L(ml)} so far today, {_L(left)} to go."
 
 
+# ── adding water from the reminder itself ───────────────────────────────────
+# The notification's buttons (+1 glass, +500 ml) are pressed in the service
+# worker, which holds no login - so the reminder carries a pass of its own,
+# signed by the server, good only for adding water to that person's day.
+
+def _water_sig(uid: int, day: str) -> str:
+    import hmac
+    from hashlib import sha256
+    from auth import _secret
+    return hmac.new(_secret(), f"water:{uid}:{day}".encode(), sha256).hexdigest()[:32]
+
+
+def _water_buttons(uid: int, day: date, p) -> dict:
+    glass = (p.glass_ml if p and getattr(p, "glass_ml", None) else None) or 250
+    d = day.isoformat()
+    return {"tag": "water", "water": {"token": f"{uid}.{d}.{_water_sig(uid, d)}",
+                                      "amounts": [glass, 500] if glass != 500 else [250, 500]}}
+
+
+class QuickWaterIn(BaseModel):
+    token: str
+    ml: int
+
+
+@router.post("/water/quick", response_model=dict)
+def quick_water(payload: QuickWaterIn, db: Session = Depends(get_db)):
+    """A button on a water reminder: adds that much to the reminder's day.
+    No login - the reminder's signed pass says whose day it is. Good for
+    the day it was sent and the next (a late-night reminder pressed after
+    midnight still lands)."""
+    import hmac
+    try:
+        uid_s, d, sig = payload.token.split(".")
+        uid = int(uid_s)
+        day = date.fromisoformat(d)
+    except ValueError:
+        raise HTTPException(400, "That reminder can't add water")
+    if not hmac.compare_digest(sig, _water_sig(uid, d)) or not timedelta(0) <= _today() - day <= timedelta(days=1):
+        raise HTTPException(403, "That reminder has expired - open the app to add water")
+    if not 10 <= payload.ml <= 3000:
+        raise HTTPException(400, "Between 10 ml and 3 L at a time")
+    u = db.get(User, uid)
+    if u is None or not u.has_health_access:
+        raise HTTPException(403, "Water & alcohol isn't on for you")
+    db.add(WaterLog(user_id=uid, day=d, ml=payload.ml))
+    db.commit()
+    ml = sum(x for (x,) in db.query(WaterLog.ml).filter(WaterLog.user_id == uid, WaterLog.day == d))
+    goal, _ = _goal(_profile(db, u))
+    return {"added": payload.ml, "ml": ml, "goal_ml": goal}
+
+
 def send_reminders(db: Session, now: datetime | None = None) -> int:
     """Pushes each due water reminder once: a time that came in the last 20
     minutes (the timer runs every 15) and wasn't sent yet."""
@@ -402,7 +453,8 @@ def send_reminders(db: Session, now: datetime | None = None) -> int:
             p.last_reminder = key
             db.commit()
             try:
-                push.send_push_to_user(db, u.name, "Drink water", _message(ml, goal, first, late, y), url="/wellness")
+                push.send_push_to_user(db, u.name, "Drink water", _message(ml, goal, first, late, y),
+                                       url="/wellness?add=water", extra=_water_buttons(u.id, day, p))
                 sent += 1
             except Exception as e:
                 print(f"[wellness] push to {u.name} failed: {e}")

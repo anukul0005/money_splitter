@@ -24,7 +24,7 @@ def available() -> bool:
     return bool(s.vapid_private_key and s.vapid_public_key)
 
 
-def send_push_to_user(db, name: str, title: str, body: str, url: str = "/") -> None:
+def send_push_to_user(db, name: str, title: str, body: str, url: str = "/", extra: dict | None = None) -> None:
     """Push to every device `name` (a User's own account name, matched
     case-insensitively) is currently subscribed on.
 
@@ -49,7 +49,9 @@ def send_push_to_user(db, name: str, title: str, body: str, url: str = "/") -> N
         return
 
     settings = get_settings()
-    payload = json.dumps({"title": title, "body": body, "url": url})
+    # extra: more for the service worker (frontend/public/sw.js) - a water
+    # reminder's buttons, say
+    payload = json.dumps({"title": title, "body": body, "url": url, **(extra or {})})
 
     for sub in subs:
         try:

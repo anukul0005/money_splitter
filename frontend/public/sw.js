@@ -22,15 +22,48 @@ self.addEventListener('push', (event) => {
     if (event.data) data.body = event.data.text()
   }
 
+  // A water reminder brings buttons that add water right from the
+  // notification (Android, desktop - iPhone shows no buttons: a tap opens
+  // the app's quick-add instead, via the url)
+  const w = data.water
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: '/icon-192.png',
       badge: '/icon-192.png',
-      data: { url: data.url || '/' },
+      tag: data.tag || undefined,
+      renotify: !!data.tag,
+      data: { url: data.url || '/', water: w || null },
+      actions: w ? w.amounts.slice(0, 2).map((ml) => ({ action: `water:${ml}`, title: `+ ${ml} ml` })) : [],
     })
   )
 })
+
+const L = (ml) => (ml >= 1000 ? `${(ml / 1000).toFixed(ml % 1000 ? (ml % 100 ? 2 : 1) : 0)} L` : `${ml} ml`)
+
+// A water button pressed: added on the server with the reminder's own pass
+// (no login here), and the notification says what today comes to
+async function addWater(water, ml) {
+  let title = 'Could not add water'
+  let body = 'Open the app to add it.'
+  try {
+    const r = await fetch('/api/wellness/water/quick', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: water.token, ml }),
+    })
+    const j = await r.json().catch(() => ({}))
+    if (r.ok) {
+      title = `Added ${L(j.added)} 💧`
+      const left = Math.max(0, j.goal_ml - j.ml)
+      body = `${L(j.ml)} of ${L(j.goal_ml)} today - ${left ? `${L(left)} to go` : 'goal met ✓'}`
+    } else if (j.detail) body = j.detail
+  } catch { /* offline - say so below */ }
+  await self.registration.showNotification(title, {
+    body, icon: '/icon-192.png', badge: '/icon-192.png', tag: 'water',
+    data: { url: '/wellness', water },
+    actions: water.amounts.slice(0, 2).map((m) => ({ action: `water:${m}`, title: `+ ${m} ml` })),
+  })
+}
 
 // Tapping a notification opens the app on the page it is about.
 //
@@ -54,6 +87,11 @@ function pathOf(url) {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const water = event.notification.data?.water
+  if (water && event.action?.startsWith('water:')) {
+    event.waitUntil(addWater(water, Number(event.action.slice(6))))
+    return
+  }
   const path = pathOf(event.notification.data?.url)
 
   event.waitUntil((async () => {

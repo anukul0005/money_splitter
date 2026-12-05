@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Chart, BarElement, BarController, CategoryScale, LinearScale, Tooltip, LineElement, LineController, PointElement,
 } from 'chart.js'
@@ -59,8 +59,69 @@ function Tile({ label, value, sub }) {
   )
 }
 
+/**
+ * Opened from a water reminder (/wellness?add=water): how much has been
+ * drunk, in one tap - an amount since last time, or today's total so far
+ * (which adds the difference). On iPhone this is what the reminder offers,
+ * as its notifications can't carry buttons.
+ */
+function QuickWater({ d, busy, run, onClose }) {
+  const [since, setSince] = useState('')
+  const [sofar, setSofar] = useState('')
+  const [done, setDone] = useState('')
+  const now = d.today_ml ?? 0
+  const glass = d.glass_ml || 250
+  const add = async (ml) => {
+    if (!ml || ml < 10) return
+    if (await run(() => addWater(ml, d.today))) { setDone(`Added ${L(ml)}`); setSince('') }
+  }
+  // "2" or "1.5" means litres, "750" millilitres
+  const toMl = (v) => { const n = Number(v); return !n ? 0 : Math.round(n < 20 ? n * 1000 : n) }
+  const setTotal = async () => {
+    const ml = toMl(sofar)
+    if (!ml || ml === now) return
+    const diff = ml - now
+    const ok = diff > 0 && diff <= 3000 ? await run(() => addWater(diff, d.today)) : await run(() => setWaterDay(d.today, ml))
+    if (ok) { setDone(`Today is now ${L(ml)}`); setSofar('') }
+  }
+  return (
+    <div className="card border-sky-200 bg-sky-50/60">
+      <div className="flex items-start gap-2">
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-black text-gray-900">How much water have you had?</p>
+          <p className="text-xs text-gray-500 mt-0.5">{L(now)} logged today · goal {L(d.goal_ml)}</p>
+        </div>
+        <button onClick={onClose} aria-label="Close" className="text-gray-400 text-lg leading-none px-1">×</button>
+      </div>
+      {done && <p className="mt-2 text-xs font-bold text-green-700">{done} ✓</p>}
+      <p className="mt-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">Since last time</p>
+      <div className="grid grid-cols-4 gap-1.5 mt-1">
+        {[...new Set([glass, 500, 750, 1000])].slice(0, 4).map((ml) => (
+          <button key={ml} disabled={busy} onClick={() => add(ml)}
+            className="py-2 text-xs font-bold rounded-md bg-sky-600 text-white active:scale-[0.98] disabled:opacity-50">+ {L(ml)}</button>
+        ))}
+      </div>
+      <div className="flex gap-2 mt-2">
+        <input value={since} onChange={(e) => setSince(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric"
+          placeholder="Other amount, ml" className="input text-xs py-2 flex-1" onKeyDown={(e) => e.key === 'Enter' && add(Number(since))} />
+        <button disabled={busy || !since} onClick={() => add(Number(since))}
+          className="px-4 text-xs font-bold rounded-md border border-sky-600 text-sky-700 bg-white disabled:opacity-40">Add</button>
+      </div>
+      <p className="mt-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">Or your total today so far</p>
+      <div className="flex gap-2 mt-1">
+        <input value={sofar} onChange={(e) => setSofar(e.target.value.replace(/[^\d.]/g, ''))} inputMode="decimal"
+          placeholder="e.g. 1.5 (L) or 1500 (ml)" className="input text-xs py-2 flex-1" onKeyDown={(e) => e.key === 'Enter' && setTotal()} />
+        <button disabled={busy || !sofar} onClick={setTotal}
+          className="px-4 text-xs font-bold rounded-md border border-sky-600 text-sky-700 bg-white disabled:opacity-40">Set</button>
+      </div>
+    </div>
+  )
+}
+
 export default function Wellness() {
   const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const quick = params.get('add') === 'water'
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -214,6 +275,7 @@ export default function Wellness() {
 
       <div className="px-4 md:px-5 pt-4 space-y-4">
         {err && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2">{err}</p>}
+        {quick && <QuickWater d={d} busy={busy} run={run} onClose={() => setParams({}, { replace: true })} />}
 
         {/* ── today ── */}
         <div className="card">
