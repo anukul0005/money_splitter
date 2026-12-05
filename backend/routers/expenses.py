@@ -628,9 +628,19 @@ def statement_check(group_id: int, db: Session = Depends(get_db), caller: User =
     in_month = [(g, e) for g in mine for e in g.expenses
                 if (e.date or "").startswith(month) and (g.id == group.id or (
                     g.id not in monthly_ids and (e.paid_by or "").lower() == me))]
+    from models import StatementCheckOk
+    oks = {(k, key) for k, key in db.query(StatementCheckOk.kind, StatementCheckOk.key)
+           .filter(StatementCheckOk.user_id == caller.id).all()}
+
+    def row(e, g=None):
+        r = _row(e, g)
+        if r["flag"] != "ok" and ("pair", str(e.id)) in oks:
+            r["flag"], r["why"] = "ok", ""          # you said it's right
+        return r
+
     imported_src = ("import", "merchant")
-    merged = [_row(e) for g, e in in_month if g.id == group.id and e.txn_ref and e.category_source not in imported_src]
-    linked = [_row(e, g) for g, e in in_month if g.id != group.id and e.txn_ref]
+    merged = [row(e) for g, e in in_month if g.id == group.id and e.txn_ref and e.category_source not in imported_src]
+    linked = [row(e, g) for g, e in in_month if g.id != group.id and e.txn_ref]
     imported = [e for g, e in in_month if g.id == group.id and e.txn_ref and e.category_source in imported_src]
     cash = [e for g, e in in_month if g.id == group.id and not e.txn_ref]
 
@@ -641,7 +651,7 @@ def statement_check(group_id: int, db: Session = Depends(get_db), caller: User =
     for imp in imported:
         for g, e in hand:
             gap = _days_apart(imp.date, e.date)
-            if e.id in used or gap is None or gap > 2 or abs(e.amount - imp.amount) > 1.0:
+            if e.id in used or gap is None or gap > 2 or abs(e.amount - imp.amount) > 1.0                     or ("dup", f"{imp.id}:{e.id}") in oks:
                 continue
             used.add(e.id)
             dups.append({"imported": _row(imp), "entry": _row(e, g)})
@@ -653,6 +663,7 @@ def statement_check(group_id: int, db: Session = Depends(get_db), caller: User =
     order = {"wrong": 0, "check": 1, "ok": 2}
     return {
         "month": month,
+        "problems": sum(r["flag"] != "ok" for r in merged + linked) + len(dups),
         "merged": sorted(merged, key=lambda r: (order[r["flag"]], r["date"] or "")),
         "linked": sorted(linked, key=lambda r: (order[r["flag"]], r["date"] or "")),
         "duplicates": dups,
@@ -660,6 +671,31 @@ def statement_check(group_id: int, db: Session = Depends(get_db), caller: User =
         "cash": {"count": len(cash), "total": round(sum(e.amount for e in cash), 2)},
         "skipped": {k: {"count": n, "total": round(t or 0, 2)} for k, n, t in skips},
     }
+
+
+class CheckOkIn(BaseModel):
+    kind: str              # "pair" | "dup"
+    key: str               # entry id, or "<imported id>:<entry id>"
+
+
+@router.post("/statement-check/ok", response_model=dict)
+def statement_check_ok(payload: CheckOkIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """The Check's flag is fine as it is - a pairing that is right, two
+    entries that aren't the same spending. Not raised again."""
+    from models import StatementCheckOk
+    ids = payload.key.split(":")
+    if payload.kind not in ("pair", "dup") or len(ids) != (1 if payload.kind == "pair" else 2)             or not all(i.isdigit() for i in ids):
+        raise HTTPException(400, "Nothing to mark")
+    for i in ids:
+        e = db.get(Expense, int(i))
+        if not e:
+            raise HTTPException(404, "Expense not found")
+        member_group(e.group_id, caller, db, with_history=False)
+    if not db.query(StatementCheckOk.id).filter(StatementCheckOk.user_id == caller.id, StatementCheckOk.kind == payload.kind,
+                                                StatementCheckOk.key == payload.key).first():
+        db.add(StatementCheckOk(user_id=caller.id, kind=payload.kind, key=payload.key))
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/{expense_id}/unpair", response_model=dict)

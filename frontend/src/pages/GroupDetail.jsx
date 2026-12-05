@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { getGroup, getSettlement, getGroupStats, deleteExpense, deleteGroup, getMonthlySkipped, getLoans, groupSetOffOffers, groupSetOff } from '../api'
+import { getGroup, getSettlement, getGroupStats, deleteExpense, deleteGroup, getMonthlySkipped, getStatementCheck, getLoans, groupSetOffOffers, groupSetOff } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
 import ExpenseEditModal from '../components/ExpenseEditModal'
 import ReceiptInfo from '../components/ReceiptInfo'
@@ -78,10 +78,22 @@ export default function GroupDetail() {
     setLoading(true)
     fetchData().finally(() => setLoading(false))
   }, [id])
-  // A monthly group's expenses passed on to people
+  // A monthly group's expenses passed on to people, and whether its
+  // statement Check has anything open - the Check tab is there only then
+  const [checkCount, setCheckCount] = useState(0)
   useEffect(() => {
-    if (group && group.members.length === 1 && /^MONTHLY EXPENSES [A-Z]{3} \d{4}$/.test(group.name.toUpperCase())) loadPassedOn()
+    setCheckCount(0)
+    if (group && group.members.length === 1 && /^MONTHLY EXPENSES [A-Z]{3} \d{4}$/.test(group.name.toUpperCase())) {
+      loadPassedOn()
+      getStatementCheck(group.id).then((r) => setCheckCount(r.data.problems || 0)).catch(() => {})
+    }
   }, [group?.id])
+  // Everything sorted: a moment to read "All sorted", then the tab goes
+  useEffect(() => {
+    if (tab !== 'check' || checkCount) return
+    const t = setTimeout(() => setTab('expenses'), 1500)
+    return () => clearTimeout(t)
+  }, [tab, checkCount])
 
   const handleDeleteExpense = async (expId) => {
     if (!confirm('Delete this expense?')) return
@@ -173,7 +185,8 @@ export default function GroupDetail() {
               which a solo group like a personal Monthly Expenses tracker
               has no equivalent of to find this in otherwise. */}
           {([['expenses','Expenses'],...(isSolo ? [] : [['settle','Settle Up']]),['stats','Stats'],
-             ...(isMonthly ? [['investments','Investments'],['people','To people'],['check','Check']] : [])]).map(([v, label]) => (
+             ...(isMonthly ? [['investments','Investments'],['people','To people']] : []),
+             ...(isMonthly && (checkCount > 0 || tab === 'check') ? [['check', checkCount ? `Check (${checkCount})` : 'Check']] : [])]).map(([v, label]) => (
             <button
               key={v}
               onClick={() => setTab(v)}
@@ -208,7 +221,7 @@ export default function GroupDetail() {
       {/* Check - how the month's statement payments were matched */}
       {tab === 'check' && (
         <div className="px-5">
-          <StatementCheck groupId={Number(id)} onChanged={fetchData} />
+          <StatementCheck groupId={Number(id)} onChanged={fetchData} onCount={setCheckCount} />
         </div>
       )}
 

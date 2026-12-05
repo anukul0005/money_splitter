@@ -2135,3 +2135,18 @@ class OnexTarget(Base):
     monthly = Column(Float, nullable=True)
     monthly_unit = Column(String(3), nullable=False, default="inr")
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class StatementCheckOk(Base):
+    """A flag on a monthly group's statement Check the person said is fine:
+    a pairing they confirmed ("pair", key = the entry's id) or two entries
+    that aren't the same spending ("dup", key = "<imported id>:<entry id>").
+    The Check stops raising it (routers/expenses.statement_check)."""
+    __tablename__ = "statement_check_oks"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "key", name="ux_statement_check_ok"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(10), nullable=False)
+    key = Column(String(60), nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

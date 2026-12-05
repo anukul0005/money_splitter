@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getStatementCheck, unpairExpense, deleteExpense } from '../api'
+import { getStatementCheck, unpairExpense, deleteExpense, statementCheckOk } from '../api'
 import LoadingSpinner from './LoadingSpinner'
 
 /**
@@ -26,7 +26,7 @@ function Section({ title, sub, children }) {
   )
 }
 
-function Pair({ r, busy, onUnpair, shared }) {
+function Pair({ r, busy, onUnpair, onOk, shared }) {
   const f = FLAG[r.flag]
   return (
     <div className={`rounded-md border px-3 py-2 ${f ? f.cls : 'border-gray-100'}`}>
@@ -46,22 +46,27 @@ function Pair({ r, busy, onUnpair, shared }) {
         </div>
       </div>
       {r.flag !== 'ok' && (
-        <button disabled={busy} onClick={() => onUnpair(r)}
-          className="mt-2 text-[11px] font-bold px-2.5 py-1 rounded-md border border-current bg-white disabled:opacity-50">
-          Not the same payment - separate them
-        </button>
+        <div className="grid grid-cols-2 gap-2 mt-2">
+          <button disabled={busy} onClick={() => onOk(r)}
+            className="py-1.5 text-[11px] font-bold rounded-md bg-green-600 text-white disabled:opacity-50">
+            ✓ Yes, it's correct
+          </button>
+          <button disabled={busy} onClick={() => onUnpair(r)}
+            className="py-1.5 text-[11px] font-bold rounded-md border border-current bg-white disabled:opacity-50">
+            ✗ Different payments
+          </button>
+        </div>
       )}
     </div>
   )
 }
 
-export default function StatementCheck({ groupId, onChanged }) {
+export default function StatementCheck({ groupId, onChanged, onCount }) {
   const nav = useNavigate()
   const [d, setD] = useState(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
-  const [showOk, setShowOk] = useState(false)
-  const load = () => getStatementCheck(groupId).then((r) => setD(r.data))
+  const load = () => getStatementCheck(groupId).then((r) => { setD(r.data); onCount?.(r.data.problems) })
     .catch((e) => setErr(e.response?.data?.detail || "Couldn't load the check."))
   useEffect(() => { setD(null); load() }, [groupId])
 
@@ -72,6 +77,8 @@ export default function StatementCheck({ groupId, onChanged }) {
     finally { setBusy(false) }
   }
   const unpair = (r) => act(() => unpairExpense(r.id))
+  const confirmPair = (r) => act(() => statementCheckOk('pair', r.id))
+  const notDup = (x) => act(() => statementCheckOk('dup', `${x.imported.id}:${x.entry.id}`))
   const dropCopy = (x) => {
     if (!window.confirm(`Delete the imported ${x.imported.payee} ${INR(x.imported.amount)}? Your "${x.entry.title}" stays.`)) return
     act(() => deleteExpense(x.imported.id))
@@ -81,8 +88,6 @@ export default function StatementCheck({ groupId, onChanged }) {
   if (!d) return <LoadingSpinner />
 
   const flagged = [...d.merged, ...d.linked].filter((r) => r.flag !== 'ok')
-  const okMerged = d.merged.filter((r) => r.flag === 'ok')
-  const okLinked = d.linked.filter((r) => r.flag === 'ok')
   const problems = flagged.length + d.duplicates.length
   const sk = d.skipped || {}
 
@@ -92,7 +97,7 @@ export default function StatementCheck({ groupId, onChanged }) {
 
       <div className={`card px-4 py-3 ${problems ? 'border-amber-200' : 'border-green-200'}`}>
         <p className={`text-sm font-black ${problems ? 'text-amber-700' : 'text-green-700'}`}>
-          {problems ? `${problems} thing${problems === 1 ? '' : 's'} to look at` : 'Statement payments look right ✓'}
+          {problems ? `${problems} thing${problems === 1 ? '' : 's'} to look at` : 'All sorted ✓ - this tab goes away now'}
         </p>
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-2 text-[11px] text-gray-600">
           <span>Merged into your entries</span><b className="text-right">{d.merged.length}</b>
@@ -107,7 +112,7 @@ export default function StatementCheck({ groupId, onChanged }) {
 
       {flagged.length > 0 && (
         <Section title="Pairings to check" sub="A statement payment matched to an entry on amount and date, but the payee doesn't look like it">
-          {flagged.map((r) => <Pair key={r.id} r={r} busy={busy} onUnpair={unpair} shared={!!r.group} />)}
+          {flagged.map((r) => <Pair key={r.id} r={r} busy={busy} onUnpair={unpair} onOk={confirmPair} shared={!!r.group} />)}
         </Section>
       )}
 
@@ -123,10 +128,14 @@ export default function StatementCheck({ groupId, onChanged }) {
                 </div>
                 <p className="font-bold num shrink-0">{INR(x.imported.amount)}</p>
               </div>
-              <div className="flex gap-2 mt-2">
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                <button disabled={busy} onClick={() => notDup(x)}
+                  className="py-1.5 text-[11px] font-bold rounded-md bg-green-600 text-white disabled:opacity-50">
+                  ✓ Both are real
+                </button>
                 <button disabled={busy} onClick={() => dropCopy(x)}
-                  className="text-[11px] font-bold px-2.5 py-1 rounded-md border border-amber-600 text-amber-800 bg-white disabled:opacity-50">
-                  Same spending - delete the imported one
+                  className="py-1.5 text-[11px] font-bold rounded-md border border-amber-600 text-amber-800 bg-white disabled:opacity-50">
+                  ✗ Same - delete imported
                 </button>
                 {x.entry.group_id !== groupId && (
                   <button onClick={() => nav(`/groups/${x.entry.group_id}`)} className="text-[11px] font-bold text-gray-500">Open group ›</button>
@@ -137,18 +146,6 @@ export default function StatementCheck({ groupId, onChanged }) {
         </Section>
       )}
 
-      {(okMerged.length + okLinked.length) > 0 && (
-        <div className="card px-4 py-3">
-          <button onClick={() => setShowOk((v) => !v)} className="w-full flex justify-between text-sm font-black text-gray-900">
-            <span>Matched correctly ({okMerged.length + okLinked.length})</span>
-            <span className="text-gray-400">{showOk ? '−' : '+'}</span>
-          </button>
-          {showOk && (
-            <div className="mt-2 space-y-2">
-              {okMerged.map((r) => <Pair key={r.id} r={r} busy={busy} onUnpair={unpair} />)}
-              {okLinked.map((r) => <Pair key={r.id} r={r} busy={busy} onUnpair={unpair} shared />)}
-            </div>
-          )}
         </div>
       )}
     </div>
