@@ -695,6 +695,7 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
                               for lp in loan.payments]
 
     merged, linked, transfers, investments, repayments, dup, credits = 0, [], [], [], [], 0, 0
+    merged_into = []        # each payment merged, with the entry it matched - to check the pairings
     self_transfers, friends = [], []
     own = own_accounts(txns)
     try:
@@ -731,6 +732,11 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
     def merge(exp, parts, sure=True) -> None:
         """Fill an existing monthly-group entry's blanks from its payment(s)."""
         first = parts[0]
+        how = f" - paid in {len(parts)} parts" if len(parts) > 1 else ""
+        for p in parts:
+            merged_into.append({"date": p.date, "merchant": p.merchant, "amount": p.amount,
+                                "matched": f"{exp.title or exp.category or 'Expense'} (₹{exp.amount:,.2f}, "
+                                           f"your entry of {exp.date}{how})"})
         exp.txn_ref = ",".join(p.txn_id for p in parts if p.txn_id) or None
         if not exp.merchant:
             exp.merchant = first.merchant[:200]
@@ -965,6 +971,7 @@ def run_import(db: Session, caller: User, raw: bytes, password: str | None = Non
     return {
         "created": len(created),
         "merged": merged,
+        "merged_into": merged_into,
         "skipped_already_imported": dup,
         # Each one names what it matched, so a wrong pairing can be spotted
         # rather than an amount just going missing.

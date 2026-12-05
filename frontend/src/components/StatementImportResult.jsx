@@ -29,9 +29,19 @@ export default function StatementImportResult({ result: csvResult }) {
       </p>
       {/* Every payment not added is listed with what it matched,
           so a wrong pairing is visible instead of silently lost. */}
+      {csvResult.merged_into?.length > 0 && (
+        <details className="text-gray-600">
+          <summary className="cursor-pointer">Merged into entries you'd already added ({csvResult.merged_into.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {csvResult.merged_into.map((x, i) => (
+              <li key={i}>{x.date} · {x.merchant} ₹{x.amount.toLocaleString('en-IN')} → {x.matched}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {[...(csvResult.linked_to_shared ?? []), ...(csvResult.skipped_as_transfers ?? [])].length > 0 && (
         <details className="text-gray-600">
-          <summary className="cursor-pointer">Not added (matched to existing entries)</summary>
+          <summary className="cursor-pointer">Already in shared groups / settle-ups ({[...(csvResult.linked_to_shared ?? []), ...(csvResult.skipped_as_transfers ?? [])].length})</summary>
           <ul className="mt-1 space-y-0.5">
             {[...(csvResult.linked_to_shared ?? []), ...(csvResult.skipped_as_transfers ?? [])].map((x, i) => (
               <li key={i}>
