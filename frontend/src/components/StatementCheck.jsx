@@ -145,9 +145,6 @@ export default function StatementCheck({ groupId, onChanged, onCount }) {
           ))}
         </Section>
       )}
-
-        </div>
-      )}
     </div>
   )
 }
