@@ -111,6 +111,24 @@ function Unit({ value, onChange }) {
   )
 }
 
+/** The targets with the monthly one worked out from the daily: every day of
+ *  this month hitting it - rupees add up, a % compounds - in the monthly
+ *  target's own unit (% of the month's starting balance). */
+function withMonthly(x, d) {
+  const v = x.daily === '' || x.daily == null ? null : Number(x.daily)
+  if (v == null || Number.isNaN(v)) return x
+  const now = new Date()
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const base = d.month.start ?? d.current
+  const growth = x.daily_unit === 'pct' ? (1 + v / 100) ** days - 1 : null      // as a fraction
+  if (x.monthly_unit === 'pct') {
+    if (growth != null) return { ...x, monthly: String(r2(growth * 100)) }
+    return base ? { ...x, monthly: String(r2((v * days) / base * 100)) } : x
+  }
+  if (growth != null) return base ? { ...x, monthly: String(Math.round(base * growth)) } : x
+  return { ...x, monthly: String(r2(v * days)) }
+}
+
 /** One period (today / this month): what it's gained against its target. */
 function Progress({ title, p, unit, target, extra, endLabel }) {
   const has = p.gained != null
@@ -234,13 +252,17 @@ export default function OnexAccount() {
                     <div className="flex gap-2">
                       <input className="input text-sm flex-1 min-w-0" inputMode="decimal"
                         placeholder={tg[`${k}_unit`] === 'pct' ? 'e.g. 2 (% of the starting balance)' : 'e.g. 500'}
-                        value={tg[k] ?? ''} onChange={(e) => setTg((x) => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))} />
+                        value={tg[k] ?? ''} onChange={(e) => {
+                          const v = e.target.value.replace(/[^\d.]/g, '')
+                          setTg((x) => (k === 'daily' ? withMonthly({ ...x, daily: v }, d) : { ...x, [k]: v }))
+                        }} />
                       <Unit value={tg[`${k}_unit`]} onChange={(u) => setTg((x) => {
                         // the same target the other way, of the balance its period starts at
                         const base = (k === 'daily' ? d.today.start : d.month.start) ?? d.current
                         const v = x[k] === '' || x[k] == null ? null : Number(x[k])
                         if (u === x[`${k}_unit`] || v == null || !base) return { ...x, [`${k}_unit`]: u }
-                        return { ...x, [`${k}_unit`]: u, [k]: String(u === 'pct' ? r2(v / base * 100) : Math.round(base * v / 100)) }
+                        const next = { ...x, [`${k}_unit`]: u, [k]: String(u === 'pct' ? r2(v / base * 100) : Math.round(base * v / 100)) }
+                        return k === 'daily' ? withMonthly(next, d) : next
                       })} />
                     </div>
                     {(() => {
@@ -261,7 +283,7 @@ export default function OnexAccount() {
                     })()}
                   </div>
                 ))}
-                <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with - switching ₹ / % converts the number. Leave one empty for no target.</p>
+                <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with - switching ₹ / % converts the number. The monthly target follows the daily one (every day of the month hit) - change it after if you like. Leave one empty for no target.</p>
                 <div className="flex gap-2">
                   <button onClick={saveTargets} disabled={busy} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Save targets</button>
                   <button onClick={() => setTg(null)} className="text-xs font-bold text-gray-500 px-3">Cancel</button>
