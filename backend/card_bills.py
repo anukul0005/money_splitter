@@ -174,6 +174,13 @@ def _body_text(part: dict) -> str:
     return re.sub(r"[ \t\xa0]+", " ", re.sub(r"\n\s*\n+", "\n", text)).strip()
 
 
+def _near(iso: str | None, d: date) -> bool:
+    try:
+        return bool(iso) and abs((date.fromisoformat(iso) - d).days) <= CHECK_DAYS
+    except ValueError:
+        return False
+
+
 def _check(card, d: date, f: dict) -> str | None:
     """Why an extraction isn't this card's bill for this date, or None if it is."""
     if f.get("total_due") is None:
@@ -184,12 +191,12 @@ def _check(card, d: date, f: dict) -> str | None:
         # bill. With two cards from one bank the number tells them apart.
         if not (getattr(card, "_lone", False) and f["card_last4"] not in getattr(card, "_others", ())):
             return f"another card (••{f['card_last4']})"
-    if f.get("statement_date"):
-        try:
-            if abs((date.fromisoformat(f["statement_date"]) - d).days) > CHECK_DAYS:
-                return f"another billing cycle ({f['statement_date']})"
-        except ValueError:
-            pass
+    # The bill's date, or the end of its billing period: one near the bill
+    # date is enough - a date read from the wrong place (a terms page's
+    # "billing date ... 26/10/2023") mustn't turn the right bill away
+    dated = [f[k] for k in ("statement_date", "period_to") if f.get(k)]
+    if dated and not any(_near(x, d) for x in dated):
+        return f"another billing cycle ({f.get('statement_date') or f.get('period_to')})"
     return None
 
 
@@ -233,6 +240,8 @@ def find_bill(service, card, d: date, passwords: list[str]) -> dict:
                 continue
             problem = _check(card, d, f)
             if problem is None:
+                if not _near(f.get("statement_date"), d):
+                    f["statement_date"] = f.get("period_to") if _near(f.get("period_to"), d) else None
                 return {"status": "found", **f, "message_id": mid, "subject": subject[:300],
                         "from": _header(msg, "from")[:200], "source": source}
             why.append(f"'{subject[:60]}' ({source}): {problem}")

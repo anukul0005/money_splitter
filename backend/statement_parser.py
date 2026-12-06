@@ -30,12 +30,13 @@ MONTHS["sept"] = 9
 
 _MON = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*"
 # A date as statements print one: 05/10/2026, 05-10-26, 05.10.2026, 2026-10-05,
-# 05 Oct 2026, 05-Oct-26, 05Oct26, 05 Oct (the year then comes from the statement)
+# 05 Oct 2026, 05-Oct-26, 05Oct26, 05 Oct (the year then comes from the statement),
+# October 5, 2026 - or November6,2026, as ICICI's PDF text comes out with its spaces lost
 DATE = re.compile(
     r"(?<![\d/])(?:"
     r"(?P<y1>\d{4})-(?P<m1>\d{1,2})-(?P<d1>\d{1,2})"
     r"|(?P<d2>\d{1,2})[/.-](?P<m2>\d{1,2})[/.-](?P<y2>\d{4}|\d{2})"
-    r"|(?P<m4>" + _MON + r")\s+(?P<d4>\d{1,2}),?\s+(?P<y4>\d{4})"
+    r"|(?P<m4>" + _MON + r")\s*(?P<d4>\d{1,2}),?\s*(?P<y4>\d{4})"
     r"|(?P<d3>\d{1,2})[\s/.-]*(?P<m3>" + _MON + r")[\s/.,'-]*(?P<y3>\d{4}|\d{2})?"
     r")(?![\d/])", re.I)
 # A money amount with paise: 1,23,456.78 / 123456.78 / 1,234.5 is not one
@@ -341,4 +342,5 @@ def extract(text: str) -> dict:
             bank = name.strip()
             break
     return {"bank": bank, "card_last4": card_last4(text), "statement_date": s["statement_date"],
-            "due_date": s["due_date"], "total_due": s["total_due"], "minimum_due": s["minimum_due"]}
+            "due_date": s["due_date"], "total_due": s["total_due"], "minimum_due": s["minimum_due"],
+            "period_to": s["period_to"]}
