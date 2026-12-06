@@ -80,6 +80,7 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
   const [due, setDue] = useState(() => addDays(todayIso(), 30))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [note, setNote] = useState('')             // a share that was the same as a loan already there
   useEffect(() => { getFriends().then((r) => setFriends(r.data.map((f) => f.name))).catch(() => {}) }, [])
   const left = grouping ? r2(x.amount) : r2((bank ? bank.total : asEmi ? perInst * nInst : x.amount) - already)
   const even = people.length ? r2(left / (people.length + (withMe ? 1 : 0))) : 0
@@ -102,6 +103,7 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
     if (total <= 0) return setErr('Enter the amounts.')
     if (total > left + 0.5) return setErr(`That's ${INR(total)} - more than the ${INR(left)} left on this spend.`)
     setBusy(true)
+    const kept = []
     try {
       for (const person of people) {
         if (share(person) <= 0) continue
@@ -120,11 +122,16 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
         const what = bank
           ? ` · ${bank.bank || 'Bank'} EMI ${bank.tenure} months${bank.rate_pct != null ? ` @ ${bank.rate_pct}% p.a.` : ''}: ${INR(bank.amount)} + interest ${INR(bank.interest)} + GST ${INR(bank.tax)}${bank.fee ? ` + processing fee ${INR(bank.fee)}` : ''}${bank.outside ? ` + ${INR(bank.outside)} not converted` : ''}`
           : asEmi ? ` · ${emiDates.length} monthly EMIs` : ''
-        await createLoan({
+        const res = await createLoan({
           role: 'lent', other: person, amount: share(person), start_date: x.date || todayIso(), ...plan,
           note: `${x.description}${source ? ` · ${source}` : ''}${x.date ? ` · ${day(x.date)}` : ''}${what}`,
           card_ref: refKey,
         })
+        if (res.data?.merged) kept.push(`${person}: ${res.data.why || 'already passed on'}`)
+      }
+      if (kept.length) {
+        setBusy(false)
+        return setNote(`Kept as one loan - ${kept.join('; ')}`)
       }
       onDone()
     } catch (e) {
@@ -258,9 +265,16 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
           </>
         )}
         {err && <p className="text-xs text-red-600">{err}</p>}
+        {note ? (
+          <div className="space-y-2">
+            <p className="text-xs text-gray-700 bg-amber-50 border border-amber-200 rounded-md p-2">{note}</p>
+            <button type="button" onClick={onDone} className="btn-primary py-2.5 text-sm w-full">Done</button>
+          </div>
+        ) : (
         <button type="button" onClick={save} disabled={busy || !people.length} className="btn-primary py-2.5 text-sm w-full disabled:opacity-50">
           {busy ? 'Saving…' : grouping ? `Put ${INR(x.amount)} in the ${day(x.date)} group` : people.length ? `Pass on ${INR(total)}` : 'Pass on'}
         </button>
+        )}
         <p className="text-[10px] text-gray-400">{grouping
           ? 'It settles like any group expense, and your card total counts it in the group instead.'
           : 'Each share becomes money they owe you - in your Owed to you, their You owe, and Loans.'}</p>

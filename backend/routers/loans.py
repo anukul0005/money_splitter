@@ -392,6 +392,20 @@ def create_loan(payload: LoanCreate, db: Session = Depends(get_db),
                 has_interest=payload.interest, rate_pct=3.6, start_date=start,
                 due_date=due, note=payload.note, created_by=caller.name,
                 emi_plan=plan_json, interest_day=payload.interest_day if plan_json else None)
+    if card_ref:
+        # The same spend passed on to them already (from the bill and again
+        # from its group, say): that loan stays the one - see loan_dupes
+        import loan_dupes
+        hit = loan_dupes.find(db, lender, borrower, loan)
+        if hit:
+            old, why = hit
+            if old.card_ref == card_ref and abs(old.principal - payload.amount) > 1:
+                # more of the same line passed on to them: added to that loan
+                old.principal = round(old.principal + payload.amount, 2)
+                db.commit()
+                db.refresh(old)
+                why = f"added to the ₹{old.principal - payload.amount:,.2f} already passed on for it"
+            return {**_loan_out(old), "merged": True, "why": why}
     db.add(loan)
     db.commit()
     db.refresh(loan)
