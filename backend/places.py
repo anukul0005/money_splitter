@@ -57,10 +57,22 @@ def same_place_name(a: str | None, b: str | None) -> bool:
         return False       # "Khao Pio (Snacks)" and "Khao Pio (FL)": two places under one name
     if min(len(ka), len(kb)) >= 6 and SequenceMatcher(None, ka, kb).ratio() >= 0.9:
         return True                       # "Omelet" / "Omlet", "Nexe" / "Nexe's"
-    wa, wb = _words(a), _words(b)
+    wa, wb = _bare(a), _bare(b)
+    if wa == wb:
+        return True                       # "Yeti's" / "Yeti"
     short, long = sorted((wa, wb), key=len)
-    return (len("".join(short)) >= 5 and long[:len(short)] == short
-            and set(long[len(short):]) <= _GENERIC)   # "Domino's" / "Domino's Pizza"
+    if not short or set(short) <= _GENERIC or long[:len(short)] != short:
+        return False
+    rest = long[len(short):]
+    return ((len("".join(short)) >= 5 and set(rest) <= _GENERIC)        # "Domino's" / "Domino's Pizza"
+            or (len("".join(short)) >= 4 and rest[0] == "the"))         # "Yeti" / "Yeti The Himalayan Kitchen"
+
+
+def _bare(name: str | None) -> list[str]:
+    """Words with a possessive taken off: "Yeti's" -> ["yeti"]."""
+    s = re.sub(r"[’‘`´]", "'", unicodedata.normalize("NFKD", name or "").lower())
+    s = re.sub(r"'s\b", "", s)
+    return [w for w in ("".join(ch for ch in t if ch.isalnum()) for t in s.split()) if w]
 
 
 def canonical(db, name: str | None) -> str | None:
@@ -177,3 +189,49 @@ def merge(db, names: list[str], into: str, by: str = "") -> int:
             changed += 1
     db.flush()
     return changed
+
+
+TIDY_JOB = "places-tidy-v1"
+
+
+def tidy_once() -> dict:
+    """Once: the food places already on file that same_place_name() now
+    calls one place ("Yeti", "Yeti's", "Yeti The Himalayan Kitchen") merged
+    under one name - the most visited, else the fullest."""
+    from collections import Counter
+    from database import get_session_factory
+    from models import JobRun, KnowledgeItem
+    db = get_session_factory()()
+    out = {"groups": 0, "rows": 0}
+    try:
+        if db.get(JobRun, TIDY_JOB):
+            return out
+        n = Counter()
+        for k in db.query(KnowledgeItem).filter(KnowledgeItem.kind == "food").all():
+            if k.venue or k.matched_brand:
+                n[k.venue or k.matched_brand] += 1
+        names = sorted(n, key=lambda x: (-n[x], -len(x)))
+        done = set()
+        for i, a in enumerate(names):
+            if a in done:
+                continue
+            group = [a]
+            for b in names[i + 1:]:
+                if b not in done and any(same_place_name(x, b) for x in group):
+                    group.append(b)
+            if len(group) < 2:
+                continue
+            into = max(group, key=lambda x: (n[x], len(x)))
+            done.update(group)
+            out["groups"] += 1
+            out["rows"] += merge(db, group, into, by="#tidy")
+            print(f"[places-tidy] {group} -> {into!r}")
+        db.add(JobRun(name=TIDY_JOB, source="startup", result=__import__("json").dumps(out)))
+        db.commit()
+        return out
+    except Exception as e:
+        db.rollback()
+        print(f"[places-tidy] failed: {e}")
+        return out
+    finally:
+        db.close()
