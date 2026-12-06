@@ -27,6 +27,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 class BalanceIn(BaseModel):
     amount: float
     note: str | None = None
+    on: str | None = None          # YYYY-MM-DD: the balance as it closed that day; none = right now
 
 
 class TargetIn(BaseModel):
@@ -56,6 +57,34 @@ def _goal(target: float | None, unit: str, start: float | None) -> float | None:
     return round(start * target / 100, 2) if unit == "pct" else target
 
 
+def _pct(change: float | None, base: float | None) -> float | None:
+    return round(change / base * 100, 2) if change is not None and base else None
+
+
+# Where the balance gets to at the targets, months from now
+HORIZONS = [(3, "3 months"), (6, "6 months"), (9, "9 months"), (12, "1 year"), (24, "2 years")]
+DAYS_A_MONTH = 30.44
+
+
+def _projections(current: float | None, t: dict) -> list[dict]:
+    """The balance n months on, hitting the monthly target every month (the
+    daily one every day when there's no monthly): % targets compound, rupee
+    ones add up."""
+    if current is None or (t["monthly"] is None and t["daily"] is None):
+        return []
+    out = []
+    for n, label in HORIZONS:
+        if t["monthly"] is not None:
+            v = (current * (1 + t["monthly"] / 100) ** n if t["monthly_unit"] == "pct"
+                 else current + t["monthly"] * n)
+        else:
+            days = round(DAYS_A_MONTH * n)
+            v = (current * (1 + t["daily"] / 100) ** days if t["daily_unit"] == "pct"
+                 else current + t["daily"] * days)
+        out.append({"months": n, "label": label, "balance": round(v, 2), "pct": _pct(v - current, current)})
+    return out
+
+
 def _view(db: Session, user: User) -> dict:
     rows = db.query(OnexBalance).filter(OnexBalance.user_id == user.id).order_by(OnexBalance.at, OnexBalance.id).all()
     tg = db.get(OnexTarget, user.id)
@@ -70,7 +99,8 @@ def _view(db: Session, user: User) -> dict:
         start = _start(rows, since)
         goal = _goal(target, unit, start)
         gained = round(current - start, 2) if current is not None and start is not None else None
-        return {"start": start, "gained": gained, "goal": goal,
+        return {"start": start, "gained": gained, "goal": goal, "pct": _pct(gained, start),
+                "goal_pct": _pct(goal, start),
                 "target_balance": round(start + goal, 2) if goal is not None else None}
 
     # Day by day, newest first: each day's closing balance and its change
@@ -83,6 +113,7 @@ def _view(db: Session, user: User) -> dict:
         close = by_day[d].amount
         opening = prev if prev is not None else next(r.amount for r in rows if _ist(r.at).date().isoformat() == d)
         days.append({"day": d, "close": close, "change": round(close - opening, 2),
+                     "pct": _pct(close - opening, opening),
                      "goal": _goal(t["daily"], t["daily_unit"], opening)})
         prev = close
     days.reverse()
@@ -98,7 +129,10 @@ def _view(db: Session, user: User) -> dict:
     return {"current": current, "updated_at": rows[-1].at.isoformat() if rows else None,
             "targets": t, "today": period(day0, t["daily"], t["daily_unit"]),
             "month": {**period(month0, t["monthly"], t["monthly_unit"]), "name": now.strftime("%B"),
-                      "days_left": left, "projected": projected},
+                      "days_left": left, "projected": projected,
+                      "projected_pct": _pct(projected - _start(rows, month0), _start(rows, month0))
+                      if projected is not None and _start(rows, month0) else None},
+            "projections": _projections(current, t),
             "days": days[:400],
             "entries": [{"id": r.id, "amount": r.amount, "note": r.note, "at": r.at.isoformat()} for r in reversed(rows[-50:])]}
 
@@ -112,8 +146,22 @@ def view(db: Session = Depends(get_db), caller: User = Depends(owner)):
 def add_balance(payload: BalanceIn, db: Session = Depends(get_db), caller: User = Depends(owner)):
     if payload.amount < 0 or payload.amount > 1e9:
         raise HTTPException(400, "Enter the balance in rupees")
+    at = datetime.now(timezone.utc)
+    if payload.on:
+        try:
+            day = date.fromisoformat(payload.on[:10])
+        except ValueError:
+            raise HTTPException(400, "Pick a date")
+        today = datetime.now(IST).date()
+        if day > today:
+            raise HTTPException(400, "That date hasn't come yet")
+        if day < date(2015, 1, 1):
+            raise HTTPException(400, "Pick a later date")
+        if day < today:
+            # a past day: its closing balance, after anything already written that day
+            at = datetime(day.year, day.month, day.day, 23, 59, tzinfo=IST).astimezone(timezone.utc)
     db.add(OnexBalance(user_id=caller.id, amount=round(payload.amount, 2),
-                       note=(payload.note or "").strip()[:200] or None, at=datetime.now(timezone.utc)))
+                       note=(payload.note or "").strip()[:200] or None, at=at))
     db.commit()
     return _view(db, caller)
 

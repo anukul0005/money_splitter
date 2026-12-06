@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { onexView, onexAddBalance, onexDeleteBalance, onexSetTargets } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
+import DatePicker from '../components/DatePicker'
 import { Chart, LineElement, LineController, PointElement, CategoryScale, LinearScale, Tooltip, Filler } from 'chart.js'
 import { Line } from 'react-chartjs-2'
 
@@ -87,6 +88,14 @@ function BalanceChart({ days, targets }) {
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const signed = (n) => `${n >= 0 ? '+' : '−'}${INR(Math.abs(n))}`
+const pctTxt = (p) => (p == null ? '' : `${p >= 0 ? '+' : '−'}${Math.abs(p).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`)
+const r2 = (n) => Math.round(n * 100) / 100
+// A target both ways: "₹7 (1.41%)" / "2% (₹10)" - the % of `base`, the balance its period starts at
+const bothWays = (v, unit, base) => {
+  if (v == null) return ''
+  if (unit === 'pct') return `${v}%${base ? ` (${INR(base * v / 100)})` : ''}`
+  return `${INR(v)}${base ? ` (${r2(v / base * 100)}%)` : ''}`
+}
 const dayLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 const when = (iso) => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -103,7 +112,7 @@ function Unit({ value, onChange }) {
 }
 
 /** One period (today / this month): what it's gained against its target. */
-function Progress({ title, p, unit, target, extra }) {
+function Progress({ title, p, unit, target, extra, endLabel }) {
   const has = p.gained != null
   const frac = p.goal ? Math.max(0, Math.min(1, (p.gained || 0) / p.goal)) : 0
   const hit = p.goal != null && has && p.gained >= p.goal
@@ -111,10 +120,11 @@ function Progress({ title, p, unit, target, extra }) {
     <div className="card space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{title}</p>
-        {target != null && <p className="text-[10px] text-gray-400">target {unit === 'pct' ? `${target}%` : INR(target)}</p>}
+        {target != null && <p className="text-[10px] text-gray-400">target {bothWays(target, unit, p.start)}</p>}
       </div>
       <p className={`text-2xl font-black tabular-nums ${!has ? 'text-gray-300' : p.gained >= 0 ? 'text-green-600' : 'text-red-600'}`}>
         {has ? signed(p.gained) : '—'}
+        {p.pct != null && <span className="text-sm font-black ml-2">{pctTxt(p.pct)}</span>}
       </p>
       {p.goal != null && (
         <>
@@ -127,7 +137,12 @@ function Progress({ title, p, unit, target, extra }) {
           </p>
         </>
       )}
-      {p.start != null && <p className="text-[10px] text-gray-400">Started at {INR(p.start)}</p>}
+      {p.start != null && (
+        <p className="text-[10px] text-gray-400">
+          Started at {INR(p.start)}
+          {endLabel && p.target_balance != null && <> → target {endLabel} <b className="text-gray-600">{INR(p.target_balance)}</b> ({pctTxt(p.goal_pct)})</>}
+        </p>
+      )}
       {extra}
     </div>
   )
@@ -143,6 +158,7 @@ export default function OnexAccount() {
   const [d, setD] = useState(null)
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  const [on, setOn] = useState(iso(new Date()))   // the day the balance is for
   const [tg, setTg] = useState(null)          // the targets being edited, or null
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -158,7 +174,7 @@ export default function OnexAccount() {
     e.preventDefault()
     const v = Number(String(amount).replace(/[,₹\s]/g, ''))
     if (!amount || Number.isNaN(v)) return
-    if (await run(() => onexAddBalance({ amount: v, note: note.trim() || null }))) { setAmount(''); setNote('') }
+    if (await run(() => onexAddBalance({ amount: v, note: note.trim() || null, on: on === iso(new Date()) ? null : on }))) { setAmount(''); setNote(''); setOn(iso(new Date())) }
   }
   const saveTargets = async () => {
     const num = (x) => (x === '' || x == null ? null : Number(x))
@@ -191,9 +207,17 @@ export default function OnexAccount() {
               </div>
               <form onSubmit={save} className="space-y-2">
                 <div className="flex gap-2">
-                  <input className="input text-sm flex-1 min-w-0" inputMode="decimal" placeholder="Balance right now, ₹"
+                  <input className="input text-sm flex-1 min-w-0" inputMode="decimal"
+                    placeholder={on === iso(new Date()) ? 'Balance right now, ₹' : 'Balance that day, ₹'}
                     value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" />
                   <button type="submit" disabled={busy || !amount} className="btn-primary !w-auto px-4 py-2 text-xs disabled:opacity-50">Save</button>
+                </div>
+                <div>
+                  <DatePicker value={on} onChange={(v) => setOn(v && v <= iso(new Date()) ? v : iso(new Date()))} />
+                  {on !== iso(new Date()) && (
+                    <p className="text-[10px] text-gray-400 mt-1">Saved as {dayLabel(on)}'s closing balance ·{' '}
+                      <button type="button" onClick={() => setOn(iso(new Date()))} className="font-bold text-brand-500">today instead</button></p>
+                  )}
                 </div>
                 <input className="input text-sm" placeholder="Note (optional) - e.g. after Arsenal win" maxLength={200}
                   value={note} onChange={(e) => setNote(e.target.value)} autoComplete="off" />
@@ -211,11 +235,17 @@ export default function OnexAccount() {
                       <input className="input text-sm flex-1 min-w-0" inputMode="decimal"
                         placeholder={tg[`${k}_unit`] === 'pct' ? 'e.g. 2 (% of the starting balance)' : 'e.g. 500'}
                         value={tg[k] ?? ''} onChange={(e) => setTg((x) => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '') }))} />
-                      <Unit value={tg[`${k}_unit`]} onChange={(u) => setTg((x) => ({ ...x, [`${k}_unit`]: u }))} />
+                      <Unit value={tg[`${k}_unit`]} onChange={(u) => setTg((x) => {
+                        // the same target the other way, of the balance its period starts at
+                        const base = (k === 'daily' ? d.today.start : d.month.start) ?? d.current
+                        const v = x[k] === '' || x[k] == null ? null : Number(x[k])
+                        if (u === x[`${k}_unit`] || v == null || !base) return { ...x, [`${k}_unit`]: u }
+                        return { ...x, [`${k}_unit`]: u, [k]: String(u === 'pct' ? r2(v / base * 100) : Math.round(base * v / 100)) }
+                      })} />
                     </div>
                   </div>
                 ))}
-                <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with. Leave one empty for no target.</p>
+                <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with - switching ₹ / % converts the number. Leave one empty for no target.</p>
                 <div className="flex gap-2">
                   <button onClick={saveTargets} disabled={busy} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Save targets</button>
                   <button onClick={() => setTg(null)} className="text-xs font-bold text-gray-500 px-3">Cancel</button>
@@ -229,8 +259,8 @@ export default function OnexAccount() {
                   <span className="block text-xs font-black text-gray-900">{noTargets ? 'Set a growth target' : 'Growth targets'}</span>
                   <span className="block text-[11px] text-gray-500">
                     {noTargets ? 'How much the balance should grow each day and each month'
-                      : [t.daily != null && `${t.daily_unit === 'pct' ? `${t.daily}%` : INR(t.daily)} a day`,
-                         t.monthly != null && `${t.monthly_unit === 'pct' ? `${t.monthly}%` : INR(t.monthly)} a month`].filter(Boolean).join(' · ')}
+                      : [t.daily != null && `${bothWays(t.daily, t.daily_unit, d.today.start ?? d.current)} a day`,
+                         t.monthly != null && `${bothWays(t.monthly, t.monthly_unit, d.month.start ?? d.current)} a month`].filter(Boolean).join(' · ')}
                   </span>
                 </span>
                 <span className="text-brand-600 font-black text-xs">Edit</span>
@@ -240,13 +270,31 @@ export default function OnexAccount() {
             {d.current != null && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Progress title="Today" p={d.today} unit={t.daily_unit} target={t.daily} />
-                <Progress title={d.month.name} p={d.month} unit={t.monthly_unit} target={t.monthly}
+                <Progress title={d.month.name} p={d.month} unit={t.monthly_unit} target={t.monthly} endLabel={`end of ${d.month.name}`}
                   extra={d.month.projected != null && (
                     <p className="text-[11px] text-gray-600 border-t border-amber-50 pt-2">
                       Hit the daily target every day and you end {d.month.name} at <b>{INR(d.month.projected)}</b>
+                      {d.month.projected_pct != null && <> ({pctTxt(d.month.projected_pct)} on the month)</>}
                       {' '}({d.month.days_left} day{d.month.days_left === 1 ? '' : 's'} left)
                     </p>
                   )} />
+              </div>
+            )}
+
+            {d.projections?.length > 0 && (
+              <div className="card">
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">If you hit your targets</p>
+                <p className="text-[10px] text-gray-400 mb-1.5">
+                  From {INR(d.current)} now, {t.monthly != null ? `${bothWays(t.monthly, t.monthly_unit, d.current)} every month` : `${bothWays(t.daily, t.daily_unit, d.current)} every day`}
+                  {(t.monthly != null ? t.monthly_unit : t.daily_unit) === 'pct' ? ', compounding' : ''}
+                </p>
+                {d.projections.map((x) => (
+                  <div key={x.months} className="flex items-center gap-2 py-1.5 text-[11px] border-b border-amber-50 last:border-0">
+                    <span className="flex-1 font-semibold text-gray-700">In {x.label}</span>
+                    <span className="w-20 text-right font-bold text-green-600 tabular-nums">{pctTxt(x.pct)}</span>
+                    <span className="w-24 text-right font-black text-gray-900 tabular-nums">{INR(x.balance)}</span>
+                  </div>
+                ))}
               </div>
             )}
 
@@ -261,7 +309,8 @@ export default function OnexAccount() {
                   return (
                     <div key={x.day} className="flex items-center gap-2 py-1.5 text-[11px] border-b border-amber-50 last:border-0">
                       <span className="flex-1 min-w-0 font-semibold text-gray-700">{dayLabel(x.day)}</span>
-                      <span className={`w-20 text-right font-bold tabular-nums ${x.change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{signed(x.change)}</span>
+                      <span className={`w-14 text-right font-bold tabular-nums ${x.change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{signed(x.change)}</span>
+                      <span className={`w-14 text-right text-[10px] font-bold tabular-nums ${x.change >= 0 ? 'text-green-600' : 'text-red-600'}`}>{pctTxt(x.pct)}</span>
                       <span className="w-20 text-right font-black text-gray-900 tabular-nums">{INR(x.close)}</span>
                       <span className={`w-12 text-right text-[10px] font-bold ${x.goal == null ? 'text-gray-300' : hit ? 'text-green-600' : 'text-gray-400'}`}>
                         {x.goal == null ? '' : hit ? 'hit ✓' : 'missed'}
