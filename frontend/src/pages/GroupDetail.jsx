@@ -34,8 +34,11 @@ export default function GroupDetail() {
     const me = (currentUser?.name || '').toLowerCase()
     const by = {}
     for (const l of r.data.loans || []) {
-      const m = /^exp:(\d+)$/.exec(l.card_ref || '')
-      if (m && (l.lender || '').toLowerCase() === me) (by[m[1]] = by[m[1]] || []).push({ loan_id: l.id, to: l.borrower, amount: l.principal })
+      if ((l.lender || '').toLowerCase() !== me) continue
+      for (const ref of [l.card_ref, ...(l.also_refs || [])]) {
+        const m = /^exp:(\d+)$/.exec(ref || '')
+        if (m) (by[m[1]] = by[m[1]] || []).push({ loan_id: l.id, to: l.borrower, amount: l.principal })
+      }
     }
     setPassedOn(by)
   }).catch(() => {})

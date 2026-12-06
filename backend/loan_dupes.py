@@ -16,6 +16,21 @@ import json
 import re
 
 
+def refs(loan) -> list[str]:
+    """Everything the loan passes on: its card_ref and its also_refs."""
+    return [r for r in [loan.card_ref, *(loan.also_refs or "").split(",")] if r]
+
+
+def attach(loan, ref: str | None) -> None:
+    """`ref` (a bill line, an expense) is passed on by this loan too."""
+    if not ref or ref in refs(loan):
+        return
+    if not loan.card_ref:
+        loan.card_ref = ref
+    else:
+        loan.also_refs = ",".join([*(loan.also_refs or "").split(","), ref]).strip(",")
+
+
 def _key(s: str | None) -> str:
     return re.sub(r"[^a-z]", "", (s or "").lower())
 
@@ -56,7 +71,7 @@ def find(db, lender: str, borrower: str, new) -> tuple[object, str] | None:
     mine = None
     for old in (db.query(Loan).filter(Loan.lender.ilike(lender.strip()), Loan.borrower.ilike(borrower.strip()))
                 .order_by(Loan.id)):
-        if new.card_ref and old.card_ref == new.card_ref:
+        if new.card_ref and new.card_ref in refs(old):
             return old, "this spend is passed on to them already"
         if abs((old.principal or 0) - (new.principal or 0)) > 1:
             continue

@@ -171,7 +171,7 @@ def _loan_out(loan: Loan) -> dict:
         "principal": loan.principal, "has_interest": loan.has_interest,
         "rate_pct": loan.rate_pct, "start_date": loan.start_date,
         "due_date": loan.due_date, "note": loan.note,
-        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, **o,
+        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "also_refs": [r for r in (loan.also_refs or "").split(",") if r], **o,
         "paid": o["total_due"] <= 0.01,
         "payments": [{"id": p.id, "amount": p.amount, "date": p.date,
                       "set_off": (p.settlement_ref or "").startswith("setoff:"),
@@ -399,7 +399,11 @@ def create_loan(payload: LoanCreate, db: Session = Depends(get_db),
         hit = loan_dupes.find(db, lender, borrower, loan)
         if hit:
             old, why = hit
-            if old.card_ref == card_ref and abs(old.principal - payload.amount) > 1:
+            if card_ref not in loan_dupes.refs(old):
+                loan_dupes.attach(old, card_ref)     # shown as passed on where it was passed on from too
+                db.commit()
+                db.refresh(old)
+            elif abs(old.principal - payload.amount) > 1:
                 # more of the same line passed on to them: added to that loan
                 old.principal = round(old.principal + payload.amount, 2)
                 db.commit()

@@ -681,6 +681,10 @@ class Loan(Base):
     # A card transaction this loan passes on to someone ("bill:<statement id>:<line>"):
     # the card bill shows who it went to, and it's never passed on twice by mistake
     card_ref = Column(String(60), nullable=True, index=True)
+    # More of what it passes on, comma-separated: the same spend passed on again
+    # from somewhere else (its bill line, say, when it came from a group) - kept
+    # as this one loan (loan_dupes), and shown as passed on there too
+    also_refs = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     payments = relationship("LoanPayment", back_populates="loan",

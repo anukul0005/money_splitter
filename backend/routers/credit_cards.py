@@ -328,10 +328,16 @@ def _own_bill(db: Session, bill_id: int, caller: User) -> CreditCardStatement:
 def _transfers(db: Session, bill_id: int, caller: User) -> dict:
     from models import Loan
     out: dict[str, list] = {}
-    for l in db.query(Loan).filter(Loan.card_ref.like(f"bill:{bill_id}:%")).order_by(Loan.id):
-        if l.lender.lower() == caller.name.lower():
-            out.setdefault(l.card_ref.rsplit(":", 1)[1], []).append(
-                {"loan_id": l.id, "to": l.borrower, "amount": l.principal})
+    import loan_dupes
+    from sqlalchemy import or_
+    pre = f"bill:{bill_id}:"
+    for l in db.query(Loan).filter(or_(Loan.card_ref.like(f"{pre}%"), Loan.also_refs.like(f"%{pre}%"))).order_by(Loan.id):
+        if l.lender.lower() != caller.name.lower():
+            continue
+        for r in loan_dupes.refs(l):
+            if r.startswith(pre):
+                out.setdefault(r.rsplit(":", 1)[1], []).append(
+                    {"loan_id": l.id, "to": l.borrower, "amount": l.principal})
     return out
 
 

@@ -100,8 +100,10 @@ def _card_lines(db: Session, caller: User, want: set[str], groups: dict | None =
             rules[k[5:]] = st
         else:
             marks[k] = st or "group"
-    passed = {ref: (who, amt) for ref, who, amt in db.query(Loan.card_ref, Loan.borrower, Loan.principal).filter(
-        Loan.card_ref.like("bill:%"), Loan.lender.ilike(caller.name))}
+    import loan_dupes
+    passed = {ref: (l.borrower, l.principal) for l in db.query(Loan).filter(
+        (Loan.card_ref.like("bill:%")) | (Loan.also_refs.like("%bill:%")), Loan.lender.ilike(caller.name))
+        for ref in loan_dupes.refs(l) if ref.startswith("bill:")}
     cards = {c.id: c for c in db.query(CreditCard).filter(CreditCard.user_id == caller.id)}
     stmts = db.query(CreditCardStatement).filter(CreditCardStatement.user_id == caller.id).all()
     out = []
