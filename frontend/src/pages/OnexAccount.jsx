@@ -243,6 +243,22 @@ export default function OnexAccount() {
                         return { ...x, [`${k}_unit`]: u, [k]: String(u === 'pct' ? r2(v / base * 100) : Math.round(base * v / 100)) }
                       })} />
                     </div>
+                    {(() => {
+                      // what the number is the other way, live, and what it adds up to
+                      const base = (k === 'daily' ? d.today.start : d.month.start) ?? d.current
+                      const v = tg[k] === '' || tg[k] == null ? null : Number(tg[k])
+                      if (v == null || Number.isNaN(v) || !base) return null
+                      const inr = tg[`${k}_unit`] === 'pct' ? base * v / 100 : v
+                      const pct = tg[`${k}_unit`] === 'pct' ? v : r2(v / base * 100)
+                      const days = k === 'daily' ? Math.round((new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)).getDate()) : null
+                      return (
+                        <p className="text-[10px] text-gray-500 mt-1">
+                          = {tg[`${k}_unit`] === 'pct' ? INR(inr) : `${pct}%`} of {INR(base)} ({k === 'daily' ? "today's" : `${d.month.name}'s`} start)
+                          {' '}→ {INR(base + inr)}
+                          {days && <> · every day this month ≈ {INR(tg.daily_unit === 'pct' ? base * ((1 + v / 100) ** days - 1) : v * days)} a month</>}
+                        </p>
+                      )
+                    })()}
                   </div>
                 ))}
                 <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with - switching ₹ / % converts the number. Leave one empty for no target.</p>
