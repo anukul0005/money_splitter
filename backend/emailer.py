@@ -843,13 +843,35 @@ def breakdown_table(rows: list[dict], total: str) -> str:
         f'</table>')
 
 
+def _keep_notice(name: str, title: str, body: str, url: str) -> None:
+    """Store the notice in its own short session, so it never commits (or
+    rolls back) the caller's unfinished work. Best effort."""
+    from database import get_session_factory
+    from models import Notice
+    db = get_session_factory()()
+    try:
+        db.add(Notice(user_name=(name or "").strip()[:100], title=(title or "")[:300],
+                      body=body or None, url=(url or None) and url[:300]))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[notice] could not keep '{title}': {e}")
+    finally:
+        db.close()
+
+
 def send_notice(db, name: str, subject: str, lines: list[str], push_body: str,
                 url: str = "/loans", button_label: str = "Open in Settle", extra_html: str = "",
-                extra_text: str = "") -> None:
+                extra_text: str = "", feed: bool = True) -> None:
     """One plain notification to one person - email if they have one, push
     if they've enabled it, independently, the same rule the group
     notifications follow. `lines` are plain text; escaped here for the HTML
-    version so callers don't each have to remember to."""
+    version so callers don't each have to remember to.
+
+    Also kept on the person's Notifications page (models.Notice) unless
+    `feed` is False - a discussion's messages live in the discussion."""
+    if feed:
+        _keep_notice(name, subject, push_body, url)
     email = _email_for(db, name)
     if email:
         link = f"{get_settings().frontend_url}{url}"

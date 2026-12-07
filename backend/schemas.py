@@ -363,7 +363,9 @@ class SettlementOut(BaseModel):
 
 class ActivityOut(BaseModel):
     id: int
-    group_id: int
+    kind: str = "group"            # "group" (Activity) or "notice" (models.Notice)
+    url: Optional[str] = None
+    group_id: Optional[int] = None
     group_name: Optional[str] = None
     actor: Optional[str] = None
     verb: str

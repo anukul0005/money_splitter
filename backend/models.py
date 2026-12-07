@@ -301,6 +301,22 @@ class Activity(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
+class Notice(Base):
+    """One personal notification for one person - a loan repayment, a "they
+    say they paid you", a bill reminder: what send_notice emails and pushes,
+    kept so the in-app Notifications page shows it too (the group feed,
+    Activity, only ever holds things that happened inside a group)."""
+
+    __tablename__ = "notices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_name = Column(String(100), nullable=False, index=True)
+    title = Column(String(300), nullable=False)
+    body = Column(Text, nullable=True)
+    url = Column(String(300), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
 class ActivitySeen(Base):
     """Per-user high-water mark for the notification bell's unread count."""
 

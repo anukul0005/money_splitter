@@ -525,7 +525,7 @@ def _notify_message(discussion_id: int, message_id: int, invites: list[tuple[str
             emailer.send_notice(db, name, f"{m.author} asked you: {d.title}",
                                 [f"{m.author} directed this to you in \"{d.title}\" ({group.name}):", preview],
                                 push_body=f"{m.author}: {preview[:120]}", url=url,
-                                button_label="Open the discussion")
+                                button_label="Open the discussion", feed=False)
         skip = {a.lower() for a in assignees} | {m.author.lower()}
         for mem in group.members:
             if mem.name.lower() not in skip and _wants(db, d.id, mem.name, direct=False):
@@ -555,7 +555,7 @@ def _notify_added(discussion_id: int, actor: str, names: list[str]) -> None:
                                 + ([d.description] if d.description else [])
                                 + ["Reply, vote in polls and note the quotes you get there."],
                                 push_body=f"{actor} added you to \"{d.title}\"", url=f"/discuss/{d.id}",
-                                button_label="Open the discussion")
+                                button_label="Open the discussion", feed=False)
     except Exception as e:
         print(f"[discussions] added-notice failed: {e}")
     finally:

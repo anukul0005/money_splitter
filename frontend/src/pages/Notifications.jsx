@@ -35,8 +35,9 @@ function dayLabel(iso) {
 /**
  * /notifications — the activity feed as a full page.
  *
- * Only shows activity from groups this user belongs to; the server enforces
- * that, so someone outside a group can't see its changes.
+ * Activity from groups this user belongs to (the server enforces that, so
+ * someone outside a group can't see its changes), and the notices sent to
+ * them alone - a loan repaid, a payment to confirm, a bill due.
  */
 export default function Notifications() {
   const nav  = useNavigate()
@@ -74,7 +75,7 @@ export default function Notifications() {
         <button onClick={() => nav('/')} className="text-xs font-bold text-white/50 mb-2">← Home</button>
         <h1 className="text-2xl font-bold tracking-tight">Notifications</h1>
         <p className="text-slate-300/40 text-xs mt-1 font-medium">
-          Everything happening in your groups
+          Your groups, loans and payments
         </p>
       </div>
 
@@ -82,7 +83,7 @@ export default function Notifications() {
         {items.length === 0 && (
           <div className="text-center py-20">
             <p className="text-sm text-gray-400">
-              Nothing yet — activity in your groups will show up here.
+              Nothing yet — your groups, loans and payments will show up here.
             </p>
           </div>
         )}
@@ -93,8 +94,8 @@ export default function Notifications() {
             <div className="space-y-2">
               {rows.map((a) => (
                 <button
-                  key={a.id}
-                  onClick={() => nav(`/groups/${a.group_id}`)}
+                  key={`${a.kind}-${a.id}`}
+                  onClick={() => nav(a.kind === 'notice' ? (a.url || '/') : `/groups/${a.group_id}`)}
                   className={`card w-full text-left flex gap-3 active:scale-[0.99] transition-transform ${
                     a.unread ? 'border-brand-300 bg-brand-50/40' : ''
                   }`}
