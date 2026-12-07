@@ -6,7 +6,7 @@ import {
 } from '../api'
 import Dropdown from '../components/Dropdown'
 import { PassOnSheet, emiOf, passable } from '../components/PassOn'
-import { cardLineToGroup } from '../api'
+import { cardLineToGroup, renameMerchant } from '../api'
 import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 
@@ -291,6 +291,15 @@ function BillBreakup({ billId: id }) {
       setD((await getCardBillDetails(id)).data)
     } catch (e) { setError(e.response?.data?.detail || 'Could not save the category.') }
   }
+  // Renaming a merchant: shared with everyone and final (MerchantName)
+  const [naming, setNaming] = useState(null)       // { line, description, name }
+  const saveName = async (name) => {
+    try {
+      await renameMerchant(naming.description, name)
+      setNaming(null)
+      setD((await getCardBillDetails(id)).data)
+    } catch (e) { setError(e.response?.data?.detail || 'Could not rename the merchant.') }
+  }
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('all')
@@ -553,8 +562,29 @@ function BillBreakup({ billId: id }) {
                 <div key={i} className="flex items-start justify-between gap-3 py-1.5 border-b border-amber-100 last:border-0">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-gray-800 leading-snug">
-                      {x.description}{x.venue && <span className="text-brand-600"> · {x.venue}</span>}
+                      {x.name || x.description}{x.venue && !x.name && <span className="text-brand-600"> · {x.venue}</span>}
+                      {' '}<button onClick={() => setNaming({ line, description: x.description, name: x.name || x.venue || '' })}
+                        className="text-[10px] font-bold text-brand-500 underline decoration-dotted underline-offset-2">
+                        {x.name ? 'rename' : 'name it'}
+                      </button>
                     </p>
+                    {x.name && <p className="text-[10px] text-gray-400 truncate">on the statement: {x.description}</p>}
+                    {naming?.line === line && (
+                      <form onSubmit={(e) => { e.preventDefault(); saveName(naming.name) }}
+                        className="mt-1 p-1.5 bg-amber-50 border border-amber-200 rounded-md space-y-1">
+                        <div className="flex items-center gap-1.5">
+                          <input autoFocus value={naming.name} maxLength={120} placeholder="What this merchant is called"
+                            onChange={(e) => setNaming((n) => ({ ...n, name: e.target.value }))}
+                            className="flex-1 min-w-0 text-xs border border-amber-200 rounded px-2 py-1 bg-white" />
+                          <button type="submit" disabled={!naming.name.trim()} className="text-[11px] font-black text-brand-600 px-1 disabled:opacity-40">Save</button>
+                          <button type="button" onClick={() => setNaming(null)} className="text-[11px] font-bold text-gray-400">✕</button>
+                        </div>
+                        <p className="text-[10px] text-gray-500">
+                          Every line of this merchant, on every bill - everyone's - will show and be passed on under this name.
+                          {x.name && <> <button type="button" onClick={() => saveName('')} className="font-bold text-gray-500 underline">Use the statement's name</button></>}
+                        </p>
+                      </form>
+                    )}
                     <p className="text-[10px] text-gray-400">
                       {x.time ? `${x.time} · ` : ''}
                       {/* a spend's category: tap to file it yourself (kept for the merchant, every bill) */}

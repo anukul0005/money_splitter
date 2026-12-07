@@ -606,6 +606,37 @@ def unknown_merchants(db: Session = Depends(get_db), caller: User = Depends(curr
             "categories": {c: subs for c, subs in TAXONOMY.items() if c not in _UNKNOWN}}
 
 
+class MerchantRename(BaseModel):
+    description: str                 # any line of the merchant, as the statement has it
+    name: str = ""                   # "" puts back the statement's own name
+
+
+@router.post("/merchant-names", response_model=dict)
+def rename_merchant(payload: MerchantRename, db: Session = Depends(get_db),
+                    caller: User = Depends(current_user)):
+    """Name a card merchant. Final, and for everyone: every line of it on
+    every bill - anyone's - shows, is passed on and goes into groups under
+    this name from now on (models.MerchantName)."""
+    import card_details
+    from models import MerchantName
+    key = card_details.name_key(payload.description)
+    if len(key) < 2:
+        raise HTTPException(400, "This line has no merchant name to rename")
+    name = " ".join((payload.name or "").split())[:120]
+    row = db.query(MerchantName).filter(MerchantName.merchant_key == key).first()
+    if not name:
+        if row:
+            db.delete(row)
+            db.commit()
+        return {"ok": True, "name": None, "key": key}
+    if row:
+        row.name, row.renamed_by = name, caller.name
+    else:
+        db.add(MerchantName(merchant_key=key[:200], name=name, renamed_by=caller.name))
+    db.commit()
+    return {"ok": True, "name": name, "key": key}
+
+
 @router.post("/unknown-merchants", response_model=dict)
 def answer_unknown_merchant(payload: MerchantAnswer, db: Session = Depends(get_db),
                             caller: User = Depends(current_user)):
@@ -1047,7 +1078,8 @@ def line_to_group(bill_id: int, line: int, payload: ToGroupIn, background_tasks:
         if abs(sum(shares.values()) - amount) > 1 or any(v < 0 for v in shares.values()):
             raise HTTPException(400, f"The shares add up to ₹{sum(shares.values()):,.2f}, not ₹{amount:,.2f}")
     import card_details
-    title = card_details.merchant_name(t.get("description") or "") or "Card spend"
+    title = (card_details.renamed(db, [t.get("description")]).get(t.get("description"))
+             or card_details.merchant_name(t.get("description") or "") or "Card spend")
     e = create_expense(ExpenseCreate(
         group_id=group_id, date=day, title=title, amount=amount, paid_by=names.get(me.lower(), me),
         participants=",".join(shares.keys() if shares else split), divider=len(shares or split),

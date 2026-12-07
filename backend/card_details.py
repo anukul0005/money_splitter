@@ -93,13 +93,43 @@ def merchant_name(desc: str) -> str:
 
 
 def shown_name(t: dict) -> str:
-    """The name a line is shown under: the place people know the merchant as
-    ("UPI-NEERAJ KUMAR" is Khao Pio (Snacks)), else merchant_name()."""
-    return t.get("venue") or merchant_name(t["description"])
+    """The name a line is shown under: the name someone gave the merchant
+    (MerchantName - final), else the place people know it as ("UPI-NEERAJ
+    KUMAR" is Khao Pio (Snacks)), else merchant_name()."""
+    return t.get("name") or t.get("venue") or merchant_name(t["description"])
 
 
 def shown_key(t: dict) -> str:
+    if t.get("name"):
+        return f"name:{t['name'].lower()}"
     return f"venue:{t['venue'].lower()}" if t.get("venue") else merchant(t["description"])
+
+
+def name_key(desc: str) -> str:
+    """The key a merchant is renamed under - the same for every line of it."""
+    import merchant_memory as mm
+    return mm.key(merchant_name(desc or ""))
+
+
+def renamed(db, descs) -> dict[str, str]:
+    """{description: name} for the lines whose merchant someone renamed."""
+    from models import MerchantName
+    keys = {d: name_key(d) for d in descs if d}
+    if not keys:
+        return {}
+    names = dict(db.query(MerchantName.merchant_key, MerchantName.name)
+                 .filter(MerchantName.merchant_key.in_(set(keys.values()))))
+    return {d: names[k] for d, k in keys.items() if k in names}
+
+
+def apply_names(db, txns: list[dict]) -> None:
+    """Each line of a renamed merchant takes its name (t["name"])."""
+    got = renamed(db, [t.get("description") for t in txns])
+    for t in txns:
+        if t.get("description") in got:
+            t["name"] = got[t["description"]]
+        else:
+            t.pop("name", None)        # a rename since taken back
 
 
 def _spend(t: dict) -> bool:
@@ -112,6 +142,7 @@ def known_categories(db, txns: list[dict], user_name: str) -> dict[str, tuple]:
     MerchantLabel), by the merchant's full name. These are what the merchant
     is: no AI is asked about them."""
     import merchant_memory as mm
+    apply_names(db, txns)          # the names people gave merchants ride along with what they are
     keys = {t["description"]: mm.key(merchant_name(t["description"])) for t in txns if _spend(t)}
     labels = mm.labels_for(db, set(keys.values()), user_name)
     out = {}

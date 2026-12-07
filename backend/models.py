@@ -2120,6 +2120,21 @@ class SyncReminder(Base):
     last_push = Column(String(10), nullable=True)
 
 
+class MerchantName(Base):
+    """A card merchant's name as a person wrote it - "AMAZON PAY INDIA PRIVA"
+    is "Amazon". Shared by everyone and final: every card line of that
+    merchant, on anyone's bill, is shown and passed on under this name, over
+    what the bank printed or any place the app worked out
+    (card_details.apply_names). The latest rename wins."""
+    __tablename__ = "merchant_names"
+
+    id = Column(Integer, primary_key=True, index=True)
+    merchant_key = Column(String(200), nullable=False, unique=True, index=True)
+    name = Column(String(120), nullable=False)
+    renamed_by = Column(String(100), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class MerchantSkip(Base):
     """A card merchant the person said they don't know either - the
     questionnaire (credit_cards /unknown-merchants) stops asking about it."""

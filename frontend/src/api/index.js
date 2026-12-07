@@ -196,6 +196,7 @@ export const setCardLineCategory = (id, line, body) => api.post(`/credit-cards/b
 // Merchants on card bills the app couldn't identify - the questionnaire on Credit cards
 export const getUnknownMerchants = ()            => api.get('/credit-cards/unknown-merchants')
 export const answerUnknownMerchant = (body)      => api.post('/credit-cards/unknown-merchants', body)
+export const renameMerchant = (description, name) => api.post('/credit-cards/merchant-names', { description, name })
 // "Sync your PhonePe / bank statements" - from the 1st of each month until done (routers/sync_reminder.py)
 export const getSyncReminder = ()                => api.get('/sync-reminder')
 export const markSyncDone   = ()                 => api.post('/sync-reminder/done')

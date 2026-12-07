@@ -48,7 +48,8 @@ def names(db, loan) -> set[str]:
         except (ValueError, IndexError):
             t = None
         if t:
-            out += [t.get("venue"), card_details.merchant_name(t.get("description") or "")]
+            out += [t.get("venue"), card_details.merchant_name(t.get("description") or ""),
+                    card_details.renamed(db, [t.get("description")]).get(t.get("description"))]
         for e in db.query(Expense).filter(Expense.card_ref == ref):
             out += [e.merchant, e.venue, e.title]
     elif m := re.fullmatch(r"exp:(\d+)", ref):

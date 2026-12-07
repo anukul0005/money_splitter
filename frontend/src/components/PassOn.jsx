@@ -124,7 +124,7 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
           : asEmi ? ` · ${emiDates.length} monthly EMIs` : ''
         const res = await createLoan({
           role: 'lent', other: person, amount: share(person), start_date: x.date || todayIso(), ...plan,
-          note: `${x.description}${source ? ` · ${source}` : ''}${x.date ? ` · ${day(x.date)}` : ''}${what}`,
+          note: `${x.name || x.description}${source ? ` · ${source}` : ''}${x.date ? ` · ${day(x.date)}` : ''}${what}`,
           card_ref: refKey,
         })
         if (res.data?.merged) kept.push(`${person}: ${res.data.why || 'already passed on'}`)
@@ -144,7 +144,7 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
             <p className="text-base font-black">Split / pass on</p>
-            <p className="text-[11px] text-gray-500 truncate">{x.description} · {INR(x.amount)}{already > 0 ? ` · ${INR(already)} passed on already` : ''}</p>
+            <p className="text-[11px] text-gray-500 truncate">{x.name || x.description} · {INR(x.amount)}{already > 0 ? ` · ${INR(already)} passed on already` : ''}</p>
           </div>
           <button type="button" onClick={onClose} className="text-xs font-bold text-gray-400">Close</button>
         </div>
