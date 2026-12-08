@@ -41,6 +41,18 @@ const shortDate = (iso) => {
     ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : iso || ''
 }
 
+/** A group named for its day ("27 oct 26", "05 Jun 26", "17 November 2026")
+ *  as "2026-10-27"; null for any other name. Such a group sits in the
+ *  history on that day - the day people know it by. */
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+function nameDate(name) {
+  const m = /^\s*(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{2}|\d{4})\s*$/i.exec(name || '')
+  const mon = m && MONTHS.indexOf(m[2].toLowerCase())
+  if (!m || mon < 0) return null
+  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])
+  return `${y}-${String(mon + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`
+}
+
 /** 1st, 2nd, 3rd, 23rd */
 const ordinal = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
 
@@ -249,7 +261,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const loanName = (h) => `${h.overpaid ? 'extra from a payment' : h.iOwe ? 'loan you took' : 'loan to them'} on ${shortDate((h.date || '').slice(0, 10))}`
   const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const timeline = [
-    ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g,
+    ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: nameDate(g.name) || since(g), named: !!nameDate(g.name), data: g,
                                 amt: g.net * (owing ? -1 : 1) })),
     ...(payments || []).map((p) => {
       const g = p.in_groups ?? p.amount
@@ -559,25 +571,11 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               <button key={row2.key} onClick={() => nav(`/groups/${row2.data.group_id}`)}
                 className="w-full text-left flex items-center gap-2 px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
                 <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}
-                  {shortDate(row2.at).toLowerCase().replace(/^0/, '') !== (row2.data.name || '').trim().toLowerCase().replace(/^0/, '') &&
-                    <span className="text-gray-400"> · {shortDate(row2.at)}</span>}</span>
+                  {!row2.named && <span className="text-gray-400"> · {shortDate(row2.at)}</span>}</span>
                 <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
               </button>
             )
           })}
-
-          {history && opposite.length > 0 && (
-            <>
-              <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">Cancelled out by</p>
-              {[...opposite].reverse().map((g) => (
-                <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-                  className="w-full text-left flex items-center gap-2 px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
-                  <span className="text-[0.739rem] font-semibold text-gray-600 flex-1 min-w-0 truncate">{g.name}</span>
-                  <span className="text-[0.739rem] font-bold text-gray-500 flex-shrink-0">−{INR(Math.abs(g.net))}</span>
-                </button>
-              ))}
-            </>
-          )}
 
           {owedNow.length === 0 && same_.length === 0 && opposite.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
             <p className="text-[0.739rem] text-gray-400 text-center py-2">No shared groups — only Loans & bills</p>
