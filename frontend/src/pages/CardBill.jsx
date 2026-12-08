@@ -562,11 +562,13 @@ function BillBreakup({ billId: id }) {
                 <div key={i} className="flex items-start justify-between gap-3 py-1.5 border-b border-amber-100 last:border-0">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-gray-800 leading-snug">
-                      {x.name || x.description}{x.venue && !x.name && <span className="text-brand-600"> · {x.venue}</span>}
-                      {' '}<button onClick={() => setNaming({ line, description: x.description, name: x.name || x.venue || '' })}
-                        className="text-[10px] font-bold text-brand-500 underline decoration-dotted underline-offset-2">
-                        {x.name ? 'rename' : 'name it'}
+                      {/* the merchant's name is the link: tap to rename it (shared, final) */}
+                      <button onClick={() => setNaming({ line, description: x.description, name: x.name || x.venue || '' })}
+                        title="Rename this merchant"
+                        className="text-left underline decoration-dotted decoration-gray-400 underline-offset-2 hover:text-brand-600">
+                        {x.name || x.description}
                       </button>
+                      {x.venue && !x.name && <span className="text-brand-600"> · {x.venue}</span>}
                     </p>
                     {x.name && <p className="text-[10px] text-gray-400 truncate">on the statement: {x.description}</p>}
                     {naming?.line === line && (
