@@ -513,6 +513,43 @@ export default function Wellness() {
             </div>
           )}
         </div>
+
+        {/* ── how long you usually go without one, this year ── */}
+        {a.year && (
+          <div className="card">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Days without a drink, on average</p>
+            {a.year.avg_stretch === null ? (
+              <p className="text-sm text-gray-600 mt-1">A drink every day since 1 Jan - no stretch without one yet.</p>
+            ) : (
+              <>
+                <p className="text-5xl font-black text-gray-900 leading-none mt-1 num">
+                  {a.year.avg_stretch}<span className="text-base font-bold text-gray-400 ml-1">days</span>
+                </p>
+                <p className="text-xs text-gray-500 mt-1">
+                  How long you usually go between drinks since 1 Jan {a.year.since.slice(0, 4)}
+                  {' '}- {a.year.stretches} stretch{a.year.stretches === 1 ? '' : 'es'} without one
+                </p>
+                <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+                  <div className="rounded-md bg-gray-50 border border-gray-100 py-2">
+                    <p className="text-lg font-black text-gray-900 num">{a.year.dry_days}</p>
+                    <p className="text-[10px] text-gray-500">of {a.year.days} days dry</p>
+                  </div>
+                  <div className="rounded-md bg-gray-50 border border-gray-100 py-2">
+                    <p className="text-lg font-black text-gray-900 num">{a.year.dry_pct}%</p>
+                    <p className="text-[10px] text-gray-500">of the year</p>
+                  </div>
+                  <div className="rounded-md bg-gray-50 border border-gray-100 py-2">
+                    <p className="text-lg font-black text-gray-900 num">{a.year.dry_per_week}</p>
+                    <p className="text-[10px] text-gray-500">dry days a week</p>
+                  </div>
+                </div>
+                <p className="text-[10px] text-gray-400 mt-2">
+                  {a.year.drink_days} day{a.year.drink_days === 1 ? '' : 's'} with a drink this year · the same days as above, dry stretches respected
+                </p>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

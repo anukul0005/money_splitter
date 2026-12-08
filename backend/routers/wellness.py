@@ -108,13 +108,39 @@ def _drink_days(db: Session, caller: User) -> dict[str, str]:
     return out
 
 
+def _year_dry(days: dict, today: date) -> dict:
+    """This year so far (1 Jan to today): the days without a drink, the
+    stretches they make (a run of dry days between drinks - the one before
+    the year's first drink and the one running now count too), and the
+    average stretch, which is what "how long do I usually go" means."""
+    start = date(today.year, 1, 1)
+    total = (today - start).days + 1
+    drank = sorted(d for d in days if start.isoformat() <= d <= today.isoformat())
+    runs, cur = [], 0
+    for i in range(total):
+        if (start + timedelta(days=i)).isoformat() in days:
+            if cur:
+                runs.append(cur)
+            cur = 0
+        else:
+            cur += 1
+    if cur:
+        runs.append(cur)
+    dry_days = total - len(drank)
+    return {"since": start.isoformat(), "days": total, "drink_days": len(drank), "dry_days": dry_days,
+            "stretches": len(runs), "avg_stretch": round(dry_days / len(runs), 1) if runs else None,
+            "dry_per_week": round(dry_days / total * 7, 1) if total else None,
+            "dry_pct": round(dry_days / total * 100) if total else None}
+
+
 def _alcohol(db: Session, caller: User) -> dict:
     today = _today()
     days = {d: w for d, w in _drink_days(db, caller).items() if d <= today.isoformat()}
     dry = [{"id": r.id, "start": r.start, "end": r.end}
            for r in db.query(AlcoholDry).filter(AlcoholDry.user_id == caller.id).order_by(AlcoholDry.start.desc())]
     if not days:
-        return {"dry": dry, "last_day": None, "days_since": None, "what": None, "longest_dry": None, "weeks": _weeks({}, today),
+        return {"dry": dry, "last_day": None, "days_since": None, "what": None, "longest_dry": None, "year": _year_dry({}, today),
+                "weeks": _weeks({}, today),
                 "recent": [], "logged_today": False}
     ordered = sorted(days)
     last = ordered[-1]
@@ -127,6 +153,7 @@ def _alcohol(db: Session, caller: User) -> dict:
         longest = max(longest, (date.fromisoformat(b) - date.fromisoformat(a)).days - 1)
     logged = {d for (d,) in db.query(AlcoholLog.day).filter(AlcoholLog.user_id == caller.id)}
     return {"dry": dry, "last_day": last, "days_since": since, "what": days[last], "longest_dry": longest,
+            "year": _year_dry(days, today),
             "weeks": _weeks(days, today),
             "recent": [{"day": d, "what": days[d], "logged": d in logged} for d in reversed(ordered[-12:])],
             "logged_today": today.isoformat() in logged}
