@@ -75,12 +75,20 @@ def payments_between(b: str, db: Session = Depends(get_db),
         "date": p.date,
         "note": p.note,
         "recorded_at": p.created_at.isoformat() if p.created_at else None,
+        "ref": None, "in_groups": p.amount,
     } for p in single]
     for ref, ps in pieces.items():
         lead = min((p for p in ps if p.settlement_amount is not None), key=lambda p: p.id, default=None)
         if lead is None:
             continue
         spread = {p.group_id for p in ps if p.amount > 0.01}
+        # What the transfer did in groups between its two people, in its own
+        # direction - netting pieces the other way count against it. The
+        # rest of it went on loans and bill shares (their payments carry the
+        # same ref), so a history can add it all up without counting twice.
+        pair = {lead.from_member.lower(), lead.to_member.lower()}
+        in_groups = sum((p.amount if p.from_member.lower() == lead.from_member.lower() else -p.amount)
+                        for p in ps if {p.from_member.lower(), p.to_member.lower()} == pair)
         out.append({
             "id": lead.id,
             "group_id": lead.group_id,
@@ -91,6 +99,7 @@ def payments_between(b: str, db: Session = Depends(get_db),
             "date": lead.date,
             "note": lead.note,
             "recorded_at": lead.created_at.isoformat() if lead.created_at else None,
+            "ref": ref, "in_groups": round(in_groups, 2),
         })
     out.sort(key=lambda r: (r["recorded_at"] or "", r["id"]), reverse=True)
     return out

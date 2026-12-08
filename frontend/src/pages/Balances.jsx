@@ -264,22 +264,44 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
-  // One dated timeline, oldest first - read top to bottom as it happened:
-  // each group at what its expenses came to (before any payment), on the day
-  // it began, each payment on the day it was paid, and after each payment
-  // what was left - so ₹3,636 owed, ₹1,000 paid, ₹2,636 left reads in order.
-  // Amounts are in the card's direction: + adds to the figure, − takes off.
+  // One dated timeline, oldest first - read top to bottom as it happened,
+  // adding up to the figure on the card: each group at what its expenses
+  // came to (before any payment), on the day it began; each loan on the day
+  // it was taken; each payment on its day, counted once for all it did - in
+  // groups (in_groups) and on loans (its loan repayments share its ref);
+  // loan repayments of their own (by hand, set off loan against loan) on
+  // their day. After each payment, what was left. Amounts are in the card's
+  // direction: + adds to the figure, − takes off.
   const debtor = owing ? me : row.name
   const histGroups = (row.groups || []).filter((g) => Math.abs(g.net) >= 1)
+  const loanHist = row.loanHistory || []
+  const loanSign = (h) => (h.iOwe === owing ? 1 : -1)
+  const byRef = {}
+  for (const h of loanHist) for (const lp of h.payments || []) {
+    if (lp.ref) byRef[lp.ref] = (byRef[lp.ref] || 0) - lp.amount * loanSign(h)
+  }
+  const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const timeline = [
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g,
                                 amt: g.net * (owing ? -1 : 1) })),
-    ...(payments || []).filter((p) => p.amount >= 0.5).map((p) => ({ kind: 'payment', key: `p${p.id}`,
-                                      at: (p.date || p.recorded_at || '').slice(0, 10), data: p,
-                                      amt: same(p.from_member, debtor) ? -p.amount : p.amount })),
-  ].sort((a, b) => (a.at === b.at ? (a.kind === 'payment' ? 1 : b.kind === 'payment' ? -1 : 0) : a.at < b.at ? -1 : 1))
+    ...loanHist.map((h) => ({ kind: 'loan', key: `l${h.id}`, at: (h.date || '').slice(0, 10), data: h,
+                              amt: h.principal * loanSign(h) })),
+    ...loanHist.flatMap((h) => (h.payments || []).filter((lp) => !lp.ref || !payRefs.has(lp.ref)).map((lp) => ({
+      kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), data: { ...lp, h },
+      amt: -lp.amount * loanSign(h) }))),
+    ...(payments || []).map((p) => {
+      const g = p.in_groups ?? p.amount
+      const amt = (same(p.from_member, debtor) ? -g : g) + (p.ref ? byRef[p.ref] || 0 : 0)
+      return { kind: 'payment', key: `p${p.id}`, at: (p.date || p.recorded_at || '').slice(0, 10), data: p, amt }
+    }).filter((t) => t.data.amount >= 0.5),
+  ].sort((a, b) => {
+    if (a.at !== b.at) return a.at < b.at ? -1 : 1
+    const order = { group: 0, loan: 1, loanpay: 2, payment: 3 }
+    return order[a.kind] - order[b.kind]
+  })
   let runningTotal = 0
-  for (const t of timeline) { runningTotal += t.amt; t.after = runningTotal }
+  for (const t of timeline) { runningTotal = Math.round((runningTotal + t.amt) * 100) / 100; t.after = runningTotal }
+  const leftTxt = (v) => (v >= 0.5 ? `${INR(v)} left` : v <= -0.5 ? `${INR(-v)} the other way` : 'square')
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -467,22 +489,35 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           )}
           {payments === null && history && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
           {history && timeline.map((row2) => {
-            if (row2.kind === 'payment') {
+            if (row2.kind === 'payment' || row2.kind === 'loanpay') {
               const p = row2.data
-              // A thin rule rather than a boxed row: money that moved,
-              // not another debt.
+              // A plain line rather than a boxed row: money that moved, not
+              // another debt. Wraps on a narrow screen.
+              const what = row2.kind === 'payment'
+                ? `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`
+                : `${p.netted ? 'Loan set off' : 'Loan repaid'} ${INR(p.amount)}`
               return (
-                <div key={row2.key} className="w-full flex items-center gap-2 py-0.5">
-                  <span className="h-px flex-1 bg-green-200" />
-                  <span className="flex items-center gap-1.5 text-[10.84px] font-bold text-green-700 whitespace-nowrap">
-                    <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                    </svg>
-                    {dn(p.from_member)} paid {dn(p.to_member)} {INR(p.amount)}
-                    <span className="font-normal text-gray-400">· {stamp(p.date || p.recorded_at)}</span>
-                    <span className="font-normal text-gray-500">· {row2.after >= 0.5 ? `${INR(row2.after)} left` : row2.after <= -0.5 ? `${INR(-row2.after)} the other way` : 'square'}</span>
+                <div key={row2.key} className="flex items-start gap-1.5 py-1 px-1 text-[10.84px] border-l-2 border-green-300 pl-2">
+                  <svg className="w-3 h-3 flex-shrink-0 mt-0.5 text-green-700" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span className="min-w-0">
+                    <span className="font-bold text-green-700">{what}</span>
+                    <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
+                    <span className="text-gray-600 font-semibold"> · {leftTxt(row2.after)}</span>
                   </span>
-                  <span className="h-px flex-1 bg-green-200" />
+                </div>
+              )
+            }
+            if (row2.kind === 'loan') {
+              const h = row2.data
+              return (
+                <div key={row2.key} className="w-full flex items-center gap-2 px-3 py-1.5 border border-dashed border-orange-200 bg-orange-50/50">
+                  <span className="text-[0.739rem] text-gray-600 flex-1 min-w-0 truncate">
+                    {h.iOwe ? `Borrowed from ${dn(row.name)}` : `Lent to ${dn(row.name)}`}
+                    <span className="text-gray-400"> · {shortDate(row2.at)}</span>
+                  </span>
+                  <span className="text-[0.739rem] font-semibold text-gray-600 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
                 </div>
               )
             }
@@ -491,7 +526,8 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               <button key={row2.key} onClick={() => nav(`/groups/${row2.data.group_id}`)}
                 className="w-full text-left flex items-center gap-2 px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
                 <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}
-                  <span className="text-gray-400"> · {shortDate(row2.at)}</span></span>
+                  {shortDate(row2.at).toLowerCase().replace(/^0/, '') !== (row2.data.name || '').trim().toLowerCase().replace(/^0/, '') &&
+                    <span className="text-gray-400"> · {shortDate(row2.at)}</span>}</span>
                 <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
               </button>
             )

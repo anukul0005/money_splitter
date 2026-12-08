@@ -174,7 +174,7 @@ def _loan_out(loan: Loan) -> dict:
         "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "also_refs": [r for r in (loan.also_refs or "").split(",") if r],
         "no_setoff": bool(loan.no_setoff), "overpaid": bool(loan.settlement_ref), **o,
         "paid": o["total_due"] <= 0.01,
-        "payments": [{"id": p.id, "amount": p.amount, "date": p.date,
+        "payments": [{"id": p.id, "amount": p.amount, "date": p.date, "ref": p.settlement_ref,
                       "set_off": (p.settlement_ref or "").startswith("setoff:"),
                       "netted": _netted(loan, p.settlement_ref)} for p in loan.payments],
     }

@@ -36,6 +36,7 @@ export function loanContributions(loansData, me) {
       id: l.id, iOwe, principal: Number(l.principal), date: l.start_date, left: l.total_due,
       netted: sum(pays.filter((p) => p.netted)), cash: sum(pays.filter((p) => !p.netted)),
       interest: l.interest || 0,
+      payments: pays.map((p) => ({ id: p.id, amount: Number(p.amount), date: p.date, ref: p.ref || null, netted: !!p.netted })),
     }]
     byPerson[k] = row0
     if (l.total_due <= 0.01) continue
