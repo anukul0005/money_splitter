@@ -301,7 +301,10 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   })
   let runningTotal = 0
   for (const t of timeline) { runningTotal = Math.round((runningTotal + t.amt) * 100) / 100; t.after = runningTotal }
-  const leftTxt = (v) => (v >= 0.5 ? `${INR(v)} left` : v <= -0.5 ? `${INR(-v)} the other way` : 'square')
+  // Where things stood after a payment, said plainly: who owes whom
+  const youOwe = (v) => `you owe ${dn(row.name)} ${INR(v)}`
+  const theyOwe = (v) => `${dn(row.name)} owes you ${INR(v)}`
+  const leftTxt = (v) => (Math.abs(v) < 0.5 ? 'square' : (v > 0) === owing ? youOwe(Math.abs(v)) : theyOwe(Math.abs(v)))
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -502,9 +505,11 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                   <span className="min-w-0">
-                    <span className="font-bold text-green-700">{what}</span>
-                    <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
-                    <span className="text-gray-600 font-semibold"> · {leftTxt(row2.after)}</span>
+                    <span className="block">
+                      <span className="font-bold text-green-700">{what}</span>
+                      <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
+                    </span>
+                    <span className="block text-gray-500">Then: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
                   </span>
                 </div>
               )
