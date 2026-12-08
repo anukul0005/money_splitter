@@ -204,14 +204,19 @@ def _categorise(txns: list[dict], history: dict | None = None, known: dict | Non
     spends = [t for t in txns if t["type"] == "debit" and t["kind"] in ("purchase", "emi", "other")
               and not _known(t, known)]
     names = sorted({t["description"] for t in spends})
+    # The name a person gave the merchant (MerchantName, put on the line as
+    # t["name"] by known_categories -> apply_names) is what the AI reads -
+    # "Beer Cafe", not "THE BEER CAFE NEW DELHI IN" - the bank's text after it.
+    given = {t["description"]: t["name"] for t in spends if t.get("name")}
     answer: dict[str, tuple[str, str | None]] = {}
 
     def note(n):
-        past = history.get(merchant(n).lower())
-        return _CARD_NOTE + (f" The user has filed this merchant as {past[0]} > {past[1] or '-'} before." if past else "")
+        past = history.get(merchant(given.get(n, n)).lower()) or history.get(merchant(n).lower())
+        return _CARD_NOTE + (f" The merchant's real name, as the user wrote it, is \"{given[n]}\"." if n in given else "")             + (f" The user has filed this merchant as {past[0]} > {past[1] or '-'} before." if past else "")
     for start in range(0, len(names), 20):
         batch = names[start:start + 20]
-        items = [{"id": i, "description": n, "notes": note(n), "amount": next(t["amount"] for t in spends if t["description"] == n),
+        items = [{"id": i, "description": f"{given[n]} (statement: {n})" if n in given else n, "notes": note(n),
+                  "amount": next(t["amount"] for t in spends if t["description"] == n),
                   "group": "credit card statement"} for i, n in enumerate(batch)]
         # The statement was just read with the same AI: its per-minute limit
         # is the usual reason this fails - wait and try again before rules
@@ -235,7 +240,7 @@ def _categorise(txns: list[dict], history: dict | None = None, known: dict | Non
         else:
             got = answer.get(t["description"])
             t["category_by"] = "ai" if got else "rules"
-            got = got or categorize(t["description"], t["amount"])
+            got = got or categorize(t.get("name") or t["description"], t["amount"])
             # A card swipe is a shop, never a person - only a UPI line can pay one
             if not answer.get(t["description"]) and got[0] in ("One-off payments", "Small vendors") \
                     and not re.match(r"\s*upi", t["description"], re.I):
