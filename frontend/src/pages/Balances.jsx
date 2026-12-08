@@ -265,14 +265,21 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
   // One dated timeline, oldest first - read top to bottom as it happened:
-  // each group by when it began, each
-  // payment on the day it was paid - so a payment sits among the groups it
-  // came after, not in a list of its own.
+  // each group at what its expenses came to (before any payment), on the day
+  // it began, each payment on the day it was paid, and after each payment
+  // what was left - so ₹3,636 owed, ₹1,000 paid, ₹2,636 left reads in order.
+  // Amounts are in the card's direction: + adds to the figure, − takes off.
+  const debtor = owing ? me : row.name
+  const histGroups = (row.groups || []).filter((g) => Math.abs(g.net) >= 1)
   const timeline = [
-    ...same_.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g })),
-    ...(payments || []).map((p) => ({ kind: 'payment', key: `p${p.id}`,
-                                      at: (p.date || p.recorded_at || '').slice(0, 10), data: p })),
+    ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g,
+                                amt: g.net * (owing ? -1 : 1) })),
+    ...(payments || []).filter((p) => p.amount >= 0.5).map((p) => ({ kind: 'payment', key: `p${p.id}`,
+                                      at: (p.date || p.recorded_at || '').slice(0, 10), data: p,
+                                      amt: same(p.from_member, debtor) ? -p.amount : p.amount })),
   ].sort((a, b) => (a.at === b.at ? (a.kind === 'payment' ? 1 : b.kind === 'payment' ? -1 : 0) : a.at < b.at ? -1 : 1))
+  let runningTotal = 0
+  for (const t of timeline) { runningTotal += t.amt; t.after = runningTotal }
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -473,6 +480,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                     </svg>
                     {dn(p.from_member)} paid {dn(p.to_member)} {INR(p.amount)}
                     <span className="font-normal text-gray-400">· {stamp(p.date || p.recorded_at)}</span>
+                    <span className="font-normal text-gray-500">· {row2.after >= 0.5 ? `${INR(row2.after)} left` : row2.after <= -0.5 ? `${INR(-row2.after)} the other way` : 'square'}</span>
                   </span>
                   <span className="h-px flex-1 bg-green-200" />
                 </div>
@@ -482,8 +490,9 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             return (
               <button key={row2.key} onClick={() => nav(`/groups/${row2.data.group_id}`)}
                 className="w-full text-left flex items-center gap-2 px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
-                <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}</span>
-                <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{INR(Math.abs(row2.data.net))}</span>
+                <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}
+                  <span className="text-gray-400"> · {shortDate(row2.at)}</span></span>
+                <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
               </button>
             )
           })}
