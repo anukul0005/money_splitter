@@ -129,7 +129,7 @@ function LoanItem({ it, nav, owing }) {
       const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
       nav(kind ? `/loans?tab=${kind === 'bill' ? 'bills' : 'loans'}&${kind}=${id}` : '/loans')
     }}
-      className="w-full text-left block px-3 py-2 border-2 border-dashed border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors">
+      className="w-full text-left block px-3 py-2 border border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors">
       <span className="flex items-center gap-2">
         <span className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 flex-shrink-0">{it.emis?.length ? 'EMI loan' : it.tag}</span>
         <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{it.label}</span>
@@ -499,7 +499,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             if (row2.kind === 'loan') {
               const h = row2.data
               return (
-                <div key={row2.key} className="w-full flex items-center gap-2 px-3 py-1.5 border border-dashed border-orange-200 bg-orange-50/50">
+                <div key={row2.key} className="w-full flex items-center gap-2 px-3 py-1.5 border border-orange-200 bg-orange-50">
                   <span className="text-[0.739rem] text-gray-600 flex-1 min-w-0">
                     <span className="block truncate">
                       {h.overpaid ? (h.iOwe ? `Extra from ${dn(row.name)}'s payment` : 'Extra from your payment')
