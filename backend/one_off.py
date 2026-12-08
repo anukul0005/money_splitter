@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-OVERPAY_JOB = "overpay-to-loan-v2"   # v1 matched usernames only, and found nothing
+OVERPAY_JOB = "overpay-to-loan-v3"   # v1 matched usernames only; v2 counted the transfer's pieces as payments
 
 
 def overpay_to_loan() -> dict:
@@ -41,10 +41,13 @@ def overpay_to_loan() -> dict:
         out["seen"] = {"from": frm_names, "to": to_names,
                        "early_dec": [{"date": p.date, "amount": p.amount, "of": p.settlement_amount,
                                       "ref": bool(p.settlement_ref)} for p in cands]}
-        if len(rows) != 1 or caller is None:
-            out["why"] = f"{len(rows)} matching payments, caller {'found' if caller else 'missing'} - left alone"
+        # One transfer is spread over groups in pieces that share its
+        # settlement_ref - count transfers, not pieces.
+        refs = {p.settlement_ref or f"id:{p.id}" for p in rows}
+        if len(refs) != 1 or caller is None:
+            out["why"] = f"{len(refs)} matching payments, caller {'found' if caller else 'missing'} - left alone"
         else:
-            p = rows[0]
+            p = min(rows, key=lambda r: r.id)
             frm, to, when, note, ref = p.from_member, p.to_member, (p.date or "")[:10], p.note, p.settlement_ref
             if ref:
                 settle_up.undo(db, ref)
@@ -59,7 +62,13 @@ def overpay_to_loan() -> dict:
         db.add(JobRun(name=OVERPAY_JOB, source="startup", result=json.dumps(out)))
         db.commit()
         print(f"[one-off] {OVERPAY_JOB}: {out}")
-        _tell(caller.name if caller else to_names[0], out)
+        db2 = get_session_factory()()
+        try:
+            from models import Notice
+            db2.query(Notice).filter(Notice.title.like("The ₹10,000 fix%")).delete(synchronize_session=False)
+            db2.commit()
+        finally:
+            db2.close()
         return out
     except Exception as e:
         db.rollback()
@@ -69,27 +78,7 @@ def overpay_to_loan() -> dict:
             db.commit()
         except Exception:
             db.rollback()
-        _tell("anukul", {"failed": str(e)[:300]})
         return {"failed": str(e)}
     finally:
         db.close()
 
-
-def _tell(name: str, out: dict) -> None:
-    """The outcome on the owner's Notifications page - the only way to see
-    it without the server's logs."""
-    try:
-        from emailer import _keep_notice
-        if out.get("done"):
-            loans = out.get("loans") or []
-            body = ("₹" + ", ₹".join(f"{l['principal']:,.0f}" for l in loans) + " is now a loan you owe, due now")                 if loans else "Re-recorded - nothing was overpaid, so no loan was made"
-            _keep_notice(name, "Fixed: the ₹10,000 from 8 Dec", body, "/balances/owe")
-        elif out.get("failed"):
-            _keep_notice(name, "The ₹10,000 fix didn't run", out["failed"], "/balances/owe")
-        else:
-            seen = out.get("seen") or {}
-            _keep_notice(name, "The ₹10,000 fix found nothing to change",
-                         f"{out.get('why', '')} · looked for {seen.get('from')} → {seen.get('to')} · "
-                         f"early Dec payments: {seen.get('early_dec')}", "/balances/owe")
-    except Exception as e:
-        print(f"[one-off] could not tell: {e}")
