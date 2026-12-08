@@ -77,39 +77,6 @@ function Parts({ row, owing }) {
   )
 }
 
-/** An EMI loan's open instalments, soonest first: each date, that EMI, and the total to be paid by then. */
-function DueBy({ emis, positive }) {
-  let run = 0
-  return (
-    <span className="block mt-1.5 space-y-0.5">
-      <span className="flex text-[8.87px] font-bold uppercase tracking-widest text-gray-400">
-        <span className="flex-1">Due by</span><span className="w-20 text-right">EMI</span><span className="w-20 text-right">Total by then</span>
-      </span>
-      {emis.map((i, k) => {
-        if (i.paid || i.balance <= 0.01) {
-          // Cleared: struck through, out of the running total
-          return (
-            <span key={k} className="flex text-[0.68rem] tabular-nums text-gray-400">
-              <span className="flex-1 line-through">{shortDate(i.date)}</span>
-              <span className="w-20 text-right line-through">{INR(i.amount)}</span>
-              <span className="w-20 text-right font-bold text-green-600">paid ✓</span>
-            </span>
-          )
-        }
-        run += i.balance
-        return (
-          <span key={k} className="flex text-[0.68rem] tabular-nums">
-            <span className={`flex-1 font-semibold ${i.overdue ? 'text-red-600' : 'text-gray-600'}`}>
-              {shortDate(i.date)}{i.overdue ? ' · overdue' : ''}
-            </span>
-            <span className="w-20 text-right font-bold text-gray-700">{INR(i.balance)}</span>
-            <span className={`w-20 text-right font-black ${positive ? 'text-green-700' : 'text-red-700'}`}>{INR(run)}</span>
-          </span>
-        )
-      })}
-    </span>
-  )
-}
 
 /** The next EMI across someone's loans: {date, amount} (every EMI on that date added up), or null. */
 // The next date money is due from loans, and everything due by then: EMIs
@@ -131,46 +98,6 @@ const nextEmi = (items) => {
            allEmi: by.every((x) => x.emi), count: by.length }
 }
 
-/** A loan or recurring bill in a balance breakdown. */
-function LoanItem({ it, nav, owing }) {
-  // + adds to the card's figure, − takes off it
-  const plus = it.positive !== owing
-  return (
-    // Straight to that bill or loan, on its own tab: "bill7" -> /loans?tab=bills&bill=7
-    <button onClick={() => {
-      const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
-      nav(kind ? `/loans?tab=${kind === 'bill' ? 'bills' : 'loans'}&${kind}=${id}` : '/loans')
-    }}
-      className="w-full text-left block px-3 py-2 border border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors">
-      <span className="flex items-center gap-2">
-        <span className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 flex-shrink-0">{it.emis?.length ? 'EMI loan' : it.tag}</span>
-        <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{it.label}</span>
-        <span className={`text-[0.739rem] font-black flex-shrink-0 ${it.positive ? 'text-green-700' : 'text-red-700'}`}>
-          {plus ? '+' : '−'}{INR(it.amount)}
-        </span>
-      </span>
-      {it.about && <span className="block text-[9.85px] text-gray-600 mt-0.5 truncate">{it.about}</span>}
-      {it.emis?.length > 0
-        ? <DueBy emis={it.allEmis?.length ? it.allEmis : it.emis} positive={it.positive} />
-        : it.tag === 'Loan' && it.dueDate && <span className="block text-[9.85px] text-gray-500 mt-0.5">Due by {shortDate(it.dueDate)}</span>}
-      {it.tag === 'Bill' && (
-        <span className="block mt-0.5 space-y-0.5">
-          {(it.months || []).map((m) => {
-            const late = m.due && m.due < new Date().toISOString().slice(0, 10)
-            return (
-              <span key={m.period} className={`flex text-[9.85px] tabular-nums ${late ? 'text-red-600 font-bold' : 'text-gray-500'}`}>
-                <span className="flex-1">
-                  {m.due ? `Due by ${shortDate(m.due)}` : `Billed ${shortDate(m.billed)}`}{late ? ' · overdue' : ''}
-                </span>
-                {it.months.length > 1 && <span className="font-bold">{INR(m.amount)}</span>}
-              </span>
-            )
-          })}
-        </span>
-      )}
-    </button>
-  )
-}
 
 /** "What makes up" as one table - what, details, amount - each row
  *  coloured by kind: groups green (owed to you) or red (you owe), loans and
@@ -203,26 +130,26 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
       amt: sign(false, part), onClick: () => nav(`/groups/${g.group_id}`) })),
   ]
   return (
-    <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
+    <table className="w-full table-fixed border-collapse border border-gray-300 text-[10.84px] tabular-nums">
       <colgroup><col className="w-[38%]" /><col /><col className="w-[24%]" /></colgroup>
       <thead>
         <tr className="text-[8.87px] uppercase tracking-widest text-gray-400 text-left">
-          <th className="font-bold py-1 px-2 border-b border-gray-200">What</th>
-          <th className="font-bold py-1 px-2 border-b border-gray-200">Details</th>
-          <th className="font-bold py-1 px-2 border-b border-gray-200 text-right">Amount</th>
+          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50">What</th>
+          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50">Details</th>
+          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50 text-right">Amount</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.key} onClick={r.onClick} className={`${r.cls} cursor-pointer align-top border-b border-white`}>
-            <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
-            <td className="py-1.5 px-2 text-gray-500 break-words">{r.detail}</td>
-            <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
+          <tr key={r.key} onClick={r.onClick} className={`${r.cls} cursor-pointer align-top`}>
+            <td className="py-1.5 px-2 border border-gray-300 font-semibold text-gray-800 break-words">{r.what}</td>
+            <td className="py-1.5 px-2 border border-gray-300 text-gray-500 break-words">{r.detail}</td>
+            <td className={`py-1.5 px-2 border border-gray-300 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
           </tr>
         ))}
-        <tr className="border-t-2 border-gray-300">
-          <td className="py-1.5 px-2 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
-          <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
+        <tr className="bg-white">
+          <td className="py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
+          <td className={`py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
         </tr>
       </tbody>
     </table>
@@ -365,9 +292,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     back -= part
   }
   const [history, setHistory] = useState(false)
-  // "What makes up" as a table or as cards - a preview, remembered per phone
-  const [asTable, setAsTable] = useState(() => { try { return localStorage.getItem('balances_table') === '1' } catch { return false } })
-  const flipView = () => setAsTable((v) => { try { localStorage.setItem('balances_table', v ? '0' : '1') } catch { /* private mode */ } return !v })
+
 
   return (
     <div className={`card ${loanOnly ? 'border-l-4 border-l-orange-400' : ''}`}>
@@ -477,102 +402,10 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
 
       {expanded && (
         <div className="space-y-1.5 mt-3">
-          <p className="flex items-center text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">
-            <span className="flex-1">What makes up {INR(Math.abs(row.net))}</span>
-            <button onClick={flipView} className="normal-case tracking-normal font-bold text-brand-600">{asTable ? 'Cards' : 'Table'} view</button>
+          <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">
+            What makes up {INR(Math.abs(row.net))}
           </p>
-          {asTable && (
-            <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
-          )}
-          {!asTable && (<>
-          {/* Only what's still owed - these add up to the figure. Bills,
-              then groups newest first, then loans; loans & bills keep their
-              dashed orange outline. */}
-          {row.loanItems.filter((it) => it.tag === 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} owing={owing} />)}
-          {owedNow.map(({ g, part, full }) => (
-            <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-              className={`w-full text-left px-3 py-2 border transition-colors ${
-                owing ? 'bg-red-50 border-red-100 hover:bg-red-100' : 'bg-green-50 border-green-200 hover:bg-green-100'
-              }`}>
-              <span className="flex items-center gap-2">
-                <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{g.name}</span>
-                <span className={`text-[0.739rem] font-black flex-shrink-0 ${owing ? 'text-red-700' : 'text-green-700'}`}>
-                  +{INR(part)}
-                </span>
-              </span>
-              {full - part >= 1 && (
-                <span className="block text-[9.85px] text-gray-500 mt-0.5">
-                  {INR(part)} of {INR(full)} still owed - the rest is cleared
-                </span>
-              )}
-            </button>
-          ))}
-          {row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} owing={owing} />)}
-          {takenOff.map(({ g, part, full }) => (
-            <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-              className="w-full text-left px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
-              <span className="flex items-center gap-2">
-                <span className="text-[8.87px] font-bold uppercase tracking-widest text-amber-700 flex-shrink-0">Group</span>
-                <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{g.name}</span>
-                <span className="text-[0.739rem] font-black text-gray-600 flex-shrink-0">−{INR(part)}</span>
-              </span>
-              <span className="block text-[9.85px] text-gray-500 mt-0.5">
-                {owing ? `${dn(row.name)} owes you here` : `You owe ${dn(row.name)} here`} - taken off{full - part >= 1 ? ` (${INR(part)} of ${INR(full)})` : ''}
-              </span>
-            </button>
-          ))}
-          {/* Every loan with them, oldest first, adding up to what the loans
-              come to now: each loan's amount (+ adds to the card's figure,
-              − takes off), what's been paid back or set off since, and the
-              total - the loan cards above, in their history. */}
-          {loanHist.length > 0 && (() => {
-            const sg = (h) => (h.iOwe === owing ? 1 : -1)
-            const fmt = (v) => `${v < 0 ? '−' : '+'}${INR(Math.abs(v))}`
-            const loansNow = loanHist.reduce((t, h) => t + sg(h) * h.left, 0)
-            return (
-              <div className="px-3 py-2 border border-orange-200 bg-orange-50 text-[9.85px] space-y-0.5 tabular-nums">
-                <p className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 mb-1">Loans with {dn(row.name)} · oldest first</p>
-                {[...loanHist].sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : 1)).map((h) => {
-                  const back = Math.round((h.principal - h.left) * 100) / 100      // repaid or set off (less any interest)
-                  return (
-                    <div key={h.id}>
-                      <p className="flex gap-2 text-gray-700">
-                        <span className="flex-1 min-w-0">
-                          {h.overpaid ? (h.iOwe ? `Extra from ${dn(row.name)}'s payment` : 'Extra from your payment')
-                            : h.iOwe ? `You borrowed from ${dn(row.name)}` : `You lent ${dn(row.name)}`}
-                          <span className="text-gray-400"> · {shortDate((h.date || '').slice(0, 10))}</span>
-                        </span>
-                        <span className="shrink-0 font-semibold">{fmt(sg(h) * h.principal)}</span>
-                      </p>
-                      {Math.abs(back) >= 0.5 && (
-                        <p className="flex gap-2 text-gray-500 pl-3">
-                          <span className="flex-1 min-w-0">
-                            {h.left <= 0.01 ? 'repaid in full' : 'paid back so far'}
-                            {h.netted > 0.01 && h.cash > 0.01 ? ` (${INR(h.cash)} paid, ${INR(h.netted)} set off against groups)`
-                              : h.netted > 0.01 ? ' (set off against groups)' : ''}
-                          </span>
-                          <span className="shrink-0">{fmt(-sg(h) * back)}</span>
-                        </p>
-                      )}
-                    </div>
-                  )
-                })}
-                <p className="flex gap-2 font-black text-gray-800 border-t border-orange-200 pt-0.5 mt-0.5">
-                  <span className="flex-1">Loans now</span><span className="shrink-0">{fmt(loansNow)}</span>
-                </p>
-              </div>
-            )
-          })()}
-
-          {/* The cards above, added up: the figure on the card */}
-          {(owedNow.length + takenOff.length + row.loanItems.length) > 1 && (
-            <div className="flex items-center justify-between px-3 py-1.5 border-t-2 border-gray-300 text-[0.739rem]">
-              <span className="font-bold text-gray-600">{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</span>
-              <span className={`font-black ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</span>
-            </div>
-          )}
-
-          </>)}
+          <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
             <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
