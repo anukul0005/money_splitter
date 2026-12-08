@@ -82,9 +82,12 @@ function Parts({ row, owing }) {
 // The next date money is due from loans, and everything due by then: EMIs
 // (what's left of each) and loans with a single due date (what's left of
 // the loan) - anything overdue included. "EMI" only when it's all EMIs.
-const nextEmi = (items) => {
+const nextEmi = (items, owing) => {
   const today = new Date().toISOString().slice(0, 10)
-  const dues = items.flatMap((it) => {
+  // Only what's due in the card's direction: on "Utkarsh owes you", his loans
+  // to repay - your own loan from him (due 1 Dec) mixed in made the line read
+  // "some overdue" and took it off his total.
+  const dues = items.filter((it) => it.positive !== owing).flatMap((it) => {
     const sign = it.positive ? 1 : -1
     if (it.emis?.length) return it.emis.map((i) => ({ date: i.date, amount: sign * i.balance, emi: true, overdue: !!i.overdue || i.date < today }))
     if (it.tag === 'Loan' && it.dueDate) return [{ date: it.dueDate, amount: sign * it.amount, emi: false, overdue: it.dueDate < today }]
@@ -216,7 +219,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     }
   }
   const loanOnly = row.groups.length === 0 && row.loanItems.length > 0
-  const next = nextEmi(row.loanItems)
+  const next = nextEmi(row.loanItems, owing)
 
   // "Pay via UPI" - on a "you owe" row this is their saved UPI ID, to
   // actually pay them; on an "owed to you" row there's nothing of theirs to
