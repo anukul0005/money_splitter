@@ -240,9 +240,13 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const loanHist = row.loanHistory || []
   const loanSign = (h) => (h.iOwe === owing ? 1 : -1)
   const byRef = {}
+  const loansByRef = {}            // ref -> [{ h, amount }]: which loans a payment paid
   for (const h of loanHist) for (const lp of h.payments || []) {
-    if (lp.ref) byRef[lp.ref] = (byRef[lp.ref] || 0) - lp.amount * loanSign(h)
+    if (!lp.ref) continue
+    byRef[lp.ref] = (byRef[lp.ref] || 0) - lp.amount * loanSign(h)
+    ;(loansByRef[lp.ref] ||= []).push({ h, amount: lp.amount, netted: lp.netted })
   }
+  const loanName = (h) => `${h.overpaid ? 'extra from a payment' : h.iOwe ? 'loan you took' : 'loan to them'} on ${shortDate((h.date || '').slice(0, 10))}`
   const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const timeline = [
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g,
@@ -478,6 +482,15 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                       <span className="font-bold text-green-700">{what}</span>
                       <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
                     </span>
+                    {row2.kind === 'payment' && p.ref && loansByRef[p.ref]?.length > 0 && (
+                      <span className="block text-gray-500">
+                        {Math.abs(p.in_groups ?? 0) >= 0.5 && <>{INR(Math.abs(p.in_groups))} in groups · </>}
+                        {loansByRef[p.ref].map((x, i) => (
+                          <span key={i}>{i ? ' · ' : ''}{INR(x.amount)} {x.netted ? 'set off against the' : 'paid on the'} {loanName(x.h)}</span>
+                        ))}
+                      </span>
+                    )}
+                    {row2.kind === 'loanpay' && <span className="block text-gray-500">On the {loanName(p.h)}</span>}
                     <span className="block text-gray-500">Then: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
                   </span>
                 </div>
@@ -487,9 +500,16 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               const h = row2.data
               return (
                 <div key={row2.key} className="w-full flex items-center gap-2 px-3 py-1.5 border border-dashed border-orange-200 bg-orange-50/50">
-                  <span className="text-[0.739rem] text-gray-600 flex-1 min-w-0 truncate">
-                    {h.iOwe ? `Borrowed from ${dn(row.name)}` : `Lent to ${dn(row.name)}`}
-                    <span className="text-gray-400"> · {shortDate(row2.at)}</span>
+                  <span className="text-[0.739rem] text-gray-600 flex-1 min-w-0">
+                    <span className="block truncate">
+                      {h.overpaid ? (h.iOwe ? `Extra from ${dn(row.name)}'s payment` : 'Extra from your payment')
+                        : h.iOwe ? `You borrowed from ${dn(row.name)}` : `Lent to ${dn(row.name)}`}
+                      <span className="text-gray-400"> · {shortDate(row2.at)}</span>
+                    </span>
+                    <span className={`block text-[9.85px] ${h.left > 0.01 ? 'text-orange-700 font-semibold' : 'text-gray-400'}`}>
+                      {h.left > 0.01 ? `${INR(h.left)} of ${INR(h.principal)} still owed` : 'repaid in full'}
+                      {(h.cash > 0.01 || h.netted > 0.01) && ` · ${[h.cash > 0.01 && `${INR(h.cash)} paid back`, h.netted > 0.01 && `${INR(h.netted)} set off against groups`].filter(Boolean).join(', ')}`}
+                    </span>
                   </span>
                   <span className="text-[0.739rem] font-semibold text-gray-600 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
                 </div>
