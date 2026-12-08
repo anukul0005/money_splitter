@@ -192,6 +192,24 @@ def _settle_and_log(db: Session, caller: User, payload: PaymentAuto, verb: str,
     return lead, group, summary
 
 
+def _not_twice(db: Session, frm: str, to: str, amount: float) -> None:
+    """The same payment sent again within a minute - a double tap, or a
+    retry after a slow reply - is refused, not recorded twice."""
+    from datetime import datetime, timedelta, timezone
+    since = datetime.now(timezone.utc) - timedelta(seconds=60)
+    for p in (db.query(Payment).filter(Payment.from_member.ilike((frm or "").strip()),
+                                       Payment.to_member.ilike((to or "").strip()))
+              .order_by(Payment.id.desc()).limit(20)):
+        made = p.created_at
+        if made is None:
+            continue
+        if made.tzinfo is None:
+            made = made.replace(tzinfo=timezone.utc)
+        whole = p.settlement_amount if p.settlement_amount is not None else p.amount
+        if made >= since and abs((whole or 0) - float(amount)) < 0.005:
+            raise HTTPException(409, "This payment was just recorded - it isn't saved twice")
+
+
 @router.post("/auto", response_model=PaymentOut, status_code=201)
 def create_payment_auto(payload: PaymentAuto, background_tasks: BackgroundTasks,
                         db: Session = Depends(get_db),
@@ -200,6 +218,7 @@ def create_payment_auto(payload: PaymentAuto, background_tasks: BackgroundTasks,
     payment". It pays down whatever is owed between the two wherever it
     sits: each group, loan and bill share, so every screen shows the same
     settled state as the dashboard (settle_up.py)."""
+    _not_twice(db, payload.from_member, payload.to_member, payload.amount)
     lead, group, summary = _settle_and_log(db, caller, payload, "recorded a payment")
     db.commit()
     db.refresh(lead)
