@@ -166,10 +166,15 @@ function LoanStory({ row, owing, groupsOff }) {
   if (!hist.length) return null
   const s = (h) => (h.iOwe === owing ? 1 : -1)          // + in the card's direction
   const sum = (f) => hist.reduce((t, h) => t + s(h) * f(h), 0)
-  const netted = sum((h) => h.netted)
-  const cash = sum((h) => h.cash)
+  // Each side's repayments on lines of their own - summed together a ₹50
+  // you paid back and a ₹50 they paid back cancelled out and vanished,
+  // and the lines no longer added up to what's left.
+  const part = (iOwe, f) => hist.filter((h) => h.iOwe === iOwe).reduce((t, h) => t + s(h) * f(h), 0)
+  const nettedMine = part(true, (h) => h.netted), nettedTheirs = part(false, (h) => h.netted)
+  const cashMine = part(true, (h) => h.cash), cashTheirs = part(false, (h) => h.cash)
   const interest = sum((h) => h.interest)
   const left = sum((h) => h.left)
+  const them = dn(row.name)
   const Line = ({ label, v, sign, bold, sub }) => (
     <span className={`flex tabular-nums ${bold ? 'font-black text-gray-800 border-t border-gray-200 pt-0.5 mt-0.5' : 'text-gray-600'}`}>
       <span className="flex-1">{label}{sub && <span className="text-gray-400 font-normal"> {sub}</span>}</span>
@@ -180,11 +185,13 @@ function LoanStory({ row, owing, groupsOff }) {
     <div className="px-3 py-2 border border-gray-200 bg-white text-[9.85px] space-y-0.5">
       <p className="text-[8.87px] font-bold uppercase tracking-widest text-gray-400 mb-1">Loans with {dn(row.name)}, from the start</p>
       {hist.map((h) => (
-        <Line key={h.id} label={`${h.iOwe ? 'Borrowed' : 'Lent'} ${shortDate(h.date)}`}
+        <Line key={h.id} label={`${h.overpaid ? (h.iOwe ? `Overpaid by ${them}` : 'You overpaid') : h.iOwe ? 'Borrowed' : 'Lent'} ${shortDate(h.date)}`}
           sub={h.left <= 0.01 ? '· repaid' : ''} v={h.principal} sign={s(h) > 0 ? '' : '−'} />
       ))}
-      {Math.abs(netted) >= 1 && <Line label="Set off against groups" sub="(what the other side owed in groups)" v={netted} sign="−" />}
-      {Math.abs(cash) >= 1 && <Line label="Paid back" v={cash} sign="−" />}
+      {Math.abs(nettedMine) >= 1 && <Line label="Your loans set off against groups" sub={`(what ${them} owed in groups)`} v={nettedMine} sign={nettedMine > 0 ? '−' : '+'} />}
+      {Math.abs(nettedTheirs) >= 1 && <Line label={`${them}'s loans set off against groups`} sub="(what you owed in groups)" v={nettedTheirs} sign={nettedTheirs > 0 ? '−' : '+'} />}
+      {Math.abs(cashMine) >= 1 && <Line label="You paid back" v={cashMine} sign={cashMine > 0 ? '−' : '+'} />}
+      {Math.abs(cashTheirs) >= 1 && <Line label={`${them} paid back`} v={cashTheirs} sign={cashTheirs > 0 ? '−' : '+'} />}
       {Math.abs(interest) >= 1 && <Line label="Interest" v={interest} sign="+" />}
       <Line label="Loans left" v={left} sign={left < 0 ? '−' : ''} bold />
       {groupsOff >= 1 && (
