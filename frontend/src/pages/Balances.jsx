@@ -163,31 +163,31 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
       amt: sign(false, part), onClick: () => nav(`/groups/${g.group_id}`) })),
   ]
   return (
-    <table className="w-full table-fixed border-collapse border border-gray-300 text-[10.84px] tabular-nums">
+    <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
       <colgroup><col className="w-[38%]" /><col /><col className="w-[24%]" /></colgroup>
       <thead>
         <tr className="text-[8.87px] uppercase tracking-widest text-gray-400 text-left">
-          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50">What</th>
-          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50">Details</th>
-          <th className="font-bold py-1 px-2 border border-gray-300 bg-gray-50 text-right">Amount</th>
+          <th className="font-bold py-1 px-2 border-b border-gray-200">What</th>
+          <th className="font-bold py-1 px-2 border-b border-gray-200">Details</th>
+          <th className="font-bold py-1 px-2 border-b border-gray-200 text-right">Amount</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((r) => (<Fragment key={r.key}>
-          <tr onClick={r.onClick} className={`${r.cls} cursor-pointer align-top`}>
-            <td className="py-1.5 px-2 border border-gray-300 font-semibold text-gray-800 break-words">{r.what}</td>
-            <td className="py-1.5 px-2 border border-gray-300 text-gray-500 break-words">{r.detail}</td>
-            <td className={`py-1.5 px-2 border border-gray-300 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
+          <tr onClick={r.onClick} className={`${r.cls} cursor-pointer align-top border-t-2 border-white`}>
+            <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
+            <td className="py-1.5 px-2 text-gray-500 break-words">{r.detail}</td>
+            <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
           </tr>
           {r.emis && (
             <tr onClick={r.onClick} className={`${r.cls} cursor-pointer`}>
-              <td colSpan={3} className="px-2 pb-1.5 border border-gray-300"><DueBy emis={r.emis} positive={r.positive} /></td>
+              <td colSpan={3} className="px-2 pb-1.5"><DueBy emis={r.emis} positive={r.positive} /></td>
             </tr>
           )}
         </Fragment>))}
         <tr className="bg-white">
-          <td className="py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
-          <td className={`py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
+          <td className="py-1.5 px-2 border-t-2 border-gray-300 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
+          <td className={`py-1.5 px-2 border-t-2 border-gray-300 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
         </tr>
       </tbody>
     </table>
