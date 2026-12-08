@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  getLoans, createLoan, repayLoan, deleteLoan, editLoanAmount, setOffLoans, setOffLoanGroups,
+  getLoans, createLoan, repayLoan, deleteLoan, editLoanAmount, setLoanSetOff, setOffLoans, setOffLoanGroups,
   createBill, stopBill, stopBillMember, repayBill, updateBillDay, getFriends,
   listUpiIdsFor, createPaymentClaim,
 } from '../api'
@@ -526,6 +526,17 @@ export default function Loans() {
                       Delete loan
                     </button>
                   </div>
+                )}
+                {!l.paid && (
+                  <button onClick={() => run(() => setLoanSetOff(l.id, !l.no_setoff))}
+                    className="flex items-center gap-2 mt-2 text-[11px] text-gray-600 text-left">
+                    <span className={`w-7 h-4 rounded-full p-0.5 transition-colors shrink-0 ${l.no_setoff ? 'bg-gray-300' : 'bg-green-500'}`}>
+                      <span className={`block w-3 h-3 rounded-full bg-white transition-transform ${l.no_setoff ? '' : 'translate-x-3'}`} />
+                    </span>
+                    {l.no_setoff
+                      ? "Kept apart from groups - settling up won't cancel it against what's owed in groups"
+                      : 'Set off against groups when settling up'}
+                  </button>
                 )}
               </div>
             )

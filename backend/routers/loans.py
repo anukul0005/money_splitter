@@ -171,7 +171,8 @@ def _loan_out(loan: Loan) -> dict:
         "principal": loan.principal, "has_interest": loan.has_interest,
         "rate_pct": loan.rate_pct, "start_date": loan.start_date,
         "due_date": loan.due_date, "note": loan.note,
-        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "also_refs": [r for r in (loan.also_refs or "").split(",") if r], **o,
+        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "also_refs": [r for r in (loan.also_refs or "").split(",") if r],
+        "no_setoff": bool(loan.no_setoff), "overpaid": bool(loan.settlement_ref), **o,
         "paid": o["total_due"] <= 0.01,
         "payments": [{"id": p.id, "amount": p.amount, "date": p.date,
                       "set_off": (p.settlement_ref or "").startswith("setoff:"),
@@ -480,6 +481,22 @@ def edit_loan_amount(loan_id: int, payload: LoanAmountIn, db: Session = Depends(
         f"Loan changed: ₹{was:,.0f} → ₹{payload.principal:,.0f}",
     )
     return row
+
+
+class LoanSetOffIn(BaseModel):
+    no_setoff: bool
+
+
+@router.patch("/{loan_id}/set-off-choice", response_model=dict)
+def set_off_choice(loan_id: int, payload: LoanSetOffIn, db: Session = Depends(get_db),
+                   caller: User = Depends(current_user)):
+    """Lender or borrower: keep this loan apart from groups (a settle-up
+    won't cancel it against what's owed in groups), or let it be again."""
+    loan = _loan_for(db, loan_id, caller)
+    loan.no_setoff = payload.no_setoff
+    db.commit()
+    db.refresh(loan)
+    return _loan_out(loan)
 
 
 @router.delete("/{loan_id}", status_code=204)

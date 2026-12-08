@@ -701,6 +701,12 @@ class Loan(Base):
     # from somewhere else (its bill line, say, when it came from a group) - kept
     # as this one loan (loan_dupes), and shown as passed on there too
     also_refs = Column(Text, nullable=True)
+    # Kept apart from groups: a settle-up never cancels it against what the
+    # other side owes in groups (settle_up.settle). Either side can set it.
+    no_setoff = Column(Boolean, nullable=True, default=False)
+    # Made by a settle-up that was more than everything owed - the extra,
+    # owed back as a loan. undo() of that settlement deletes it.
+    settlement_ref = Column(String(64), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     payments = relationship("LoanPayment", back_populates="loan",

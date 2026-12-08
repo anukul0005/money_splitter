@@ -222,6 +222,8 @@ _ADDED_COLUMNS = [
     ("expenses", "split_json", "TEXT"),
     ("loans", "card_ref", "VARCHAR(60)"),
     ("loans", "also_refs", "TEXT"),
+    ("loans", "no_setoff", "BOOLEAN"),
+    ("loans", "settlement_ref", "VARCHAR(64)"),
     ("expenses", "payment_mode", "VARCHAR(50)"),
     ("groups", "category", "VARCHAR(50)"),
     ("expenses", "settled_by", "TEXT"),

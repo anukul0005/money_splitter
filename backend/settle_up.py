@@ -19,8 +19,9 @@ reached part-paid:
      all together by due date, soonest (or most overdue) first - ₹165 of
      a ₹167 share leaves ₹2 due on it;
   2. each group where they owe, oldest group first (by its first expense);
-  4. anything left is an overpayment, held as credit in a two-person group
-     where possible, where it can't leak to anyone else.
+  4. anything left is an overpayment: a loan from the payer, due at once
+     (Loan.settlement_ref ties it to the transfer).
+Loans either side marked no_setoff are never netted against groups.
 When the transfer settles everything between the two, what the receiver
 owes the payer is netted off too - a payment the other way in that group,
 their bill shares paid, their loan repaid - each kind against the payer's
@@ -143,7 +144,8 @@ def settle(db, caller: User, frm: str, to: str, amount: float, when: str | None,
             for when_due, amt in parts:
                 if _same(l.borrower, frm) and _same(l.lender, to):
                     owed_by_payer.append(((1, when_due), "loan", l, amt))
-                elif _same(l.borrower, to) and _same(l.lender, frm):
+                elif _same(l.borrower, to) and _same(l.lender, frm) and not l.no_setoff:
+                    # (a loan kept apart from groups is never netted here)
                     owed_by_receiver.append(((1, when_due), "loan", l, amt))
 
     def clear(kind, obj, amt, payer, receiver, primary):
@@ -207,9 +209,15 @@ def settle(db, caller: User, frm: str, to: str, amount: float, when: str | None,
     cash = amount
     for item in todo:                         # 3. the cash
         cash -= take(item, cash)
-    left = cash + spare
+    left = round(cash + spare, 2)
     if left > 0.01:
-        pay(_credit_group(groups), frm, to, left, True)
+        # More than everything owed: the extra is a loan - `to` owes it back,
+        # due now - not credit left in a group. Credit in a group read as
+        # "you owe in 07 dec 26" for money that was never that group's.
+        lent_on = (when or "")[:10]
+        db.add(Loan(lender=frm, borrower=to, principal=left, has_interest=False, start_date=lent_on,
+                    due_date=lent_on, settlement_ref=ref, created_by=caller.name,
+                    note=f"Overpaid: {frm} paid {to} ₹{amount:,.0f} on {lent_on}, ₹{left:,.0f} more than was owed"))
     if not any(p.settlement_amount is not None for p in rows):
         # Paid only loans and bills: a zero piece still stands for the
         # transfer in the group payment lists, and carries its ref.
@@ -223,6 +231,8 @@ def undo(db, ref: str) -> None:
     repayments it made go, the bill shares it paid are unpaid again."""
     db.query(Payment).filter(Payment.settlement_ref == ref).delete(synchronize_session="fetch")
     db.query(LoanPayment).filter(LoanPayment.settlement_ref == ref).delete(synchronize_session="fetch")
+    for l in db.query(Loan).filter(Loan.settlement_ref == ref).all():     # the overpayment it made
+        db.delete(l)
     for cp in db.query(ChargePayment).filter(ChargePayment.settlement_ref == ref).all():
         charge = cp.charge
         charge.payments.remove(cp)
