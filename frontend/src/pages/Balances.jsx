@@ -176,9 +176,9 @@ function LoanStory({ row, owing, groupsOff }) {
   const left = sum((h) => h.left)
   const them = dn(row.name)
   const Line = ({ label, v, sign, bold, sub }) => (
-    <span className={`flex tabular-nums ${bold ? 'font-black text-gray-800 border-t border-gray-200 pt-0.5 mt-0.5' : 'text-gray-600'}`}>
-      <span className="flex-1">{label}{sub && <span className="text-gray-400 font-normal"> {sub}</span>}</span>
-      <span className={bold ? '' : 'font-semibold'}>{sign}{INR(Math.abs(v))}</span>
+    <span className={`flex items-start gap-2 tabular-nums ${bold ? 'font-black text-gray-800 border-t border-gray-200 pt-0.5 mt-0.5' : 'text-gray-600'}`}>
+      <span className="flex-1 min-w-0 break-words">{label}{sub && <span className="block text-gray-400 font-normal">{sub}</span>}</span>
+      <span className={`shrink-0 whitespace-nowrap ${bold ? '' : 'font-semibold'}`}>{sign}{INR(Math.abs(v))}</span>
     </span>
   )
   return (

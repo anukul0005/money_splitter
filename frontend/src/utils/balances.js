@@ -1,3 +1,14 @@
+/** An overpayment's loan, said as what it is: "Extra from Anjali's ₹10,000
+ *  on 8 Dec 26 - more than was owed". The stored note has the amount. */
+function overpaidNote(l, other) {
+  const m = /₹([\d,]+)/.exec(l.note || '')
+  const d = l.start_date ? new Date(`${l.start_date}T00:00:00`) : null
+  const when = d && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : l.start_date || ''
+  const payer = l.lender && other && l.lender.toLowerCase() === other.toLowerCase() ? other : 'your'
+  return `Extra from ${payer === 'your' ? 'your' : `${payer}'s`} ${m ? `₹${m[1]} ` : ''}payment on ${when} - more than was owed`
+}
+
 // One per-person balance, used by both Home's headline and the Balances
 // page that explains it - so the two can't disagree.
 //
@@ -44,7 +55,7 @@ export function loanContributions(loansData, me) {
       key: `loan${l.id}`, tag: 'Loan', label: iOwe ? `You owe ${other}` : `${other} owes you`,
       amount: l.total_due, positive: !iOwe,
       // One brief line: the loan's own note, else what it was
-      about: l.note || `${iOwe ? 'Borrowed' : 'Lent'} ₹${Number(l.principal).toLocaleString('en-IN')}${l.start_date ? ` on ${l.start_date}` : ''}`,
+      about: (l.overpaid && overpaidNote(l, other)) || l.note || `${iOwe ? 'Borrowed' : 'Lent'} ₹${Number(l.principal).toLocaleString('en-IN')}${l.start_date ? ` on ${l.start_date}` : ''}`,
       // EMIs still open (unpaid ones, each with its date and what's left of it), or the one due date
       emis: (l.installments || []).filter((i) => !i.paid && i.balance > 0.01), dueDate: l.due_date,
       // every EMI, cleared ones too - shown struck through
