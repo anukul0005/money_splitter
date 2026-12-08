@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-OVERPAY_JOB = "overpay-to-loan-v3"   # v1 matched usernames only; v2 counted the transfer's pieces as payments
+OVERPAY_JOB = "overpay-to-loan-v4"   # v4: what he owed in groups joins the loan;   # v1 matched usernames only; v2 counted the transfer's pieces as payments
 
 
 def overpay_to_loan() -> dict:

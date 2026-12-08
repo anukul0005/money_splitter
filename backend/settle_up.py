@@ -168,6 +168,7 @@ def settle(db, caller: User, frm: str, to: str, amount: float, when: str | None,
     # reshuffled groups the person never paid towards. Even when netting,
     # each kind only cancels its own kind (group against group, bill
     # against bill) - pooled, a ₹334 payment once marked ₹767 of Netflix paid.
+    recv = [list(x) for x in owed_by_receiver]                            # [order, kind, obj, still owed]
     total = sum(x[3] for x in owed_by_payer) - sum(x[3] for x in owed_by_receiver)
     credit: dict[str, float] = {}
     if amount >= total - 1:
@@ -183,12 +184,14 @@ def settle(db, caller: User, frm: str, to: str, amount: float, when: str | None,
         budget = round(sum(x[3] for x in owed_by_payer) - amount, 2)
         rank = {"group": 0, "charge": 1, "loan": 2}
         taken = lambda x: (x[2].start_date or "") if x[1] == "loan" else ""   # noqa: E731
-        for _, kind, obj, amt in sorted(owed_by_receiver, key=lambda x: (rank[x[1]], taken(x), x[0])):
+        for x in sorted(recv, key=lambda x: (rank[x[1]], taken(x), x[0])):
+            _, kind, obj, amt = x
             part = round(min(amt, budget), 2)
             if part <= 0.01:
                 break
             clear(kind, obj, part, to, frm, False)
             credit[kind] = credit.get(kind, 0) + part
+            x[3] = round(amt - part, 2)
             budget -= part
 
     def take(item, budget: float) -> float:
@@ -211,6 +214,16 @@ def settle(db, caller: User, frm: str, to: str, amount: float, when: str | None,
         cash -= take(item, cash)
     left = round(cash + spare, 2)
     if left > 0.01:
+        # Paid more than everything: it settles everything - what `to` owed
+        # in groups and bill shares is cleared too, and joins the extra in
+        # the one loan. Anjali owed ₹5,878 net (₹6,490 in some groups, Anukul
+        # ₹612 in others) and paid ₹10,000: every group square, ₹4,122 a loan.
+        # Loans `to` already owed stay the loans they are.
+        for x in recv:
+            if x[1] in ("group", "charge") and x[3] > 0.01:
+                clear(x[1], x[2], x[3], to, frm, False)
+                left = round(left + x[3], 2)
+                x[3] = 0.0
         # More than everything owed: the extra is a loan - `to` owes it back,
         # due now - not credit left in a group. Credit in a group read as
         # "you owe in 07 dec 26" for money that was never that group's.
