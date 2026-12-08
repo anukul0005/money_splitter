@@ -127,7 +127,7 @@ function LoanItem({ it, nav }) {
       const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
       nav(kind ? `/loans?tab=${kind === 'bill' ? 'bills' : 'loans'}&${kind}=${id}` : '/loans')
     }}
-      className="w-full text-left block rounded-md px-3 py-2 border-2 border-dashed border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors">
+      className="w-full text-left block px-3 py-2 border-2 border-dashed border-orange-200 bg-orange-50 hover:bg-orange-100 transition-colors">
       <span className="flex items-center gap-2">
         <span className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 flex-shrink-0">{it.emis?.length ? 'EMI loan' : it.tag}</span>
         <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{it.label}</span>
@@ -177,7 +177,7 @@ function LoanStory({ row, owing, groupsOff }) {
     </span>
   )
   return (
-    <div className="rounded-md px-3 py-2 border border-gray-200 bg-white text-[9.85px] space-y-0.5">
+    <div className="px-3 py-2 border border-gray-200 bg-white text-[9.85px] space-y-0.5">
       <p className="text-[8.87px] font-bold uppercase tracking-widest text-gray-400 mb-1">Loans with {dn(row.name)}, from the start</p>
       {hist.map((h) => (
         <Line key={h.id} label={`${h.iOwe ? 'Borrowed' : 'Lent'} ${shortDate(h.date)}`}
@@ -264,14 +264,15 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
-  // One dated timeline, newest first: each group by when it began, each
+  // One dated timeline, oldest first - read top to bottom as it happened:
+  // each group by when it began, each
   // payment on the day it was paid - so a payment sits among the groups it
   // came after, not in a list of its own.
   const timeline = [
     ...same_.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g })),
     ...(payments || []).map((p) => ({ kind: 'payment', key: `p${p.id}`,
                                       at: (p.date || p.recorded_at || '').slice(0, 10), data: p })),
-  ].sort((a, b) => (a.at === b.at ? (a.kind === 'payment' ? -1 : b.kind === 'payment' ? 1 : 0) : a.at < b.at ? 1 : -1))
+  ].sort((a, b) => (a.at === b.at ? (a.kind === 'payment' ? 1 : b.kind === 'payment' ? -1 : 0) : a.at < b.at ? -1 : 1))
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -300,7 +301,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     takenOff.push({ g, part, full: Math.abs(g.net) })
     back -= part
   }
-  const [history, setHistory] = useState(false)
+  const history = true   // payments & history always shown, in date order
 
   return (
     <div className={`card ${loanOnly ? 'border-l-4 border-l-orange-400' : ''}`}>
@@ -317,7 +318,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             {dn(row.name)} →
           </span>
           {loanOnly && (
-            <span className="text-[7.87px] font-bold uppercase tracking-widest text-orange-600 bg-orange-50 border border-orange-200 rounded px-1.5 py-0.5 flex-shrink-0">
+            <span className="text-[7.87px] font-bold uppercase tracking-widest text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.5 flex-shrink-0">
               Loan only
             </span>
           )}
@@ -363,7 +364,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
       )}
       {nudge.msg && <p className="text-[10.84px] font-bold text-green-700 mt-2 pl-5">✓ {nudge.msg}</p>}
       {bellOpen && (
-        <div className="mt-3 border border-amber-200 bg-amber-50 rounded-md px-3 py-2.5">
+        <div className="mt-3 border border-amber-200 bg-amber-50 px-3 py-2.5">
           <p className="text-[0.739rem] text-gray-700">
             {owing
               ? <>Let <b>{dn(row.name)}</b> know you owe {INR(Math.abs(row.net))} and will settle it?</>
@@ -419,7 +420,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           {row.loanItems.filter((it) => it.tag === 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} />)}
           {owedNow.map(({ g, part, full }) => (
             <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-              className={`w-full text-left rounded-md px-3 py-2 border transition-colors ${
+              className={`w-full text-left px-3 py-2 border transition-colors ${
                 owing ? 'bg-red-50 border-red-100 hover:bg-red-100' : 'bg-green-50 border-green-200 hover:bg-green-100'
               }`}>
               <span className="flex items-center gap-2">
@@ -438,7 +439,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           {row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} />)}
           {takenOff.map(({ g, part, full }) => (
             <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-              className="w-full text-left rounded-md px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
+              className="w-full text-left px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
               <span className="flex items-center gap-2">
                 <span className="text-[8.87px] font-bold uppercase tracking-widest text-amber-700 flex-shrink-0">Group</span>
                 <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{g.name}</span>
@@ -452,11 +453,10 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           <LoanStory row={row} owing={owing} groupsOff={takenOff.reduce((s, x) => s + x.part, 0)} />
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
-            <button onClick={() => setHistory((h) => !h)}
-              className="w-full text-left text-[10.84px] text-gray-500 pt-2">
-              {cleared > 0 && <>{cleared} older group{cleared > 1 ? 's' : ''} already cleared · </>}
-              <span className="font-bold text-brand-600">{history ? 'Hide' : 'Show'} payments & history</span>
-            </button>
+            <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">
+              Payments & history <span className="normal-case tracking-normal font-normal">· oldest first</span>
+              {cleared > 0 && <span className="normal-case tracking-normal font-normal"> · {cleared} older group{cleared > 1 ? 's' : ''} already cleared</span>}
+            </p>
           )}
           {payments === null && history && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
           {history && timeline.map((row2) => {
@@ -481,7 +481,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             // History: grey, so it doesn't read as part of the figure.
             return (
               <button key={row2.key} onClick={() => nav(`/groups/${row2.data.group_id}`)}
-                className="w-full text-left flex items-center gap-2 rounded-md px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
+                className="w-full text-left flex items-center gap-2 px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
                 <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}</span>
                 <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{INR(Math.abs(row2.data.net))}</span>
               </button>
@@ -493,7 +493,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">Cancelled out by</p>
               {[...opposite].reverse().map((g) => (
                 <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
-                  className="w-full text-left flex items-center gap-2 rounded-md px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
+                  className="w-full text-left flex items-center gap-2 px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
                   <span className="text-[0.739rem] font-semibold text-gray-600 flex-1 min-w-0 truncate">{g.name}</span>
                   <span className="text-[0.739rem] font-bold text-gray-500 flex-shrink-0">−{INR(Math.abs(g.net))}</span>
                 </button>
