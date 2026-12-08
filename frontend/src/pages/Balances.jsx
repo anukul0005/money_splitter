@@ -120,7 +120,9 @@ const nextEmi = (items) => {
 }
 
 /** A loan or recurring bill in a balance breakdown. */
-function LoanItem({ it, nav }) {
+function LoanItem({ it, nav, owing }) {
+  // + adds to the card's figure, − takes off it
+  const plus = it.positive !== owing
   return (
     // Straight to that bill or loan, on its own tab: "bill7" -> /loans?tab=bills&bill=7
     <button onClick={() => {
@@ -132,7 +134,7 @@ function LoanItem({ it, nav }) {
         <span className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 flex-shrink-0">{it.emis?.length ? 'EMI loan' : it.tag}</span>
         <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{it.label}</span>
         <span className={`text-[0.739rem] font-black flex-shrink-0 ${it.positive ? 'text-green-700' : 'text-red-700'}`}>
-          {INR(it.amount)}
+          {plus ? '+' : '−'}{INR(it.amount)}
         </span>
       </span>
       {it.about && <span className="block text-[9.85px] text-gray-600 mt-0.5 truncate">{it.about}</span>}
@@ -155,52 +157,6 @@ function LoanItem({ it, nav }) {
         </span>
       )}
     </button>
-  )
-}
-
-/** How the loans' figure came about, every loan with them (repaid ones too):
- *  what was borrowed or lent, what was set against groups over time, what
- *  was paid back, and what's left - then the groups taken off it. */
-function LoanStory({ row, owing, groupsOff }) {
-  const hist = [...(row.loanHistory || [])].sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : 1))
-  if (!hist.length) return null
-  const s = (h) => (h.iOwe === owing ? 1 : -1)          // + in the card's direction
-  const sum = (f) => hist.reduce((t, h) => t + s(h) * f(h), 0)
-  // Each side's repayments on lines of their own - summed together a ₹50
-  // you paid back and a ₹50 they paid back cancelled out and vanished,
-  // and the lines no longer added up to what's left.
-  const part = (iOwe, f) => hist.filter((h) => h.iOwe === iOwe).reduce((t, h) => t + s(h) * f(h), 0)
-  const nettedMine = part(true, (h) => h.netted), nettedTheirs = part(false, (h) => h.netted)
-  const cashMine = part(true, (h) => h.cash), cashTheirs = part(false, (h) => h.cash)
-  const interest = sum((h) => h.interest)
-  const left = sum((h) => h.left)
-  const them = dn(row.name)
-  const Line = ({ label, v, sign, bold, sub }) => (
-    <span className={`flex items-start gap-2 tabular-nums ${bold ? 'font-black text-gray-800 border-t border-gray-200 pt-0.5 mt-0.5' : 'text-gray-600'}`}>
-      <span className="flex-1 min-w-0 break-words">{label}{sub && <span className="block text-gray-400 font-normal">{sub}</span>}</span>
-      <span className={`shrink-0 whitespace-nowrap ${bold ? '' : 'font-semibold'}`}>{sign}{INR(Math.abs(v))}</span>
-    </span>
-  )
-  return (
-    <div className="px-3 py-2 border border-gray-200 bg-white text-[9.85px] space-y-0.5">
-      <p className="text-[8.87px] font-bold uppercase tracking-widest text-gray-400 mb-1">Loans with {dn(row.name)}, from the start</p>
-      {hist.map((h) => (
-        <Line key={h.id} label={`${h.overpaid ? (h.iOwe ? `Overpaid by ${them}` : 'You overpaid') : h.iOwe ? 'Borrowed' : 'Lent'} ${shortDate(h.date)}`}
-          sub={h.left <= 0.01 ? '· repaid' : ''} v={h.principal} sign={s(h) > 0 ? '' : '−'} />
-      ))}
-      {Math.abs(nettedMine) >= 1 && <Line label="Your loans set off against groups" sub={`(what ${them} owed in groups)`} v={nettedMine} sign={nettedMine > 0 ? '−' : '+'} />}
-      {Math.abs(nettedTheirs) >= 1 && <Line label={`${them}'s loans set off against groups`} sub="(what you owed in groups)" v={nettedTheirs} sign={nettedTheirs > 0 ? '−' : '+'} />}
-      {Math.abs(cashMine) >= 1 && <Line label="You paid back" v={cashMine} sign={cashMine > 0 ? '−' : '+'} />}
-      {Math.abs(cashTheirs) >= 1 && <Line label={`${them} paid back`} v={cashTheirs} sign={cashTheirs > 0 ? '−' : '+'} />}
-      {Math.abs(interest) >= 1 && <Line label="Interest" v={interest} sign="+" />}
-      <Line label="Loans left" v={left} sign={left < 0 ? '−' : ''} bold />
-      {groupsOff >= 1 && (
-        <>
-          <Line label="Groups now, owed the other way" v={groupsOff} sign="−" />
-          <Line label={owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`} v={row.net} sign="" bold />
-        </>
-      )}
-    </div>
   )
 }
 
@@ -456,7 +412,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           {/* Only what's still owed - these add up to the figure. Bills,
               then groups newest first, then loans; loans & bills keep their
               dashed orange outline. */}
-          {row.loanItems.filter((it) => it.tag === 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} />)}
+          {row.loanItems.filter((it) => it.tag === 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} owing={owing} />)}
           {owedNow.map(({ g, part, full }) => (
             <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
               className={`w-full text-left px-3 py-2 border transition-colors ${
@@ -465,7 +421,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               <span className="flex items-center gap-2">
                 <span className="text-[0.739rem] font-semibold text-gray-700 flex-1 min-w-0 truncate">{g.name}</span>
                 <span className={`text-[0.739rem] font-black flex-shrink-0 ${owing ? 'text-red-700' : 'text-green-700'}`}>
-                  {INR(part)}
+                  +{INR(part)}
                 </span>
               </span>
               {full - part >= 1 && (
@@ -475,7 +431,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               )}
             </button>
           ))}
-          {row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} />)}
+          {row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => <LoanItem key={it.key} it={it} nav={nav} owing={owing} />)}
           {takenOff.map(({ g, part, full }) => (
             <button key={g.group_id} onClick={() => nav(`/groups/${g.group_id}`)}
               className="w-full text-left px-3 py-2 border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors">
@@ -489,7 +445,13 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               </span>
             </button>
           ))}
-          <LoanStory row={row} owing={owing} groupsOff={takenOff.reduce((s, x) => s + x.part, 0)} />
+          {/* The cards above, added up: the figure on the card */}
+          {(owedNow.length + takenOff.length + row.loanItems.length) > 1 && (
+            <div className="flex items-center justify-between px-3 py-1.5 border-t-2 border-gray-300 text-[0.739rem]">
+              <span className="font-bold text-gray-600">{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</span>
+              <span className={`font-black ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</span>
+            </div>
+          )}
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
             <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">
