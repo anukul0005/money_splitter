@@ -251,14 +251,9 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const timeline = [
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: since(g), data: g,
                                 amt: g.net * (owing ? -1 : 1) })),
-    ...loanHist.map((h) => ({ kind: 'loan', key: `l${h.id}`, at: (h.date || '').slice(0, 10), data: h,
-                              amt: h.principal * loanSign(h) })),
-    ...loanHist.flatMap((h) => (h.payments || []).filter((lp) => !lp.ref || !payRefs.has(lp.ref)).map((lp) => ({
-      kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), data: { ...lp, h },
-      amt: -lp.amount * loanSign(h) }))),
     ...(payments || []).map((p) => {
       const g = p.in_groups ?? p.amount
-      const amt = (same(p.from_member, debtor) ? -g : g) + (p.ref ? byRef[p.ref] || 0 : 0)
+      const amt = same(p.from_member, debtor) ? -g : g      // groups only: loans are above, not here
       return { kind: 'payment', key: `p${p.id}`, at: (p.date || p.recorded_at || '').slice(0, 10), data: p, amt }
     }).filter((t) => t.data.amount >= 0.5),
   ].sort((a, b) => {
@@ -300,7 +295,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     takenOff.push({ g, part, full: Math.abs(g.net) })
     back -= part
   }
-  const history = true   // payments & history always shown, in date order
+  const [history, setHistory] = useState(false)
 
   return (
     <div className={`card ${loanOnly ? 'border-l-4 border-l-orange-400' : ''}`}>
@@ -449,6 +444,49 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               </span>
             </button>
           ))}
+          {/* Every loan with them, oldest first, adding up to what the loans
+              come to now: each loan's amount (+ adds to the card's figure,
+              − takes off), what's been paid back or set off since, and the
+              total - the loan cards above, in their history. */}
+          {loanHist.length > 0 && (() => {
+            const sg = (h) => (h.iOwe === owing ? 1 : -1)
+            const fmt = (v) => `${v < 0 ? '−' : '+'}${INR(Math.abs(v))}`
+            const loansNow = loanHist.reduce((t, h) => t + sg(h) * h.left, 0)
+            return (
+              <div className="px-3 py-2 border border-orange-200 bg-orange-50 text-[9.85px] space-y-0.5 tabular-nums">
+                <p className="text-[8.87px] font-bold uppercase tracking-widest text-orange-600 mb-1">Loans with {dn(row.name)} · oldest first</p>
+                {[...loanHist].sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : 1)).map((h) => {
+                  const back = Math.round((h.principal - h.left) * 100) / 100      // repaid or set off (less any interest)
+                  return (
+                    <div key={h.id}>
+                      <p className="flex gap-2 text-gray-700">
+                        <span className="flex-1 min-w-0">
+                          {h.overpaid ? (h.iOwe ? `Extra from ${dn(row.name)}'s payment` : 'Extra from your payment')
+                            : h.iOwe ? `You borrowed from ${dn(row.name)}` : `You lent ${dn(row.name)}`}
+                          <span className="text-gray-400"> · {shortDate((h.date || '').slice(0, 10))}</span>
+                        </span>
+                        <span className="shrink-0 font-semibold">{fmt(sg(h) * h.principal)}</span>
+                      </p>
+                      {Math.abs(back) >= 0.5 && (
+                        <p className="flex gap-2 text-gray-500 pl-3">
+                          <span className="flex-1 min-w-0">
+                            {h.left <= 0.01 ? 'repaid in full' : 'paid back so far'}
+                            {h.netted > 0.01 && h.cash > 0.01 ? ` (${INR(h.cash)} paid, ${INR(h.netted)} set off against groups)`
+                              : h.netted > 0.01 ? ' (set off against groups)' : ''}
+                          </span>
+                          <span className="shrink-0">{fmt(-sg(h) * back)}</span>
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+                <p className="flex gap-2 font-black text-gray-800 border-t border-orange-200 pt-0.5 mt-0.5">
+                  <span className="flex-1">Loans now</span><span className="shrink-0">{fmt(loansNow)}</span>
+                </p>
+              </div>
+            )
+          })()}
+
           {/* The cards above, added up: the figure on the card */}
           {(owedNow.length + takenOff.length + row.loanItems.length) > 1 && (
             <div className="flex items-center justify-between px-3 py-1.5 border-t-2 border-gray-300 text-[0.739rem]">
@@ -458,10 +496,11 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           )}
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
-            <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">
-              Payments & history <span className="normal-case tracking-normal font-normal">· newest first</span>
-              {cleared > 0 && <span className="normal-case tracking-normal font-normal"> · {cleared} older group{cleared > 1 ? 's' : ''} already cleared</span>}
-            </p>
+            <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
+              {cleared > 0 && <>{cleared} older group{cleared > 1 ? 's' : ''} already cleared · </>}
+              <span className="font-bold text-brand-600">{history ? 'Hide' : 'Show'} payments & history</span>
+              {history && <span className="text-gray-400"> · groups only, newest first</span>}
+            </button>
           )}
           {payments === null && history && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
           {history && [...timeline].reverse().map((row2) => {
@@ -491,7 +530,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                       </span>
                     )}
                     {row2.kind === 'loanpay' && <span className="block text-gray-500">On the {loanName(p.h)}</span>}
-                    <span className="block text-gray-500">Then: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
+                    <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
                   </span>
                 </div>
               )
