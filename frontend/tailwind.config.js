@@ -73,8 +73,10 @@ export default {
       letterSpacing: {
         normal: '-0.01em',
       },
+      // Sharp corners everywhere - cards, rows, buttons, fields. Only
+      // rounded-full (dots, switches, avatars) stays round.
       borderRadius: {
-        DEFAULT: '0.375rem',
+        DEFAULT: '0', sm: '0', md: '0', lg: '0', xl: '0', '2xl': '0', '3xl': '0',
       },
       boxShadow: {
         sm: '0px 1px 2px 0px #0000000f, 0px 1px 3px 0px #0000001a',
