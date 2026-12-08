@@ -448,6 +448,40 @@ def repay(loan_id: int, payload: RepayIn, db: Session = Depends(get_db),
     return row
 
 
+class LoanAmountIn(BaseModel):
+    principal: float
+
+    @field_validator("principal")
+    @classmethod
+    def positive(cls, v):
+        if v <= 0:
+            raise ValueError("amount must be positive")
+        return round(v, 2)
+
+
+@router.patch("/{loan_id}", response_model=dict)
+def edit_loan_amount(loan_id: int, payload: LoanAmountIn, db: Session = Depends(get_db),
+                     caller: User = Depends(current_user)):
+    """Change how much the loan is for - either side can; the other is told."""
+    loan = _loan_for(db, loan_id, caller)
+    was = loan.principal or 0
+    if abs(was - payload.principal) < 0.005:
+        return _loan_out(loan)
+    loan.principal = payload.principal
+    db.commit()
+    db.refresh(loan)
+    row = _loan_out(loan)
+    other = loan.lender if _same(loan.borrower, caller.name) else loan.borrower
+    send_notice(
+        db, other, f"{caller.name} changed a loan to ₹{payload.principal:,.2f}",
+        [f"{caller.name} changed the loan between {loan.lender} and {loan.borrower} "
+         f"from ₹{was:,.2f} to ₹{payload.principal:,.2f}."
+         + (f" ₹{row['total_due']:,.2f} is owed now." if row["total_due"] > 0.01 else " Nothing is owed on it now.")],
+        f"Loan changed: ₹{was:,.0f} → ₹{payload.principal:,.0f}",
+    )
+    return row
+
+
 @router.delete("/{loan_id}", status_code=204)
 def delete_loan(loan_id: int, db: Session = Depends(get_db),
                 caller: User = Depends(current_user)):

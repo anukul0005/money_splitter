@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  getLoans, createLoan, repayLoan, deleteLoan, setOffLoans, setOffLoanGroups,
+  getLoans, createLoan, repayLoan, deleteLoan, editLoanAmount, setOffLoans, setOffLoanGroups,
   createBill, stopBill, stopBillMember, repayBill, updateBillDay, getFriends,
   listUpiIdsFor, createPaymentClaim,
 } from '../api'
@@ -54,6 +54,7 @@ export default function Loans() {
                       emi: false, emiCount: 3, emiFirst: '', emiRows: [] }
   const [loan, setLoan] = useState(blankLoan)
   const [setOff, setSetOff] = useState(null)   // loan id whose set-off-against-groups panel is open
+  const [editing, setEditing] = useState(null) // { id, amount } - the loan whose amount is being changed
   const [bill, setBill] = useState({ title: '', amount: '', members: [], day_of_month: 1 })
 
   const load = () => getLoans().then((r) => setData(r.data)).catch(() => setError('Could not load.'))
@@ -80,8 +81,8 @@ export default function Loans() {
 
   const run = async (fn) => {
     setError('')
-    try { await fn(); await load() }
-    catch (e) { setError(e.response?.data?.detail || 'Something went wrong.') }
+    try { await fn(); await load(); return true }
+    catch (e) { setError(e.response?.data?.detail || 'Something went wrong.'); return false }
   }
 
   // "N equal EMIs, one a month from <first date>" - a starting point the
@@ -503,59 +504,28 @@ export default function Loans() {
                     Repaid: {l.payments.map((p) => `${INR(p.amount)} on ${p.date}${p.set_off ? ' (set off against the other loan)' : p.netted ? ' (set off against groups)' : ''}`).join(', ')}
                   </p>
                 )}
-                <div className="flex gap-2 mt-3">
-                  {!l.paid && (
-                    <button onClick={() => repay(l)} className="flex-1 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md">
-                      Record repayment
+                {editing?.id === l.id ? (
+                  <form onSubmit={(e) => { e.preventDefault(); run(() => editLoanAmount(l.id, Number(editing.amount))).then((ok) => ok && setEditing(null)) }}
+                    className="flex gap-2 items-center mt-3">
+                    <span className="text-xs text-gray-500">₹</span>
+                    <input autoFocus type="number" inputMode="decimal" min="0" step="0.01" value={editing.amount}
+                      onChange={(e) => setEditing({ id: l.id, amount: e.target.value })}
+                      className="flex-1 min-w-0 text-sm border border-amber-300 rounded-md px-2 py-1.5" />
+                    <button type="submit" disabled={!(Number(editing.amount) > 0)}
+                      className="px-3 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md disabled:opacity-40">Save</button>
+                    <button type="button" onClick={() => setEditing(null)} className="px-2 text-xs font-bold text-gray-400">Cancel</button>
+                  </form>
+                ) : (
+                  <div className="flex gap-2 mt-3">
+                    <button onClick={() => setEditing({ id: l.id, amount: String(l.principal) })}
+                      className="flex-1 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md">
+                      Edit loan amount
                     </button>
-                  )}
-                  {!l.paid && iOwe && (
-                    <button onClick={() => togglePay(`loan-${l.id}`, other)} className="flex-1 py-2 text-xs font-bold bg-brand-50 border border-brand-300 text-brand-700 rounded-md">
-                      {openPayKey === `loan-${l.id}` ? 'Hide UPI' : 'Pay via UPI'}
+                    <button onClick={() => confirm('Delete this loan?') && run(() => deleteLoan(l.id))}
+                      className="flex-1 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-600 rounded-md hover:text-red-600">
+                      Delete loan
                     </button>
-                  )}
-                  {!l.paid && l.group_set_off && (
-                    <button onClick={() => setSetOff(setOff === l.id ? null : l.id)}
-                      className="flex-1 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-700 rounded-md">
-                      {setOff === l.id ? 'Close' : 'Set off against groups'}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => confirm('Delete this loan?') && run(() => deleteLoan(l.id))}
-                    className="px-3 py-2 text-xs font-bold text-gray-400 hover:text-red-500">
-                    Delete
-                  </button>
-                </div>
-                {setOff === l.id && l.group_set_off && (
-                  <div className="mt-2 border border-amber-200 bg-amber-50 p-3 text-xs space-y-2">
-                    {l.group_set_off.amount > 0 ? (
-                      <>
-                        <p className="text-gray-800">
-                          {iOwe ? <><b>{dn(other)}</b> owes you</> : <>You owe <b>{dn(other)}</b></>} {INR(l.group_set_off.amount)} in{' '}
-                          {l.group_set_off.groups.map((g) => `${g.group} (${INR(g.amount)})`).join(', ')}.
-                        </p>
-                        <p className="text-gray-600">
-                          Setting it off takes {INR(l.group_set_off.amount)} off this loan and squares that much in
-                          {l.group_set_off.groups.length === 1 ? ' that group' : ' those groups'} - no money changes hands.
-                          {l.group_set_off.amount < l.total_due - 0.01 && ` ${INR(l.total_due - l.group_set_off.amount)} of the loan stays open.`}
-                        </p>
-                        <div className="flex gap-3 items-center">
-                          <button onClick={() => run(() => setOffLoanGroups(l.id)).then(() => setSetOff(null))}
-                            className="px-3 py-1.5 font-bold bg-amber-600 text-white rounded-md">Set off {INR(l.group_set_off.amount)}</button>
-                          <button onClick={() => setSetOff(null)} className="font-bold text-gray-500">Cancel</button>
-                        </div>
-                        <p className="text-[10px] text-gray-500">To undo it, delete the set-off payment in the group's payments.</p>
-                      </>
-                    ) : (
-                      <p className="text-gray-600">
-                        Nothing to set off - {iOwe ? `${dn(other)} doesn't owe you` : `you don't owe ${dn(other)}`} anything in the groups you share.
-                      </p>
-                    )}
                   </div>
-                )}
-                {openPayKey === `loan-${l.id}` && (
-                  <PayPanel personName={other} amount={l.total_due}
-                    note={`Loan repayment to ${dn(other)}`} kind="loan" refId={l.id} />
                 )}
               </div>
             )
@@ -645,22 +615,6 @@ export default function Loans() {
                             </div>
                           ))}
                         </div>
-                      )}
-                      {!notBilledYet && !paidOff && (
-                        <div className="flex gap-2 mt-3">
-                          <button onClick={() => repayBillMember(b.id, m, due)}
-                            className="flex-1 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md">
-                            Record repayment
-                          </button>
-                          {!iPay && (
-                            <button onClick={() => togglePay(`bill-${b.id}-${m}`, b.payer)} className="flex-1 py-2 text-xs font-bold bg-brand-50 border border-brand-300 text-brand-700 rounded-md">
-                              {openPayKey === `bill-${b.id}-${m}` ? 'Hide UPI' : 'Pay via UPI'}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      {openPayKey === `bill-${b.id}-${m}` && (
-                        <PayPanel personName={b.payer} amount={due} note={`${b.title} - ${dn(m)}`} kind="bill" refId={b.id} />
                       )}
                       {!stopped && (
                         <div className="flex justify-end mt-2">
