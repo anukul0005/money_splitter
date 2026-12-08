@@ -227,7 +227,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
-  // One dated timeline, oldest first - read top to bottom as it happened,
+  // One dated timeline, worked out oldest first (so each "Then:" is what was left at that point) and shown newest first -
   // adding up to the figure on the card: each group at what its expenses
   // came to (before any payment), on the day it began; each loan on the day
   // it was taken; each payment on its day, counted once for all it did - in
@@ -455,12 +455,12 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
             <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest pt-2">
-              Payments & history <span className="normal-case tracking-normal font-normal">· oldest first</span>
+              Payments & history <span className="normal-case tracking-normal font-normal">· newest first</span>
               {cleared > 0 && <span className="normal-case tracking-normal font-normal"> · {cleared} older group{cleared > 1 ? 's' : ''} already cleared</span>}
             </p>
           )}
           {payments === null && history && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
-          {history && timeline.map((row2) => {
+          {history && [...timeline].reverse().map((row2) => {
             if (row2.kind === 'payment' || row2.kind === 'loanpay') {
               const p = row2.data
               // A plain line rather than a boxed row: money that moved, not
