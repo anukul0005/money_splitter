@@ -283,6 +283,7 @@ export default function OnexAccount() {
                     })()}
                   </div>
                 ))}
+                <p className="text-[10px] font-semibold text-gray-600">Saving steps your targets up from today - the ones you have now are kept in Target history, with the growth you made under them.</p>
                 <p className="text-[10px] text-gray-400">A % target is of the balance the day (or month) started with - switching ₹ / % converts the number. The monthly target follows the daily one (every day of the month hit) - change it after if you like. Leave one empty for no target.</p>
                 <div className="flex gap-2">
                   <button onClick={saveTargets} disabled={busy} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Save targets</button>
@@ -303,6 +304,39 @@ export default function OnexAccount() {
                 </span>
                 <span className="text-brand-600 font-black text-xs">Edit</span>
               </button>
+            )}
+
+            {/* Each step of the targets, newest first, with the growth under it */}
+            {d.target_history?.length > 0 && (
+              <div className="card space-y-2">
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Target history</p>
+                {d.target_history.map((h) => {
+                  const tgt = (v, u) => (v == null ? null : u === 'pct' ? `${v}%` : INR(v))
+                  const both = [tgt(h.daily, h.daily_unit) && `${tgt(h.daily, h.daily_unit)} a day`,
+                                tgt(h.monthly, h.monthly_unit) && `${tgt(h.monthly, h.monthly_unit)} a month`].filter(Boolean).join(' · ')
+                  const span = h.from === h.to ? dayLabel(h.from) : `${dayLabel(h.from)} – ${h.current ? 'now' : dayLabel(h.to)}`
+                  return (
+                    <div key={h.from} className={`px-3 py-2 border ${h.current ? 'border-brand-300 bg-brand-50/40' : 'border-gray-200 bg-gray-50'}`}>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-xs font-black text-gray-800 flex-1 min-w-0">{both || 'No target'}</span>
+                        {h.current && <span className="text-[9px] font-black uppercase tracking-widest text-brand-600">now</span>}
+                      </div>
+                      <p className="text-[10px] text-gray-500">{span} · {h.days} day{h.days === 1 ? '' : 's'}</p>
+                      {h.gained != null && (
+                        <p className="text-[11px] text-gray-700 mt-0.5">
+                          {INR(h.start)} → {INR(h.end)}:{' '}
+                          <b className={h.gained >= 0 ? 'text-green-700' : 'text-red-600'}>{h.gained >= 0 ? '+' : '−'}{INR(Math.abs(h.gained))}</b>
+                          {h.pct != null && <> ({pctTxt(h.pct)})</>}
+                          {h.per_day != null && <span className="text-gray-500"> · {h.per_day >= 0 ? '+' : '−'}{INR(Math.abs(h.per_day))} a day</span>}
+                        </p>
+                      )}
+                      {h.logged_days > 0 && h.daily != null && (
+                        <p className="text-[10px] text-gray-500">Daily target hit on {h.hit_days} of {h.logged_days} day{h.logged_days === 1 ? '' : 's'} with a balance</p>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
             )}
 
             {d.current != null && (

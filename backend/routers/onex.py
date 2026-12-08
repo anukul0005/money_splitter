@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from database import get_db
-from models import OnexBalance, OnexTarget, User
+from models import OnexBalance, OnexTarget, OnexTargetStep, User
 from routers.tennis import bettor as owner
 
 router = APIRouter(prefix="/onex", tags=["onex"])
@@ -85,6 +85,54 @@ def _projections(current: float | None, t: dict) -> list[dict]:
     return out
 
 
+def _steps(db: Session, user: User, rows: list) -> list:
+    """The target steps, oldest first. Targets set before steps were kept are
+    the first step, from the first balance written (or when they were set)."""
+    steps = db.query(OnexTargetStep).filter(OnexTargetStep.user_id == user.id).order_by(OnexTargetStep.from_day, OnexTargetStep.id).all()
+    if not steps:
+        tg = db.get(OnexTarget, user.id)
+        if tg is not None and (tg.daily is not None or tg.monthly is not None):
+            first = _ist(rows[0].at).date().isoformat() if rows else \
+                (_ist(tg.updated_at).date().isoformat() if tg.updated_at else datetime.now(IST).date().isoformat())
+            steps = [OnexTargetStep(user_id=user.id, from_day=first, daily=tg.daily, daily_unit=tg.daily_unit,
+                                    monthly=tg.monthly, monthly_unit=tg.monthly_unit)]
+    return steps
+
+
+def _step_on(steps: list, day: str):
+    """The step in force on `day` (YYYY-MM-DD): the latest begun by then; None before the first."""
+    got = None
+    for st in steps:
+        if st.from_day <= day:
+            got = st
+    return got
+
+
+def _history(steps: list, days_asc: list, rows: list, now: datetime) -> list:
+    """Each step, newest first: its targets, its days, and the growth made
+    under it - start and end balance, the change, and the days the daily
+    target was hit."""
+    out = []
+    today = now.date().isoformat()
+    for k, st in enumerate(steps):
+        to = (date.fromisoformat(steps[k + 1].from_day) - timedelta(days=1)).isoformat() if k + 1 < len(steps) else today
+        if to < st.from_day:
+            continue
+        inside = [d for d in days_asc if st.from_day <= d["day"] <= to]
+        start = _start(rows, datetime.fromisoformat(st.from_day).replace(tzinfo=IST))
+        ends = [r for r in rows if _ist(r.at).date().isoformat() <= to]
+        end = ends[-1].amount if ends else None
+        gained = round(end - start, 2) if start is not None and end is not None else None
+        n_days = (date.fromisoformat(to) - date.fromisoformat(st.from_day)).days + 1
+        hit = sum(1 for d in inside if d["goal"] is not None and d["change"] >= d["goal"] - 0.005)
+        out.append({"from": st.from_day, "to": to, "current": k + 1 == len(steps),
+                    "daily": st.daily, "daily_unit": st.daily_unit, "monthly": st.monthly, "monthly_unit": st.monthly_unit,
+                    "days": n_days, "logged_days": len(inside), "hit_days": hit,
+                    "start": start, "end": end, "gained": gained, "pct": _pct(gained, start),
+                    "per_day": round(gained / n_days, 2) if gained is not None and n_days else None})
+    return list(reversed(out))
+
+
 def _view(db: Session, user: User) -> dict:
     rows = db.query(OnexBalance).filter(OnexBalance.user_id == user.id).order_by(OnexBalance.at, OnexBalance.id).all()
     tg = db.get(OnexTarget, user.id)
@@ -103,7 +151,10 @@ def _view(db: Session, user: User) -> dict:
                 "goal_pct": _pct(goal, start),
                 "target_balance": round(start + goal, 2) if goal is not None else None}
 
-    # Day by day, newest first: each day's closing balance and its change
+    steps = _steps(db, user, rows)
+
+    # Day by day, newest first: each day's closing balance and its change,
+    # judged by the daily target in force that day
     days: list[dict] = []
     by_day: dict[str, OnexBalance] = {}
     for r in rows:
@@ -112,10 +163,13 @@ def _view(db: Session, user: User) -> dict:
     for d in sorted(by_day):
         close = by_day[d].amount
         opening = prev if prev is not None else next(r.amount for r in rows if _ist(r.at).date().isoformat() == d)
+        st = _step_on(steps, d)
+        dt, du = (st.daily, st.daily_unit) if st is not None else (None, "inr")      # before any target
         days.append({"day": d, "close": close, "change": round(close - opening, 2),
                      "pct": _pct(close - opening, opening),
-                     "goal": _goal(t["daily"], t["daily_unit"], opening)})
+                     "goal": _goal(dt, du, opening)})
         prev = close
+    history = _history(steps, days, rows, now)
     days.reverse()
 
     # What the month ends at if every remaining day hits the daily target
@@ -133,6 +187,7 @@ def _view(db: Session, user: User) -> dict:
                       "projected_pct": _pct(projected - _start(rows, month0), _start(rows, month0))
                       if projected is not None and _start(rows, month0) else None},
             "projections": _projections(current, t),
+            "target_history": history,
             "days": days[:400],
             "entries": [{"id": r.id, "amount": r.amount, "note": r.note, "at": r.at.isoformat()} for r in reversed(rows[-50:])]}
 
@@ -182,7 +237,23 @@ def set_targets(payload: TargetIn, db: Session = Depends(get_db), caller: User =
         if u not in ("inr", "pct") or (v is not None and not (0 <= v <= (1000 if u == "pct" else 1e9))):
             raise HTTPException(400, "Enter a target in rupees or a percent")
     tg = db.get(OnexTarget, caller.id) or OnexTarget(user_id=caller.id)
-    tg.daily, tg.daily_unit, tg.monthly, tg.monthly_unit = payload.daily, payload.daily_unit, payload.monthly, payload.monthly_unit
+    new = (payload.daily, payload.daily_unit, payload.monthly, payload.monthly_unit)
+    if (tg.daily, tg.daily_unit, tg.monthly, tg.monthly_unit) != new:
+        # A step: the old targets stay, with the days they ran; the new ones
+        # count from today. Changed again the same day: today's step is redone.
+        rows = db.query(OnexBalance).filter(OnexBalance.user_id == caller.id).order_by(OnexBalance.at, OnexBalance.id).all()
+        steps = _steps(db, caller, rows)
+        for st in steps:
+            if st.id is None:            # the targets from before steps were kept
+                db.add(st)
+        today = datetime.now(IST).date().isoformat()
+        if steps and steps[-1].from_day == today:
+            st = steps[-1]
+            st.daily, st.daily_unit, st.monthly, st.monthly_unit = new
+        else:
+            db.add(OnexTargetStep(user_id=caller.id, from_day=today, daily=new[0], daily_unit=new[1],
+                                  monthly=new[2], monthly_unit=new[3]))
+    tg.daily, tg.daily_unit, tg.monthly, tg.monthly_unit = new
     db.add(tg)
     db.commit()
     return _view(db, caller)

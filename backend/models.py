@@ -2178,6 +2178,22 @@ class OnexTarget(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class OnexTargetStep(Base):
+    """The growth targets in force from a day on - a new row each time they're
+    stepped up, so the old ones stay with the growth made under them
+    (routers/onex.py: each day is judged by the targets of its own time)."""
+    __tablename__ = "onex_target_steps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_day = Column(String(10), nullable=False)                     # IST, YYYY-MM-DD
+    daily = Column(Float, nullable=True)
+    daily_unit = Column(String(3), nullable=False, default="inr")
+    monthly = Column(Float, nullable=True)
+    monthly_unit = Column(String(3), nullable=False, default="inr")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class StatementCheckOk(Base):
     """A flag on a monthly group's statement Check the person said is fine:
     a pairing they confirmed ("pair", key = the entry's id) or two entries
