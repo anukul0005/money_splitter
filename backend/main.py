@@ -49,6 +49,8 @@ async def lifespan(app: FastAPI):
             merchant_memory.repair_autopay()
             import places
             places.tidy_once()
+            import one_off
+            one_off.overpay_to_loan()
         except Exception as e:
             print(f"[warn] merchant memory backfill failed (non-fatal): {e}")
     import threading
