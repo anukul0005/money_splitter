@@ -172,6 +172,63 @@ function LoanItem({ it, nav, owing }) {
   )
 }
 
+/** "What makes up" as one table - what, details, amount - each row
+ *  coloured by kind: groups green (owed to you) or red (you owe), loans and
+ *  bills orange, groups taken off amber. + adds to the figure, − takes off. */
+function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
+  const sign = (plus, v) => `${plus ? '+' : '−'}${INR(Math.abs(v))}`
+  const go = (it) => {
+    const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
+    nav(kind ? `/loans?tab=${kind === 'bill' ? 'bills' : 'loans'}&${kind}=${id}` : '/loans')
+  }
+  const loanDetail = (it) => {
+    if (it.emis?.length) {
+      const next = it.emis[0]
+      return `next ${INR(next.balance ?? next.emi ?? 0)} on ${shortDate(next.date)} · ${it.emis.length} EMI${it.emis.length > 1 ? 's' : ''} left`
+    }
+    if (it.tag === 'Bill') return (it.months || []).map((m) => (m.due ? `due ${shortDate(m.due)}` : `billed ${shortDate(m.billed)}`)).join(', ')
+    return [it.about, it.dueDate && `due ${shortDate(it.dueDate)}`].filter(Boolean).join(' · ')
+  }
+  const rows = [
+    ...row.loanItems.filter((it) => it.tag === 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-50', what: `Bill · ${it.label}`,
+      detail: loanDetail(it), amt: sign(it.positive !== owing, it.amount), onClick: () => go(it) })),
+    ...owedNow.map(({ g, part, full }) => ({ key: `g${g.group_id}`, cls: owing ? 'bg-red-50' : 'bg-green-50', what: g.name,
+      detail: full - part >= 1 ? `${INR(part)} of ${INR(full)} still owed` : 'group', amt: sign(true, part),
+      onClick: () => nav(`/groups/${g.group_id}`) })),
+    ...row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-100/70',
+      what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
+      amt: sign(it.positive !== owing, it.amount), onClick: () => go(it) })),
+    ...takenOff.map(({ g, part, full }) => ({ key: `t${g.group_id}`, cls: 'bg-amber-50', what: g.name,
+      detail: `${owing ? `${dn(row.name)} owes you here` : `you owe ${dn(row.name)} here`}${full - part >= 1 ? ` (${INR(part)} of ${INR(full)})` : ''}`,
+      amt: sign(false, part), onClick: () => nav(`/groups/${g.group_id}`) })),
+  ]
+  return (
+    <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
+      <colgroup><col className="w-[38%]" /><col /><col className="w-[24%]" /></colgroup>
+      <thead>
+        <tr className="text-[8.87px] uppercase tracking-widest text-gray-400 text-left">
+          <th className="font-bold py-1 px-2 border-b border-gray-200">What</th>
+          <th className="font-bold py-1 px-2 border-b border-gray-200">Details</th>
+          <th className="font-bold py-1 px-2 border-b border-gray-200 text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.key} onClick={r.onClick} className={`${r.cls} cursor-pointer align-top border-b border-white`}>
+            <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
+            <td className="py-1.5 px-2 text-gray-500 break-words">{r.detail}</td>
+            <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
+          </tr>
+        ))}
+        <tr className="border-t-2 border-gray-300">
+          <td className="py-1.5 px-2 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
+          <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
+        </tr>
+      </tbody>
+    </table>
+  )
+}
+
 function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastNudge, onNudged }) {
   const [payments, setPayments] = useState(null)
 
@@ -308,6 +365,9 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     back -= part
   }
   const [history, setHistory] = useState(false)
+  // "What makes up" as a table or as cards - a preview, remembered per phone
+  const [asTable, setAsTable] = useState(() => { try { return localStorage.getItem('balances_table') === '1' } catch { return false } })
+  const flipView = () => setAsTable((v) => { try { localStorage.setItem('balances_table', v ? '0' : '1') } catch { /* private mode */ } return !v })
 
   return (
     <div className={`card ${loanOnly ? 'border-l-4 border-l-orange-400' : ''}`}>
@@ -417,9 +477,14 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
 
       {expanded && (
         <div className="space-y-1.5 mt-3">
-          <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">
-            What makes up {INR(Math.abs(row.net))}
+          <p className="flex items-center text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">
+            <span className="flex-1">What makes up {INR(Math.abs(row.net))}</span>
+            <button onClick={flipView} className="normal-case tracking-normal font-bold text-brand-600">{asTable ? 'Cards' : 'Table'} view</button>
           </p>
+          {asTable && (
+            <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
+          )}
+          {!asTable && (<>
           {/* Only what's still owed - these add up to the figure. Bills,
               then groups newest first, then loans; loans & bills keep their
               dashed orange outline. */}
@@ -506,6 +571,8 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
               <span className={`font-black ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</span>
             </div>
           )}
+
+          </>)}
 
           {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
             <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
