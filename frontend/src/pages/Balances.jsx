@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getFriends, getGroups, getLoans, paymentsBetween, listUpiIdsFor, listMyUpiIds, createPaymentClaim,
@@ -99,6 +99,40 @@ const nextEmi = (items) => {
 }
 
 
+/** An EMI loan's open instalments, soonest first: each date, that EMI, and the total to be paid by then. */
+function DueBy({ emis, positive }) {
+  let run = 0
+  return (
+    <span className="block mt-1.5 space-y-0.5">
+      <span className="flex text-[8.87px] font-bold uppercase tracking-widest text-gray-400">
+        <span className="flex-1">Due by</span><span className="w-20 text-right">EMI</span><span className="w-20 text-right">Total by then</span>
+      </span>
+      {emis.map((i, k) => {
+        if (i.paid || i.balance <= 0.01) {
+          // Cleared: struck through, out of the running total
+          return (
+            <span key={k} className="flex text-[0.68rem] tabular-nums text-gray-400">
+              <span className="flex-1 line-through">{shortDate(i.date)}</span>
+              <span className="w-20 text-right line-through">{INR(i.amount)}</span>
+              <span className="w-20 text-right font-bold text-green-600">paid ✓</span>
+            </span>
+          )
+        }
+        run += i.balance
+        return (
+          <span key={k} className="flex text-[0.68rem] tabular-nums">
+            <span className={`flex-1 font-semibold ${i.overdue ? 'text-red-600' : 'text-gray-600'}`}>
+              {shortDate(i.date)}{i.overdue ? ' · overdue' : ''}
+            </span>
+            <span className="w-20 text-right font-bold text-gray-700">{INR(i.balance)}</span>
+            <span className={`w-20 text-right font-black ${positive ? 'text-green-700' : 'text-red-700'}`}>{INR(run)}</span>
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 /** "What makes up" as one table - what, details, amount - each row
  *  coloured by kind: groups green (owed to you) or red (you owe), loans and
  *  bills orange, groups taken off amber. + adds to the figure, − takes off. */
@@ -109,10 +143,7 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
     nav(kind ? `/loans?tab=${kind === 'bill' ? 'bills' : 'loans'}&${kind}=${id}` : '/loans')
   }
   const loanDetail = (it) => {
-    if (it.emis?.length) {
-      const next = it.emis[0]
-      return `next ${INR(next.balance ?? next.emi ?? 0)} on ${shortDate(next.date)} · ${it.emis.length} EMI${it.emis.length > 1 ? 's' : ''} left`
-    }
+    if (it.emis?.length) return it.about || ''        // the schedule is its own row underneath
     if (it.tag === 'Bill') return (it.months || []).map((m) => (m.due ? `due ${shortDate(m.due)}` : `billed ${shortDate(m.billed)}`)).join(', ')
     return [it.about, it.dueDate && `due ${shortDate(it.dueDate)}`].filter(Boolean).join(' · ')
   }
@@ -124,7 +155,9 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
       onClick: () => nav(`/groups/${g.group_id}`) })),
     ...row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-100/70',
       what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
-      amt: sign(it.positive !== owing, it.amount), onClick: () => go(it) })),
+      amt: sign(it.positive !== owing, it.amount), onClick: () => go(it),
+      // the EMI schedule, as on the cards: every instalment, paid ones struck through
+      emis: it.emis?.length ? (it.allEmis?.length ? it.allEmis : it.emis) : null, positive: it.positive })),
     ...takenOff.map(({ g, part, full }) => ({ key: `t${g.group_id}`, cls: 'bg-amber-50', what: g.name,
       detail: `${owing ? `${dn(row.name)} owes you here` : `you owe ${dn(row.name)} here`}${full - part >= 1 ? ` (${INR(part)} of ${INR(full)})` : ''}`,
       amt: sign(false, part), onClick: () => nav(`/groups/${g.group_id}`) })),
@@ -140,13 +173,18 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
-          <tr key={r.key} onClick={r.onClick} className={`${r.cls} cursor-pointer align-top`}>
+        {rows.map((r) => (<Fragment key={r.key}>
+          <tr onClick={r.onClick} className={`${r.cls} cursor-pointer align-top`}>
             <td className="py-1.5 px-2 border border-gray-300 font-semibold text-gray-800 break-words">{r.what}</td>
             <td className="py-1.5 px-2 border border-gray-300 text-gray-500 break-words">{r.detail}</td>
             <td className={`py-1.5 px-2 border border-gray-300 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
           </tr>
-        ))}
+          {r.emis && (
+            <tr onClick={r.onClick} className={`${r.cls} cursor-pointer`}>
+              <td colSpan={3} className="px-2 pb-1.5 border border-gray-300"><DueBy emis={r.emis} positive={r.positive} /></td>
+            </tr>
+          )}
+        </Fragment>))}
         <tr className="bg-white">
           <td className="py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 font-bold text-gray-700" colSpan={2}>{owing ? `You owe ${dn(row.name)}` : `${dn(row.name)} owes you`}</td>
           <td className={`py-1.5 px-2 border border-gray-300 border-t-2 border-t-gray-400 text-right font-black whitespace-nowrap ${owing ? 'text-red-700' : 'text-green-700'}`}>= {INR(Math.abs(row.net))}</td>
