@@ -1671,17 +1671,9 @@ export default function BettingAnalytics() {
   return (
     <div className="pb-28 md:pb-10">
       <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
+        <button onClick={() => nav('/sports')} className="text-xs font-bold text-gray-400 mb-2">← Championships</button>
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-black tracking-tight flex-1 min-w-0 truncate">{{ badminton: 'Badminton', hockey: 'Hockey', football: 'Football' }[sport] || 'Tennis'}</h1>
-          <div className="flex shrink-0 rounded-lg border border-amber-300 bg-white p-0.5 gap-0.5">
-            {/* back to every sport's championships (pages/Sports.jsx) */}
-            <button onClick={() => nav('/sports')} aria-label="Championships" title="Championships"
-              className="w-8 h-7 rounded-md text-sm leading-none flex items-center justify-center">🏆</button>
-            {[['tennis', '🎾'], ['badminton', '🏸'], ['hockey', '🏑'], ['football', '⚽']].map(([k, l]) => (
-              <button key={k} onClick={() => setSport(k)} aria-label={k} title={k[0].toUpperCase() + k.slice(1)}
-                className={`w-8 h-7 rounded-md text-sm leading-none flex items-center justify-center ${sport === k ? 'bg-field-950' : ''}`}>{l}</button>
-            ))}
-          </div>
         </div>
         {/* The pages this one leads to: one even row, each the same size */}
         <div className={`mt-2 grid gap-1.5 ${hasBetAccess(me) ? 'grid-cols-4' : 'grid-cols-2'}`}>

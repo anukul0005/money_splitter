@@ -152,6 +152,8 @@ export default function Sports() {
     return () => { alive = false; clearInterval(t) }
   }, [])
 
+  const [sport, setSport] = useState(() => { try { return sessionStorage.getItem('sports.sport') || 'all' } catch { return 'all' } })
+  const pickSport = (k) => { setSport(k); setOpen(null); try { sessionStorage.setItem('sports.sport', k) } catch { /* private mode */ } }
   const pickMode = (m) => { setMode(m); setOpen(null); try { sessionStorage.setItem('sports.mode', m) } catch { /* private mode */ } }
   const toggleFav = (key) => setFav((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); saveFav(n); return n })
 
@@ -163,7 +165,8 @@ export default function Sports() {
       .sort((a, b) => (fav.has(b.key) - fav.has(a.key)) || b.shown.length - a.shown.length || a.name.localeCompare(b.name))
     return { k, icon, label, loading: raw === undefined, error: raw === 'error', rows: shown }
   }), [data, mode, within, now, fav])
-  const favRows = bySport.flatMap((s) => s.rows.filter((r) => fav.has(r.key)).map((r) => ({ ...r, icon: s.icon })))
+  const showing = bySport.filter((s) => sport === 'all' || s.k === sport)
+  const favRows = showing.flatMap((s) => s.rows.filter((r) => fav.has(r.key)).map((r) => ({ ...r, icon: s.icon })))
   const total = bySport.reduce((a, s) => a + s.rows.reduce((b, r) => b + r.shown.length, 0), 0)
   const loading = bySport.some((s) => s.loading)
 
@@ -172,12 +175,19 @@ export default function Sports() {
       <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-black tracking-tight flex-1">Championships</h1>
-          <div className="flex shrink-0 border border-amber-300 bg-white p-0.5 gap-0.5">
-            {SPORTS.map(([k, icon, label]) => (
-              <button key={k} onClick={() => nav(k === 'tennis' ? '/betting' : `/betting?sport=${k}`)} aria-label={label} title={label}
-                className="w-8 h-7 text-sm leading-none flex items-center justify-center">{icon}</button>
-            ))}
-          </div>
+        </div>
+        {/* Each sport, as a section of its own: all of them, or one */}
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-2.5 -mx-1 px-1">
+          {[['all', '🏆', 'All sports'], ...SPORTS].map(([k, icon, label]) => {
+            const n = k === 'all' ? total : (bySport.find((s) => s.k === k)?.rows || []).reduce((a, r) => a + r.shown.length, 0)
+            return (
+              <button key={k} onClick={() => pickSport(k)}
+                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 border text-xs font-bold ${sport === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>
+                <span className="text-sm leading-none">{icon}</span>{label}
+                <span className={`text-[10px] tabular-nums ${sport === k ? 'text-white/70' : 'text-gray-400'}`}>{n}</span>
+              </button>
+            )
+          })}
         </div>
         <div className={`mt-2 grid gap-1.5 ${hasBetAccess(me) ? 'grid-cols-4' : 'grid-cols-2'}`}>
           {[['News', '/tennis/news', true], ['P/L', '/betting/pnl', true], ['My bets', '/my-bets', hasBetAccess(me)], ['1x account', '/1x', hasBetAccess(me)]]
@@ -217,18 +227,26 @@ export default function Sports() {
             </div>
           </section>
         )}
-        {bySport.filter((s) => s.rows.length).map((s) => (
+        {showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
           <section key={s.k}>
-            <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1"><span className="text-base">{s.icon}</span>{s.label}</p>
-            <div className="card py-0">
+            <div className="flex items-center gap-2 mb-2 px-1">
+              <p className="flex-1 flex items-center gap-2 text-sm font-bold text-gray-500"><span className="text-base">{s.icon}</span>{s.label}</p>
+              {/* the sport's own page: results, players, stats, picks */}
+              <button onClick={() => nav(s.k === 'tennis' ? '/betting' : `/betting?sport=${s.k}`)}
+                className="text-[11px] font-bold text-brand-600">Results & stats ›</button>
+            </div>
+            {!s.rows.length && (
+              <p className="card text-xs text-gray-400">{s.loading ? 'Loading…' : mode === 'live' ? 'Nothing being played right now.' : 'Nothing starts in that time.'}</p>
+            )}
+            {s.rows.length > 0 && <div className="card py-0">
               {s.rows.map((r) => (
                 <Competition key={r.key} row={r} fav={fav.has(r.key)} onFav={() => toggleFav(r.key)} live={mode === 'live'}
                   open={open === r.key} onOpen={() => setOpen((o) => (o === r.key ? null : r.key))} />
               ))}
-            </div>
+            </div>}
           </section>
         ))}
-        {!loading && total === 0 && (
+        {!loading && sport === 'all' && total === 0 && (
           <p className="text-sm text-gray-400 text-center py-10">
             {mode === 'live' ? 'Nothing being played right now - see Pre-match.' : 'Nothing starts in that time - try a longer one.'}
           </p>
