@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { badmintonLive, footballLive, hockeyLive, tennisLive } from '../api'
-import { liveLink } from './BettingAnalytics'
-import { bMatchLink } from './Badminton'
+import { MyPicks, Patterns, Players as TennisPlayers, Results as TennisResults, Safe, SetStats, liveLink, matchLink } from './BettingAnalytics'
+import Badminton, { B_TABS, bMatchLink } from './Badminton'
+import Hockey, { H_TABS } from './Hockey'
+import Football from './Football'
 import { fMatchLink } from './FootballMatch'
 import { hasBetAccess, useUser } from '../UserContext'
 
@@ -113,6 +115,51 @@ export function Badge({ row, size = 'w-9 h-9' }) {
   )
 }
 
+// Results & stats, as a tab of Championships: each sport's own views, no live ones (Live and Pre-match are those)
+const STATS_TABS = {
+  tennis: [['results', 'Results'], ['picks', 'My picks'], ['players', 'Players'], ['sets', 'Sets'], ['patterns', 'Patterns']],
+  badminton: B_TABS.filter(([k]) => k !== 'live'),
+  hockey: H_TABS.filter(([k]) => k !== 'live'),
+  football: [['tables', 'Tables'], ['model', 'Model']],
+}
+
+function StatsPane({ sport }) {
+  const nav = useNavigate()
+  const tabs = STATS_TABS[sport]
+  const [tab, setTabState] = useState(() => {
+    try { const k = sessionStorage.getItem(`sports.stats.${sport}`); return tabs.some((t) => t[0] === k) ? k : tabs[0][0] } catch { return tabs[0][0] }
+  })
+  useEffect(() => {
+    try { const k = sessionStorage.getItem(`sports.stats.${sport}`); setTabState(tabs.some((t) => t[0] === k) ? k : tabs[0][0]) } catch { setTabState(tabs[0][0]) }
+  }, [sport])
+  const setTab = (k) => { setTabState(k); try { sessionStorage.setItem(`sports.stats.${sport}`, k) } catch { /* private mode */ } }
+  const [tSel, setTSel] = useState(null)        // tennis: the player open on Players
+  const [bPlayer, setBPlayer] = useState(null)  // badminton: the same
+  const tennisPlayer = (tour, id) => { setTSel({ tour, id }); setTab('players') }
+  const badmintonPlayer = (id) => { setBPlayer(id); if (id) setTab('players') }
+  return (
+    <div className="space-y-4">
+      <div className={`grid gap-1.5 ${{ 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }[tabs.length] || 'grid-cols-5'}`}>
+        {tabs.map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap truncate ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{l}</button>
+        ))}
+      </div>
+      <Safe what="this tab">
+        {sport === 'tennis' && tab === 'results' && <TennisResults tour="all" fresh={0} onPlayer={tennisPlayer} onOpen={(m) => nav(matchLink(m))} />}
+        {sport === 'tennis' && tab === 'players' && <TennisPlayers tour="all" sel={tSel} setSel={setTSel} onOpen={(m) => nav(matchLink(m))} />}
+        {sport === 'tennis' && tab === 'sets' && <SetStats tour="all" />}
+        {sport === 'tennis' && tab === 'patterns' && <Patterns />}
+        {sport === 'tennis' && tab === 'picks' && <MyPicks active />}
+        {sport === 'badminton' && (tab === 'picks' ? <MyPicks sport="badminton" active />
+          : <Badminton tab={tab} active player={bPlayer} setPlayer={badmintonPlayer} />)}
+        {sport === 'hockey' && (tab === 'picks' ? <MyPicks sport="hockey" active /> : <Hockey tab={tab} active />)}
+        {sport === 'football' && <Football tab={tab} active />}
+      </Safe>
+    </div>
+  )
+}
+
 function Competition({ row, fav, onFav, live, mode, within }) {
   const nav = useNavigate()
   return (
@@ -208,7 +255,7 @@ export default function Sports() {
         {/* Live, Pre-match - or the sport's own page: results, players, stats, picks */}
         <div className="grid grid-cols-3 mt-2.5 p-0.5 bg-amber-50 border border-amber-200">
           {[['live', 'Live'], ['pre', 'Pre-match'], ['stats', 'Results & stats']].map(([k, l]) => (
-            <button key={k} onClick={() => (k === 'stats' ? nav(sport === 'tennis' ? '/betting' : `/betting?sport=${sport}`) : pickMode(k))}
+            <button key={k} onClick={() => pickMode(k)}
               className={`py-2 px-1 text-[11px] font-black uppercase tracking-wide whitespace-nowrap ${mode === k ? 'bg-brand-400 text-white' : 'text-gray-500'}`}>
               {k === 'live' && <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${mode === k ? 'bg-white' : 'bg-red-500'}`} />}{l}
             </button>
@@ -225,7 +272,8 @@ export default function Sports() {
       </div>
 
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-5">
-        {showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
+        {mode === 'stats' && <StatsPane sport={sport} />}
+        {mode !== 'stats' && showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
           <section key={s.k}>
             <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1"><span className="text-base">{s.icon}</span>{s.label}</p>
             {!s.rows.length && (
@@ -238,8 +286,8 @@ export default function Sports() {
             </div>}
           </section>
         ))}
-        {loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.loading).map((s) => s.label).join(', ')}…</p>}
-        {bySport.some((s) => s.error) && (
+        {mode !== 'stats' && loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.loading).map((s) => s.label).join(', ')}…</p>}
+        {mode !== 'stats' && bySport.some((s) => s.error) && (
           <p className="text-[11px] text-gray-400 text-center">Couldn't reach {bySport.filter((s) => s.error).map((s) => s.label).join(', ')} just now.</p>
         )}
       </div>

@@ -192,7 +192,7 @@ function TournamentCard({ t, onPlayer, onOpen, odds }) {
   )
 }
 
-function Results({ tour, fresh, onPlayer, onOpen }) {
+export function Results({ tour, fresh, onPlayer, onOpen }) {
   const [day, setDay] = useState(() => peek('/tennis/day', { date: '', tour }) || null)
   const [date, setDate] = useState('')
   const [busy, setBusy] = useState(false)
@@ -317,7 +317,7 @@ function TourRankings({ tour, onPick }) {
   )
 }
 
-function Players({ tour, sel, setSel, onOpen }) {
+export function Players({ tour, sel, setSel, onOpen }) {
   const [q, setQ] = useState('')
   const [rt, setRt] = useState(tour === 'WTA' ? 'WTA' : 'ATP')       // the rankings shown: men's or women's
   useEffect(() => { if (tour !== 'all') setRt(tour) }, [tour])
@@ -457,7 +457,7 @@ function TourneyYoY({ t, line }) {
   )
 }
 
-function SetStats({ tour }) {
+export function SetStats({ tour }) {
   const [d, setD] = useState(null)
   const [line, setLine] = useState(8.5)
   const [bo, setBo] = useState('all')
@@ -1249,7 +1249,7 @@ function PatternExplorer({ rows }) {
 }
 
 /** Both patterns, from one load of the 2016-on set pairs. */
-function Patterns() {
+export function Patterns() {
   const [rows, setRows] = useState(null)
   useEffect(() => { tennisPatterns(2016).then((r) => setRows(r.data.rows)).catch(() => setRows([])) }, [])
   if (!rows) return <p className="text-xs text-gray-400 text-center py-6">Working out every match since 2016…</p>
@@ -1433,7 +1433,7 @@ function BookVsOurs({ active }) {
   )
 }
 
-function MyPicks({ active, sport = 'tennis' }) {
+export function MyPicks({ active, sport = 'tennis' }) {
   const [d, setD] = useState(null)
   const [stake, setStake] = useState(() => { try { return Number(localStorage.getItem(STAKE_KEY)) || 100 } catch { return 100 } })
   useEffect(() => {
