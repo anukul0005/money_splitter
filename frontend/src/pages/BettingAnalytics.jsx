@@ -1674,6 +1674,9 @@ export default function BettingAnalytics() {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-black tracking-tight flex-1 min-w-0 truncate">{{ badminton: 'Badminton', hockey: 'Hockey', football: 'Football' }[sport] || 'Tennis'}</h1>
           <div className="flex shrink-0 rounded-lg border border-amber-300 bg-white p-0.5 gap-0.5">
+            {/* back to every sport's championships (pages/Sports.jsx) */}
+            <button onClick={() => nav('/sports')} aria-label="Championships" title="Championships"
+              className="w-8 h-7 rounded-md text-sm leading-none flex items-center justify-center">🏆</button>
             {[['tennis', '🎾'], ['badminton', '🏸'], ['hockey', '🏑'], ['football', '⚽']].map(([k, l]) => (
               <button key={k} onClick={() => setSport(k)} aria-label={k} title={k[0].toUpperCase() + k.slice(1)}
                 className={`w-8 h-7 rounded-md text-sm leading-none flex items-center justify-center ${sport === k ? 'bg-field-950' : ''}`}>{l}</button>
