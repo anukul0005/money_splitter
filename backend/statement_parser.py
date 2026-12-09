@@ -258,6 +258,7 @@ def _prose(line: str) -> bool:
 
 # A side panel's heading that pdf text puts under the last transaction
 # (ICICI's "EARNINGS", "SPENDS OVERVIEW") - never the rest of a description
+_CHART_LABELS = re.compile(r"^(?:[A-Za-z&\- ]{0,20}-?\d{1,3}(?:\.\d+)?\s*%\s+)+")
 _PANEL = re.compile(r"^(?:earnings|spends?\s*overview|overview|rewards?(?:\s*points)?|offers?|important\s*messages)\b", re.I)
 
 
@@ -282,6 +283,12 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
     pending = None                       # a dated line whose amount is on the next line
     for raw in text.splitlines():
         line = raw.strip()
+        # A chart's labels beside the table come out at the start of the row
+        # they sit next to ("36% 06/11/2026 ... BOOZE BOUTIQUE ... 2,630.00" -
+        # ICICI's spends donut): taken off when a dated row follows them
+        bare = _CHART_LABELS.sub("", line, count=1)
+        if bare != line and _date_at_start(bare):
+            line = bare
         if not line:
             flush()
             last = pending = None
