@@ -12,7 +12,7 @@ import { hasBetAccess, useUser } from '../UserContext'
  * matches each has. A star keeps a competition at the top (this device).
  * Tap one for its matches; a match opens its own page.
  */
-const SPORTS = [
+export const SPORTS = [
   ['tennis', '🎾', 'Tennis'], ['badminton', '🏸', 'Badminton'], ['hockey', '🏑', 'Hockey'], ['football', '⚽', 'Football'],
 ]
 const WITHIN = [['all', 'All'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [360, '6 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow']]
@@ -21,10 +21,10 @@ const F_COMP = { PL: 'Premier League', PD: 'LaLiga', SA: 'Serie A', BL1: 'Bundes
   ISL: 'Indian Super League', NT: 'Internationals', WC: 'World Cup', EC: 'Euro' }
 const FAV_KEY = 'sports.fav'
 
-const readFav = () => { try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')) } catch { return new Set() } }
-const saveFav = (s) => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...s])) } catch { /* private mode */ } }
+export const readFav = () => { try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')) } catch { return new Set() } }
+export const saveFav = (s) => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...s])) } catch { /* private mode */ } }
 const utc = (s) => (s ? new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`) : null)
-const when = (d) => {
+export const when = (d) => {
   if (!d || Number.isNaN(d.getTime())) return ''
   const today = new Date().toDateString() === d.toDateString()
   return d.toLocaleString('en-IN', today ? { hour: 'numeric', minute: '2-digit', hour12: true }
@@ -72,11 +72,11 @@ function footballRows(d) {
   }
   return Object.values(by)
 }
-const LOADERS = { tennis: [() => tennisLive('all'), tennisRows], badminton: [badmintonLive, badmintonRows],
+export const LOADERS = { tennis: [() => tennisLive('all'), tennisRows], badminton: [badmintonLive, badmintonRows],
   hockey: [hockeyLive, hockeyRows], football: [footballLive, footballRows] }
 
 // Pre-match, within the chosen time from now
-function fits(m, within, now) {
+export function fits(m, within, now) {
   if (m.state !== 'upcoming' || !m.start) return false
   const mins = (m.start - now) / 60000
   if (mins < -5) return false
@@ -86,7 +86,7 @@ function fits(m, within, now) {
   return mins <= within
 }
 
-function Star({ on, onClick }) {
+export function Star({ on, onClick }) {
   return (
     <button onClick={onClick} aria-label={on ? 'Unstar' : 'Star'} className="p-1 -m-1 shrink-0">
       <svg viewBox="0 0 24 24" className={`w-5 h-5 ${on ? 'fill-amber-400 stroke-amber-500' : 'fill-none stroke-brand-400'}`} strokeWidth={1.8}>
@@ -96,11 +96,12 @@ function Star({ on, onClick }) {
   )
 }
 
-function Competition({ row, fav, onFav, open, onOpen, live }) {
+function Competition({ row, fav, onFav, live, mode, within }) {
   const nav = useNavigate()
   return (
     <div className="border-t border-amber-100 first:border-0">
-      <div className="flex items-center gap-3 py-3 cursor-pointer" onClick={onOpen}>
+      <div className="flex items-center gap-3 py-3 cursor-pointer"
+        onClick={() => nav(`/sports/competition?${new URLSearchParams({ key: row.key, mode, within: String(within) })}`)}>
         <span className="w-9 h-9 shrink-0 bg-field-950 text-white text-[9px] font-black tracking-wider flex items-center justify-center">
           {row.tag?.slice(0, 4)}
         </span>
@@ -109,23 +110,6 @@ function Competition({ row, fav, onFav, open, onOpen, live }) {
         <span className="text-sm text-gray-500 tabular-nums w-6 text-right shrink-0">{row.shown.length}</span>
         <Star on={fav} onClick={(e) => { e.stopPropagation(); onFav() }} />
       </div>
-      {open && (
-        <div className="pb-2 -mt-1 pl-12">
-          {row.shown.map((m) => (
-            <button key={m.id} onClick={() => nav(m.link)}
-              className="w-full flex items-center gap-2 py-1.5 border-t border-amber-50 text-left">
-              <span className={`w-16 shrink-0 text-[10px] font-bold ${m.state === 'live' ? 'text-red-600' : 'text-gray-500'}`}>
-                {m.state === 'live' ? '● LIVE' : when(m.start)}
-              </span>
-              <span className="flex-1 min-w-0 text-xs text-gray-800 leading-snug">
-                <span className="block truncate">{m.a || 'TBD'}</span>
-                <span className="block truncate">{m.b || 'TBD'}</span>
-              </span>
-              <span className="text-brand-500 text-xs shrink-0">›</span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   )
 }
@@ -134,10 +118,13 @@ export default function Sports() {
   const me = useUser()
   const nav = useNavigate()
   const [mode, setMode] = useState(() => { try { return sessionStorage.getItem('sports.mode') || 'live' } catch { return 'live' } })
-  const [within, setWithin] = useState('all')
+  // kept for the visit, so Back from a competition finds the same choice
+  const [within, setWithinState] = useState(() => {
+    try { const v = sessionStorage.getItem('sports.within') || 'all'; return /^\d+$/.test(v) ? Number(v) : v } catch { return 'all' }
+  })
+  const setWithin = (k) => { setWithinState(k); try { sessionStorage.setItem('sports.within', String(k)) } catch { /* private mode */ } }
   const [data, setData] = useState({})         // sport -> raw answer (or 'error')
   const [fav, setFav] = useState(readFav)
-  const [open, setOpen] = useState(null)       // the competition shown open
   const [now, setNow] = useState(() => new Date())
 
   useEffect(() => {
@@ -152,9 +139,11 @@ export default function Sports() {
     return () => { alive = false; clearInterval(t) }
   }, [])
 
-  const [sport, setSport] = useState(() => { try { return sessionStorage.getItem('sports.sport') || 'all' } catch { return 'all' } })
-  const pickSport = (k) => { setSport(k); setOpen(null); try { sessionStorage.setItem('sports.sport', k) } catch { /* private mode */ } }
-  const pickMode = (m) => { setMode(m); setOpen(null); try { sessionStorage.setItem('sports.mode', m) } catch { /* private mode */ } }
+  const [sport, setSport] = useState(() => {
+    try { const k = sessionStorage.getItem('sports.sport'); return SPORTS.some((x) => x[0] === k) ? k : 'tennis' } catch { return 'tennis' }
+  })
+  const pickSport = (k) => { setSport(k); try { sessionStorage.setItem('sports.sport', k) } catch { /* private mode */ } }
+  const pickMode = (m) => { setMode(m); try { sessionStorage.setItem('sports.mode', m) } catch { /* private mode */ } }
   const toggleFav = (key) => setFav((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); saveFav(n); return n })
 
   const bySport = useMemo(() => SPORTS.map(([k, icon, label]) => {
@@ -165,9 +154,7 @@ export default function Sports() {
       .sort((a, b) => (fav.has(b.key) - fav.has(a.key)) || b.shown.length - a.shown.length || a.name.localeCompare(b.name))
     return { k, icon, label, loading: raw === undefined, error: raw === 'error', rows: shown }
   }), [data, mode, within, now, fav])
-  const showing = bySport.filter((s) => sport === 'all' || s.k === sport)
-  const favRows = showing.flatMap((s) => s.rows.filter((r) => fav.has(r.key)).map((r) => ({ ...r, icon: s.icon })))
-  const total = bySport.reduce((a, s) => a + s.rows.reduce((b, r) => b + r.shown.length, 0), 0)
+  const showing = bySport.filter((s) => s.k === sport)
   const loading = bySport.some((s) => s.loading)
 
   return (
@@ -176,15 +163,15 @@ export default function Sports() {
         <div className="flex items-center gap-2">
           <h1 className="text-xl font-black tracking-tight flex-1">Championships</h1>
         </div>
-        {/* Each sport, as a section of its own: all of them, or one */}
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-2.5 -mx-1 px-1">
-          {[['all', '🏆', 'All sports'], ...SPORTS].map(([k, icon, label]) => {
-            const n = k === 'all' ? total : (bySport.find((s) => s.k === k)?.rows || []).reduce((a, r) => a + r.shown.length, 0)
+        {/* Each sport a section of its own - its icon, and how many matches */}
+        <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+          {SPORTS.map(([k, icon, label]) => {
+            const n = (bySport.find((s) => s.k === k)?.rows || []).reduce((a, r) => a + r.shown.length, 0)
             return (
-              <button key={k} onClick={() => pickSport(k)}
-                className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 border text-xs font-bold ${sport === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>
-                <span className="text-sm leading-none">{icon}</span>{label}
-                <span className={`text-[10px] tabular-nums ${sport === k ? 'text-white/70' : 'text-gray-400'}`}>{n}</span>
+              <button key={k} onClick={() => pickSport(k)} aria-label={label} title={label}
+                className={`h-10 flex items-center justify-center gap-1.5 border ${sport === k ? 'bg-field-950 border-field-950' : 'bg-white border-amber-200'}`}>
+                <span className="text-lg leading-none">{icon}</span>
+                <span className={`text-[10px] font-bold tabular-nums ${sport === k ? 'text-white/80' : 'text-gray-400'}`}>{n}</span>
               </button>
             )
           })}
@@ -206,27 +193,16 @@ export default function Sports() {
           ))}
         </div>
         {mode === 'pre' && (
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar mt-2.5 -mx-1 px-1">
+          <div className="grid grid-cols-4 gap-1.5 mt-2.5">
             {WITHIN.map(([k, l]) => (
-              <button key={k} onClick={() => { setWithin(k); setOpen(null) }}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border ${within === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{l}</button>
+              <button key={k} onClick={() => setWithin(k)}
+                className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap ${within === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{l}</button>
             ))}
           </div>
         )}
       </div>
 
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-5">
-        {favRows.length > 0 && (
-          <section>
-            <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1">★ Starred</p>
-            <div className="card py-0">
-              {favRows.map((r) => (
-                <Competition key={`fav-${r.key}`} row={{ ...r, name: `${r.icon} ${r.name}` }} fav onFav={() => toggleFav(r.key)} live={mode === 'live'}
-                  open={open === `fav-${r.key}`} onOpen={() => setOpen((o) => (o === `fav-${r.key}` ? null : `fav-${r.key}`))} />
-              ))}
-            </div>
-          </section>
-        )}
         {showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
           <section key={s.k}>
             <div className="flex items-center gap-2 mb-2 px-1">
@@ -240,17 +216,11 @@ export default function Sports() {
             )}
             {s.rows.length > 0 && <div className="card py-0">
               {s.rows.map((r) => (
-                <Competition key={r.key} row={r} fav={fav.has(r.key)} onFav={() => toggleFav(r.key)} live={mode === 'live'}
-                  open={open === r.key} onOpen={() => setOpen((o) => (o === r.key ? null : r.key))} />
+                <Competition key={r.key} row={r} fav={fav.has(r.key)} onFav={() => toggleFav(r.key)} live={mode === 'live'} mode={mode} within={within} />
               ))}
             </div>}
           </section>
         ))}
-        {!loading && sport === 'all' && total === 0 && (
-          <p className="text-sm text-gray-400 text-center py-10">
-            {mode === 'live' ? 'Nothing being played right now - see Pre-match.' : 'Nothing starts in that time - try a longer one.'}
-          </p>
-        )}
         {loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.loading).map((s) => s.label).join(', ')}…</p>}
         {bySport.some((s) => s.error) && (
           <p className="text-[11px] text-gray-400 text-center">Couldn't reach {bySport.filter((s) => s.error).map((s) => s.label).join(', ')} just now.</p>
