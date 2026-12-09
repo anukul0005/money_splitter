@@ -46,6 +46,7 @@ import ResetPassword from './pages/ResetPassword'
 import AdminRecovery from './pages/AdminRecovery'
 import AdminCodes    from './pages/AdminCodes'
 import Loans from './pages/Loans'
+import OnMe from './pages/OnMe'
 import Wellness from './pages/Wellness'
 import Account       from './pages/Account'
 import Lesson        from './pages/Lesson'
@@ -179,6 +180,7 @@ export default function App() {
                 <Route path="/account" element={<Account />} />
                 <Route path="/lessons/:slug" element={<Lesson />} />
                 <Route path="/loans" element={<Loans />} />
+                <Route path="/on-me" element={<OnMe />} />
                 {hasHealthAccess(user) && <Route path="/wellness" element={<Wellness />} />}
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/balances/:kind" element={<Balances />} />

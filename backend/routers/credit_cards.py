@@ -768,6 +768,8 @@ def bill_details(bill_id: int, db: Session = Depends(get_db), caller: User = Dep
         saved.pop("source_text", None)
         fresh.pop("source_text", None)
         head["in_groups"] = _in_groups(db, bill.id, caller, ts)
+        from routers import on_me
+        head["on_me"] = on_me.for_bill(db, bill.id, caller)
         return {**head, "status": "ready", **saved, **fresh, "emi_bookings": _emi_bookings(db, bill, card, ts, caller)}
     return {**head, **(live or {"status": "none"})}
 

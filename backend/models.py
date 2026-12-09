@@ -2207,3 +2207,23 @@ class StatementCheckOk(Base):
     kind = Column(String(10), nullable=False)
     key = Column(String(60), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class OnMeEntry(Base):
+    """A spend the person bears themselves - not split, not passed on - kept
+    on their "On me" page (routers/on_me.py) with a running total. Added by
+    hand or from a card bill's line (card_ref "bill:<statement id>:<line>",
+    moved with its line when the bill is read again - card_details.move_refs).
+    Marked paid when it's been paid off; it stays in the list."""
+    __tablename__ = "on_me_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    amount = Column(Float, nullable=False)
+    day = Column(String(10), nullable=False)                 # YYYY-MM-DD the spend was made
+    note = Column(Text, nullable=True)
+    card_ref = Column(String(60), nullable=True, index=True)
+    source = Column(String(100), nullable=True)              # the card it came from, as shown
+    paid_on = Column(String(10), nullable=True)              # YYYY-MM-DD; none = still on me
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

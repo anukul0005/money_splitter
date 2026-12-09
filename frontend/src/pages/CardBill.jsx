@@ -6,7 +6,7 @@ import {
 } from '../api'
 import Dropdown from '../components/Dropdown'
 import { PassOnSheet, emiOf, passable } from '../components/PassOn'
-import { cardLineToGroup, renameMerchant } from '../api'
+import { cardLineToGroup, renameMerchant, addOnMe } from '../api'
 import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 
@@ -299,6 +299,18 @@ function BillBreakup({ billId: id }) {
       setNaming(null)
       setD((await getCardBillDetails(id)).data)
     } catch (e) { setError(e.response?.data?.detail || 'Could not rename the merchant.') }
+  }
+  // A line you bear yourself: onto the On me page (what's not passed on of it)
+  const keepingRef = useRef(false)
+  const keepOnMe = async (x, line, amount) => {
+    if (keepingRef.current || amount < 0.01) return
+    keepingRef.current = true
+    try {
+      await addOnMe({ title: x.name || x.venue || x.description, amount: Number(amount.toFixed(2)), day: x.date,
+        card_ref: `bill:${id}:${line}`, source: d?.bill?.card || null })
+      setD((await getCardBillDetails(id)).data)
+    } catch (e) { setError(e.response?.data?.detail || 'Could not keep it on you.') }
+    finally { keepingRef.current = false }
   }
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
@@ -660,9 +672,20 @@ function BillBreakup({ billId: id }) {
                         → {d.in_groups[String(line)].matched ? `already in ${d.in_groups[String(line)].group} as "${d.in_groups[String(line)].matched}"` : `in ${d.in_groups[String(line)].group}`}
                       </button>
                     )}
-                    {!covered && !d.in_groups?.[String(line)] && x.category !== 'Card fees & interest' && (x.type === 'debit' || emiOf(x)) && sentTotal < (booking ? booking.total : passable(x)) - 0.5 && (
-                      <button onClick={() => setPassing({ x, line, already: sentTotal })}
-                        className="text-[10px] font-bold text-brand-500 mt-0.5">{sent.length ? '+ pass on more' : 'Split / pass on'}</button>
+                    {d.on_me?.[String(line)] && (
+                      <button onClick={() => nav('/on-me')}
+                        className="text-[10px] font-bold text-brand-700 bg-amber-50 border border-amber-200 px-1.5 py-px mt-0.5">
+                        → on me {INR(d.on_me[String(line)].amount)}{d.on_me[String(line)].paid_on ? ' · paid' : ''}
+                      </button>
+                    )}
+                    {!d.on_me?.[String(line)] && !covered && !d.in_groups?.[String(line)] && x.category !== 'Card fees & interest' && (x.type === 'debit' || emiOf(x)) && sentTotal < (booking ? booking.total : passable(x)) - 0.5 && (
+                      <span className="flex gap-3 mt-0.5">
+                        <button onClick={() => setPassing({ x, line, already: sentTotal })}
+                          className="text-[10px] font-bold text-brand-500">{sent.length ? '+ pass on more' : 'Split / pass on'}</button>
+                        {/* what's left of it is yours: onto the On me page */}
+                        <button onClick={() => keepOnMe(x, line, Math.max(x.amount - (x.on_emi || 0), 0) - sentTotal)}
+                          className="text-[10px] font-bold text-gray-500">Keep on me</button>
+                      </span>
                     )}
                   </td>
                   <td className={`py-1.5 text-xs font-bold text-right whitespace-nowrap tabular-nums ${x.type === 'credit' ? 'text-green-700' : 'text-gray-900'}`}>

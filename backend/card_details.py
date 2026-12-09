@@ -293,6 +293,11 @@ def move_refs(db, bill_id: int, pairs: dict[int, int]) -> int:
         if moved(e.card_ref) != e.card_ref:
             e.card_ref = moved(e.card_ref)
             n += 1
+    from models import OnMeEntry
+    for e in db.query(OnMeEntry).filter(OnMeEntry.card_ref.like(f"{pre}%")):
+        if moved(e.card_ref) != e.card_ref:
+            e.card_ref = moved(e.card_ref)
+            n += 1
     return n
 
 

@@ -217,7 +217,11 @@ export default function Loans() {
   return (
     <div className="pb-24 md:pb-8">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => nav('/')} className="text-xs font-bold text-gray-400 mb-2">← Home</button>
+        <div className="flex items-start justify-between gap-2">
+          <button onClick={() => nav('/')} className="text-xs font-bold text-gray-400 mb-2">← Home</button>
+          {/* Spends you bear yourself, with a running total - /on-me */}
+          <button onClick={() => nav('/on-me')} className="text-[11px] font-bold text-brand-600 border border-brand-300 px-2 py-1 bg-white">On me →</button>
+        </div>
         <h1 className="text-xl font-black tracking-tight">Loans & bills</h1>
         <p className="text-xs text-gray-400 mt-1">
           You owe {INR(t.owe)} · You're owed {INR(t.owed)}
