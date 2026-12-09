@@ -248,11 +248,72 @@ def _categorise(txns: list[dict], history: dict | None = None, known: dict | Non
             t["category"], t["subcategory"] = got[0], got[1]
 
 
-def read_statement(text: str, history: dict | None = None, progress=None, known_for=None) -> dict:
-    """The statement's summary and transactions read by code (statement_parser),
-    the spends categorised (AI), and the breakup put together (assemble)."""
+def match_lines(old: list[dict], new: list[dict]) -> dict[int, int]:
+    """{old line: new line} - the same transaction read twice: same date,
+    amount (to the paisa) and type; among several, the likeliest description.
+    A line read for the first time, or no longer read, has no pair."""
+    from difflib import SequenceMatcher
+    key = lambda t: (t.get("date"), round(float(t.get("amount") or 0), 2), t.get("type"))  # noqa: E731
+    free: dict[tuple, list[int]] = defaultdict(list)
+    for j, t in enumerate(new):
+        free[key(t)].append(j)
+    out = {}
+    for i, t in enumerate(old):
+        js = free.get(key(t))
+        if not js:
+            continue
+        j = max(js, key=lambda j: SequenceMatcher(None, (t.get("description") or "").lower(),
+                                                  (new[j].get("description") or "").lower()).ratio())
+        js.remove(j)
+        out[i] = j
+    return out
+
+
+def move_refs(db, bill_id: int, pairs: dict[int, int]) -> int:
+    """What points at a bill line by its place ("bill:<id>:<line>" - a loan
+    passing it on, a group expense made from it) follows the line to its new
+    place. Returns how many links moved. The caller commits."""
+    from models import Expense, Loan
+    pre = f"bill:{bill_id}:"
+
+    def moved(ref: str) -> str:
+        if ref.startswith(pre) and ref[len(pre):].isdigit():
+            j = pairs.get(int(ref[len(pre):]))
+            if j is not None:
+                return f"{pre}{j}"
+        return ref
+    n = 0
+    for l in db.query(Loan).filter((Loan.card_ref.like(f"{pre}%")) | (Loan.also_refs.like(f"%{pre}%"))):
+        new_ref = moved(l.card_ref) if l.card_ref else l.card_ref
+        also = ",".join(moved(r) for r in (l.also_refs or "").split(",") if r) or None
+        if new_ref != l.card_ref or also != (l.also_refs or None):
+            l.card_ref, l.also_refs = new_ref, also
+            n += 1
+    for e in db.query(Expense).filter(Expense.card_ref.like(f"{pre}%")):
+        if moved(e.card_ref) != e.card_ref:
+            e.card_ref = moved(e.card_ref)
+            n += 1
+    return n
+
+
+_CARRY = ("category", "subcategory", "category_by", "venue")
+
+
+def carry_over(old: list[dict], new: list[dict], pairs: dict[int, int], all_of_it: bool = False) -> None:
+    """A line read again keeps what it was filed as: by hand always; with
+    all_of_it, the AI's answer too (a re-read with no AI calls)."""
+    for i, j in pairs.items():
+        o = old[i]
+        if all_of_it or o.get("category_by") in ("you", "shared"):
+            for k in _CARRY:
+                if k in o:
+                    new[j][k] = o[k]
+
+
+def parse_text(text: str, step=lambda text, frac=None: None) -> tuple[dict, list[dict]]:
+    """(summary, transactions) read from the statement's text by code - each
+    line dated with its year (see read_statement)."""
     import statement_parser as sp
-    step = progress or (lambda text, frac=None: None)
     step("Reading the bill's summary…", 0.4)
     summary = sp.parse_summary(text)
     anchor = summary.get("statement_date") or summary.get("period_to") or summary.get("due_date")
@@ -270,6 +331,14 @@ def read_statement(text: str, history: dict | None = None, progress=None, known_
                     t["date"] = d.replace(year=d.year - 1).isoformat()
                 except ValueError:
                     t["date"] = d.replace(year=d.year - 1, day=28).isoformat()
+    return summary, txns
+
+
+def read_statement(text: str, history: dict | None = None, progress=None, known_for=None) -> dict:
+    """The statement's summary and transactions read by code (statement_parser),
+    the spends categorised (AI), and the breakup put together (assemble)."""
+    step = progress or (lambda text, frac=None: None)
+    summary, txns = parse_text(text, step)
     step("Sorting spends into categories…", 0.75)
     _categorise(txns, history, known_for(txns) if known_for else None)
     txns.sort(key=lambda t: (t["date"] or "", -t["amount"]))
@@ -682,6 +751,13 @@ def read_bill(db, user_id: int, bill_id: int, step=lambda text, frac=None: None)
     details["pages"] = {"read": used, "total": len(pages),
                         "stopped_at": STOP_AT[bank].pattern if bank in STOP_AT and
                         any(STOP_AT[bank].search(p) for p in pages[:used]) else None}
+    # Read before: lines found or lost move the rest - what was passed on or
+    # put in a group follows its line, and what was filed by hand stays filed
+    old = (json.loads(bill.details_json).get("transactions") or []) if bill.details_json else []
+    if old:
+        pairs = match_lines(old, details["transactions"])
+        carry_over(old, details["transactions"], pairs)
+        move_refs(db, bill.id, pairs)
     bill.details_json = json.dumps(details)
     adopt_pdf_total(bill, details)
     db.commit()
@@ -699,5 +775,92 @@ def _run(user_id: int, bill_id: int) -> None:
         print(f"[card_details] bill {bill_id}: {e}")
         with _lock:
             _status[bill_id] = {"status": "error", "error": str(e)[:300]}
+    finally:
+        db.close()
+
+
+REPARSE_JOB = "bills-reparse-v1"
+
+
+def reparse(db, bill) -> dict | None:
+    """The bill read again from the statement text saved with it - today's
+    parser, no Gmail and no AI: each line keeps what it was filed as, what
+    was passed on follows its line, a line read for the first time is filed
+    by the rules. Returns what changed ("added"/"dropped" lines), or None
+    when there's no saved text or nothing changed. The caller commits."""
+    saved = json.loads(bill.details_json or "{}")
+    text = saved.get("source_text")
+    if not text:
+        return None
+    from spend_categories import categorize
+    old = saved.get("transactions") or []
+    summary, txns = parse_text(text)
+    txns.sort(key=lambda t: (t["date"] or "", -t["amount"]))
+    pairs = match_lines(old, txns)
+    carry_over(old, txns, pairs, all_of_it=True)
+    for j, t in enumerate(txns):
+        if j in pairs.values():
+            continue
+        if t["type"] == "credit":
+            t["category"], t["subcategory"] = "Payments & refunds", None
+        elif t["kind"] in ("fee", "interest", "tax"):
+            t["category"], t["subcategory"] = "Card fees & interest", t["kind"].title()
+        else:
+            t["category"], t["subcategory"] = categorize(t["description"], t["amount"])
+            t["category_by"] = "rules"
+    line = lambda t: {"date": t.get("date"), "description": t.get("description"), "amount": t.get("amount"),  # noqa: E731
+                      "type": t.get("type")}
+    added = [line(t) for j, t in enumerate(txns) if j not in pairs.values()]
+    dropped = [line(t) for i, t in enumerate(old) if i not in pairs]
+    renamed = sum(1 for i, j in pairs.items() if old[i].get("description") != txns[j].get("description"))
+    moved = sum(1 for i, j in pairs.items() if i != j)
+    if not (added or dropped or renamed or moved):
+        return None
+    rerule(txns)
+    out = assemble(summary, txns, saved.get("read_at"))
+    for k in ("pages", "source_text", "reader"):
+        if k in saved:
+            out[k] = saved[k]
+    out["reparse"] = {"at": datetime.now(timezone.utc).isoformat(), "added": added, "dropped": dropped,
+                      "names_changed": renamed}
+    move_refs(db, bill.id, pairs)
+    bill.details_json = json.dumps(out)
+    adopt_pdf_total(bill, out)
+    return out["reparse"]
+
+
+def reparse_once() -> dict:
+    """Once, at startup: every saved bill read again from its own text by
+    today's parser (reparse) - ICICI's chart labels and side panel."""
+    from database import get_session_factory
+    from models import CreditCardStatement, JobRun
+    db = get_session_factory()()
+    out = {"bills": 0, "changed": 0, "failed": 0}
+    try:
+        if db.get(JobRun, REPARSE_JOB):
+            return out
+        # The owner's bills - the one who asked for them checked; anyone
+        # else's are read again when they tap Read again
+        from sqlalchemy import or_
+        from models import User
+        owners = [u.id for u in db.query(User).filter(or_(User.name.ilike("anukul%"), User.full_name.ilike("anukul%")))]
+        for bill in db.query(CreditCardStatement).filter(CreditCardStatement.details_json.isnot(None),
+                                                         CreditCardStatement.user_id.in_(owners)).all():
+            out["bills"] += 1
+            try:
+                with db.begin_nested():
+                    if reparse(db, bill):
+                        out["changed"] += 1
+            except Exception as e:
+                out["failed"] += 1
+                print(f"[card_details] reparse bill {bill.id}: {e}")
+        db.add(JobRun(name=REPARSE_JOB, source="startup", result=json.dumps(out)))
+        db.commit()
+        print(f"[card_details] {REPARSE_JOB}: {out}")
+        return out
+    except Exception as e:
+        db.rollback()
+        print(f"[card_details] {REPARSE_JOB} failed: {e}")
+        return out
     finally:
         db.close()

@@ -772,6 +772,37 @@ def bill_details(bill_id: int, db: Session = Depends(get_db), caller: User = Dep
     return {**head, **(live or {"status": "none"})}
 
 
+@router.get("/bills-check", response_model=list[dict])
+def bills_check(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Every bill of the caller's that's been read, checked: do its lines add
+    up to what the statement says, how many were left out, and what reading
+    it again from its saved text changed (card_details.reparse)."""
+    import json
+    out = []
+    for bill in (db.query(CreditCardStatement)
+                 .filter(CreditCardStatement.user_id == caller.id, CreditCardStatement.details_json.isnot(None))
+                 .order_by(CreditCardStatement.card_id, CreditCardStatement.period.desc())):
+        try:
+            d = bill_details(bill.id, db, caller)
+        except Exception as e:                  # one bad bill doesn't hide the rest
+            out.append({"bill_id": bill.id, "card_id": bill.card_id, "period": bill.period, "error": str(e)[:200]})
+            continue
+        if d.get("status") != "ready":
+            continue
+        ts = d.get("transactions") or []
+        t = d.get("totals") or {}
+        out.append({
+            "bill_id": bill.id, "card_id": bill.card_id, "card": d["bill"]["card"], "period": bill.period,
+            "spend_month": d["bill"].get("spend_month"), "total_due": d["bill"].get("total_due"),
+            "lines": t.get("count"), "debits": t.get("debits"), "credits": t.get("credits"),
+            "check": d.get("check"), "has_text": bool(json.loads(bill.details_json or "{}").get("source_text")),
+            "left_out": [{"date": x.get("date"), "description": x.get("description"), "amount": x.get("amount"),
+                          "type": x.get("type"), "why": x.get("excluded")} for x in ts if x.get("excluded")],
+            "reparse": d.get("reparse"),
+        })
+    return out
+
+
 @router.post("/bills/{bill_id}/details", response_model=dict, status_code=202)
 def read_bill_details(bill_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
     """Read (or re-read) the bill's PDF in the background."""

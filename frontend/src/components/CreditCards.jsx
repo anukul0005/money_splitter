@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   getGmailStatus, getGmailConnectUrl, disconnectGmail,
   getCardBankOptions, listCards, addCard, updateCard, deleteCard, deleteCardBill,
-  fetchCardBills, getScanProgress, recordCardPayment, deleteCardPayment, getCardInsights,
+  fetchCardBills, getScanProgress, recordCardPayment, deleteCardPayment, getCardInsights, getBillsCheck,
 } from '../api'
 import Dropdown from './Dropdown'
 import DatePicker from './DatePicker'
@@ -537,6 +537,93 @@ function PayForm({ cards, cardId, setCardId, busy, onSave, onClose }) {
  * day - see backend/card_bills.py. Saved statement PDF passwords (from
  * before) are still used on the server when a bill is only in a PDF.
  */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monthName = (ym) => (ym ? `${MON[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : '')
+
+/**
+ * Every bill read so far, checked: do its lines add up to what the
+ * statement says (/credit-cards/bills-check). Closed until opened.
+ */
+function BillsCheck() {
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!open || rows) return
+    getBillsCheck().then((r) => setRows(r.data)).catch(() => setError('Could not check the bills.'))
+  }, [open])
+  const bad = (rows || []).filter((r) => r.error || (r.check && !r.check.ok)).length
+  return (
+    <div className="card space-y-2">
+      <button onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between">
+        <span className="text-xs font-bold text-gray-500 uppercase tracking-widest">Statement check</span>
+        <span className="text-[11px] font-bold text-brand-500">{open ? 'Hide' : 'Show'}</span>
+      </button>
+      {open && !rows && !error && <p className="text-[11px] text-gray-400">Checking every bill…</p>}
+      {error && <p className="text-[11px] text-red-600">{error}</p>}
+      {rows && (
+        <>
+          <p className="text-[11px] text-gray-500">
+            {rows.length} bill{rows.length === 1 ? '' : 's'} read · {bad ? `${bad} don't add up` : 'all add up where the statement says what to'}
+          </p>
+          <table className="w-full text-[11px] table-fixed">
+            <colgroup><col /><col className="w-[5.5rem]" /><col className="w-[5.5rem]" /></colgroup>
+            <thead>
+              <tr className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                <th className="text-left font-bold pb-1">Bill</th>
+                <th className="text-right font-bold pb-1">Lines</th>
+                <th className="text-right font-bold pb-1">Adds up</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const ok = r.check?.ok
+                return (
+                  <tr key={r.bill_id} onClick={() => r.card_id && nav(`/credit-cards/card/${r.card_id}?month=${r.spend_month || r.period}`)}
+                    className={`align-top border-t border-amber-100 cursor-pointer ${r.error || (r.check && !ok) ? 'bg-amber-50' : ''}`}>
+                    <td className="py-1.5 pr-2">
+                      <p className="font-bold text-gray-800">{r.card || 'Card'} · {monthName(r.spend_month || r.period)}</p>
+                      <p className="text-[10px] text-gray-500 tabular-nums">
+                        {r.debits != null ? `${INR(r.debits)} debits` : ''}{r.credits ? ` · ${INR(r.credits)} CR` : ''}
+                        {r.total_due != null ? ` · bill ${INR(r.total_due)}` : ''}
+                      </p>
+                      {r.error && <p className="text-[10px] text-red-600">{r.error}</p>}
+                      {r.reparse?.added?.length > 0 && (
+                        <p className="text-[10px] text-green-700">
+                          Found on reading again: {r.reparse.added.map((x) => `${day(x.date)} ${x.description} ${INR(x.amount)}${x.type === 'credit' ? ' CR' : ''}`).join(' · ')}
+                        </p>
+                      )}
+                      {r.reparse?.dropped?.length > 0 && (
+                        <p className="text-[10px] text-amber-700">
+                          No longer read: {r.reparse.dropped.map((x) => `${day(x.date)} ${x.description} ${INR(x.amount)}`).join(' · ')}
+                        </p>
+                      )}
+                      {r.reparse?.names_changed > 0 && (
+                        <p className="text-[10px] text-gray-500">{r.reparse.names_changed} merchant name{r.reparse.names_changed === 1 ? '' : 's'} read cleaner</p>
+                      )}
+                      {r.left_out?.length > 0 && (
+                        <p className="text-[10px] text-gray-400">
+                          Left out: {r.left_out.map((x) => `${day(x.date)} ${x.description} ${INR(x.amount)}${x.type === 'credit' ? ' CR' : ''} (${x.why})`).join(' · ')}
+                        </p>
+                      )}
+                      {!r.has_text && <p className="text-[10px] text-gray-400">Read before the text was kept - tap Read again on it</p>}
+                    </td>
+                    <td className="py-1.5 text-right tabular-nums text-gray-700">{r.lines ?? '-'}{r.left_out?.length ? <span className="text-gray-400"> +{r.left_out.length} out</span> : ''}</td>
+                    <td className={`py-1.5 text-right font-bold tabular-nums ${r.error ? 'text-red-600' : !r.check ? 'text-gray-400' : ok ? 'text-green-700' : 'text-amber-700'}`}>
+                      {r.error ? 'error' : !r.check ? 'no total' : ok ? '✓' : `off ${INR(Math.abs(r.check.expected - r.check.total_due).toFixed(2))}`}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  )
+}
+
 export default function CreditCards({ initialMsg = '' }) {
   const [quizTick, setQuizTick] = useState(0)     // a merchant identified: the month's charts read again
   const [gmail, setGmail] = useState(null)
@@ -629,6 +716,7 @@ export default function CreditCards({ initialMsg = '' }) {
       {cards?.length > 0 && <CardsDashboard cards={cards} colorOf={colorOf} onPay={openPay} />}
       {cards?.length > 0 && <MerchantQuiz onAnswered={() => setQuizTick((n) => n + 1)} />}
       {cards?.length > 0 && <MonthInsights key={quizTick} cards={cards} colorOf={colorOf} />}
+      {cards?.length > 0 && <BillsCheck />}
 
       {cards === null && <p className="text-xs text-gray-400 text-center py-4">Loading…</p>}
       {cards?.length === 0 && !adding && <p className="text-sm text-gray-400 text-center py-8">No cards yet</p>}
