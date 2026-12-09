@@ -20,6 +20,8 @@ const B_EVENT = { MS: '', WS: 'Women', MD: 'Doubles', WD: 'Women. Doubles', XD: 
 const F_COMP = { PL: 'Premier League', PD: 'LaLiga', SA: 'Serie A', BL1: 'Bundesliga', FL1: 'Ligue 1', CL: 'Champions League',
   ISL: 'Indian Super League', NT: 'Internationals', WC: 'World Cup', EC: 'Euro' }
 const FAV_KEY = 'sports.fav'
+// tennis_kb.level: G Grand Slam, F tour finals, M Masters 1000 / WTA 1000, A the rest of the tour
+const T_LEVEL = { G: 'Grand Slam', F: 'Tour Finals', M: '1000' }
 
 export const readFav = () => { try { return new Set(JSON.parse(localStorage.getItem(FAV_KEY) || '[]')) } catch { return new Set() } }
 export const saveFav = (s) => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...s])) } catch { /* private mode */ } }
@@ -36,7 +38,8 @@ function tennisRows(d) {
   const by = {}
   for (const m of d?.matches || []) {
     const key = `tennis|${m.tour}|${m.tournament}`
-    by[key] ||= { key, sport: 'tennis', name: `${m.tournament}${m.tour === 'WTA' ? '. Women' : ''}`, tag: m.tour, matches: [] }
+    by[key] ||= { key, sport: 'tennis', name: `${m.tournament}${m.tour === 'WTA' ? '. Women' : ''}`, tag: m.tour,
+      level: m.level === 'M' ? `${m.tour === 'WTA' ? 'WTA' : 'Masters'} 1000` : T_LEVEL[m.level] || `${m.tour} Tour`, matches: [] }
     by[key].matches.push({ id: m.espn, state: m.state, start: utc(m.start), a: m.players?.[0]?.name, b: m.players?.[1]?.name, link: liveLink(m) })
   }
   return Object.values(by)
@@ -47,7 +50,8 @@ function badmintonRows(d) {
     for (const m of t.matches || []) {
       const ev = B_EVENT[m.event] ?? m.event
       const key = `badminton|${t.name}|${m.event}`
-      by[key] ||= { key, sport: 'badminton', name: `${t.name}${ev ? `. ${ev}` : ''}`, tag: m.event || 'BWF', matches: [] }
+      by[key] ||= { key, sport: 'badminton', name: `${t.name}${ev ? `. ${ev}` : ''}`, tag: m.event || 'BWF',
+        logo: t.logo || null, level: t.category || null, matches: [] }
       const side = (s) => (s?.players || []).map((p) => p.name).join(' / ')
       by[key].matches.push({ id: `${m.tournament_id}-${m.code}`, state: m.state, start: utc(m.time_utc), a: side(m.side1), b: side(m.side2),
         link: m.tournament_id && m.code ? bMatchLink(m) : '/betting?sport=badminton&btab=live' })
@@ -57,7 +61,7 @@ function badmintonRows(d) {
 }
 function hockeyRows(d) {
   return (d?.tournaments || []).filter((t) => !t.hidden && t.matches?.length).map((t) => ({
-    key: `hockey|${t.id || t.name}`, sport: 'hockey', name: `${t.name}${/wom/i.test(t.gender || '') && !/wom/i.test(t.name) ? '. Women' : ''}`, tag: 'FIH',
+    key: `hockey|${t.id || t.name}`, sport: 'hockey', name: `${t.name}${/wom/i.test(t.gender || '') && !/wom/i.test(t.name) ? '. Women' : ''}`, tag: 'FIH', level: 'FIH',
     matches: t.matches.map((m) => ({ id: m.id, state: m.state, start: utc(m.start), a: m.home?.name, b: m.away?.name, link: '/betting?sport=hockey&htab=live' })),
   }))
 }
@@ -65,7 +69,7 @@ function footballRows(d) {
   const by = {}
   for (const m of d?.matches || []) {
     const key = `football|${m.comp}`
-    by[key] ||= { key, sport: 'football', name: F_COMP[m.comp] || m.comp, tag: m.comp, matches: [] }
+    by[key] ||= { key, sport: 'football', name: F_COMP[m.comp] || m.comp, tag: m.comp, level: null, matches: [] }
     by[key].matches.push({ id: m.id, state: m.state, start: utc(m.start), a: m.home?.name, b: m.away?.name,
       link: fMatchLink({ comp: m.comp, start: m.start, home: m.home?.full || m.home?.name, away: m.away?.full || m.away?.name,
         homeShort: m.home?.name, awayShort: m.away?.name, id: m.id }) })
@@ -96,16 +100,34 @@ export function Star({ on, onClick }) {
   )
 }
 
+/** The competition's logo, else its tag (ATP, MS, PL…) on a dark square. */
+export function Badge({ row, size = 'w-9 h-9' }) {
+  const [bad, setBad] = useState(false)
+  if (row.logo && !bad) {
+    return <img src={row.logo} alt="" onError={() => setBad(true)} className={`${size} shrink-0 object-contain bg-white border border-amber-100 p-0.5`} />
+  }
+  return (
+    <span className={`${size} shrink-0 bg-field-950 text-white text-[9px] font-black tracking-wider flex items-center justify-center`}>
+      {row.tag?.slice(0, 4)}
+    </span>
+  )
+}
+
 function Competition({ row, fav, onFav, live, mode, within }) {
   const nav = useNavigate()
   return (
     <div className="border-t border-amber-100 first:border-0">
       <div className="flex items-center gap-3 py-3 cursor-pointer"
         onClick={() => nav(`/sports/competition?${new URLSearchParams({ key: row.key, mode, within: String(within) })}`)}>
-        <span className="w-9 h-9 shrink-0 bg-field-950 text-white text-[9px] font-black tracking-wider flex items-center justify-center">
-          {row.tag?.slice(0, 4)}
-        </span>
-        <p className="flex-1 min-w-0 text-sm font-semibold text-gray-900 leading-snug">{row.name}</p>
+        <Badge row={row} />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-gray-900 leading-snug">{row.name}</p>
+          {(row.level || row.logo) && (
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mt-0.5">
+              {[row.level, row.logo ? row.tag : null].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
         {live && <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />}
         <span className="text-sm text-gray-500 tabular-nums w-6 text-right shrink-0">{row.shown.length}</span>
         <Star on={fav} onClick={(e) => { e.stopPropagation(); onFav() }} />
@@ -183,11 +205,11 @@ export default function Sports() {
                 className="h-8 px-1 border border-amber-300 bg-white text-[11px] font-bold text-brand-600 whitespace-nowrap truncate">{label} ›</button>
             ))}
         </div>
-        {/* Live or Pre-match */}
-        <div className="grid grid-cols-2 mt-2.5 p-0.5 bg-amber-50 border border-amber-200">
-          {[['live', 'Live'], ['pre', 'Pre-match']].map(([k, l]) => (
-            <button key={k} onClick={() => pickMode(k)}
-              className={`py-2 text-xs font-black uppercase tracking-wider ${mode === k ? 'bg-brand-400 text-white' : 'text-gray-500'}`}>
+        {/* Live, Pre-match - or the sport's own page: results, players, stats, picks */}
+        <div className="grid grid-cols-3 mt-2.5 p-0.5 bg-amber-50 border border-amber-200">
+          {[['live', 'Live'], ['pre', 'Pre-match'], ['stats', 'Results & stats']].map(([k, l]) => (
+            <button key={k} onClick={() => (k === 'stats' ? nav(sport === 'tennis' ? '/betting' : `/betting?sport=${sport}`) : pickMode(k))}
+              className={`py-2 px-1 text-[11px] font-black uppercase tracking-wide whitespace-nowrap ${mode === k ? 'bg-brand-400 text-white' : 'text-gray-500'}`}>
               {k === 'live' && <span className={`inline-block w-1.5 h-1.5 rounded-full mr-1.5 align-middle ${mode === k ? 'bg-white' : 'bg-red-500'}`} />}{l}
             </button>
           ))}
@@ -205,12 +227,7 @@ export default function Sports() {
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-5">
         {showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
           <section key={s.k}>
-            <div className="flex items-center gap-2 mb-2 px-1">
-              <p className="flex-1 flex items-center gap-2 text-sm font-bold text-gray-500"><span className="text-base">{s.icon}</span>{s.label}</p>
-              {/* the sport's own page: results, players, stats, picks */}
-              <button onClick={() => nav(s.k === 'tennis' ? '/betting' : `/betting?sport=${s.k}`)}
-                className="text-[11px] font-bold text-brand-600">Results & stats ›</button>
-            </div>
+            <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1"><span className="text-base">{s.icon}</span>{s.label}</p>
             {!s.rows.length && (
               <p className="card text-xs text-gray-400">{s.loading ? 'Loading…' : mode === 'live' ? 'Nothing being played right now.' : 'Nothing starts in that time.'}</p>
             )}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { LOADERS, SPORTS, Star, fits, readFav, saveFav, when } from './Sports'
+import { Badge, LOADERS, SPORTS, Star, fits, readFav, saveFav, when } from './Sports'
 
 /**
  * /sports/competition?key=… - one competition from Championships, on a page
@@ -62,10 +62,11 @@ export default function SportsCompetition() {
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
         <button onClick={() => nav('/sports')} className="text-xs font-bold text-gray-400 mb-2">← Championships</button>
         <div className="flex items-start gap-3">
+          {row && <Badge row={row} size="w-12 h-12" />}
           <h1 className="flex-1 min-w-0 text-xl font-black tracking-tight leading-tight">{row?.name || 'Competition'}</h1>
           {row && <span className="pt-1"><Star on={fav.has(key)} onClick={toggleFav} /></span>}
         </div>
-        <p className="text-xs text-gray-400 mt-1">{icon} {label}{row?.tag ? ` · ${row.tag}` : ''}</p>
+        <p className="text-xs text-gray-400 mt-1">{icon} {label}{row?.level ? ` · ${row.level}` : ''}{row?.tag ? ` · ${row.tag}` : ''}</p>
       </div>
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-5">
         {!raw && !err && <p className="text-xs text-gray-400 text-center py-10">Loading…</p>}
