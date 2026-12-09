@@ -223,10 +223,16 @@ _KINDS = [
     ("cashback", r"cash\s*back|cashback"),
     ("interest", r"interest|finance\s*charge"),
     ("tax", r"\bgst\b|igst|cgst|sgst|\btax\b"),
-    ("emi", r"\bemi\b|instal?ment|flexipay|merchant\s*emi"),
+    ("emi", r"\bemi\b|instal?ment|flexipay|merchant\s*emi|amorti[sz]ation"),
     ("fee", r"\bfee\b|fees|charges?\b|surcharge|late\s*payment|over\s*limit|annual"),
 ]
-_FX = re.compile(r"\b(usd|eur|gbp|aed|sgd|jpy|aud|cad|chf|thb|hkd)\s*([\d,]+\.\d{2})", re.I)
+_CCY = r"usd|eur|gbp|aed|sgd|jpy|aud|cad|chf|thb|hkd"
+# "USD 23.60", or ICICI's "23.6 USD" (one decimal, the currency after)
+_FX = re.compile(rf"\b(?:(?P<c1>{_CCY})\s*(?P<a1>[\d,]+\.\d{{1,2}})|(?P<a2>[\d,]+(?:\.\d{{1,2}})?)\s*(?P<c2>{_CCY})\b)", re.I)
+
+
+def _fx(m: re.Match) -> tuple[float, str]:
+    return _num(m.group("a1") or m.group("a2")), (m.group("c1") or m.group("c2")).upper()
 
 
 def _kind(desc: str, credit: bool) -> str:
@@ -243,11 +249,31 @@ def _kind(desc: str, credit: bool) -> str:
     return "other" if credit else "purchase"
 
 
+def _prose(line: str) -> bool:
+    """A sentence, not a merchant's name: a lower-case word of four letters
+    or more ("Earnings transfered to Amazon Pay balance") - statements print
+    merchants in capitals or Title Case."""
+    return any(re.fullmatch(r"[a-z]{4,}", w) for w in line.split())
+
+
+# A side panel's heading that pdf text puts under the last transaction
+# (ICICI's "EARNINGS", "SPENDS OVERVIEW") - never the rest of a description
+_PANEL = re.compile(r"^(?:earnings|spends?\s*overview|overview|rewards?(?:\s*points)?|offers?|important\s*messages)\b", re.I)
+
+
 def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
-    """Each line that starts with a date and has an amount. A line straight
-    after one, with no date and no amount, is the rest of its description."""
+    """Each line that starts with a date and has an amount. Lines straight
+    after one, with no date and no amount, are the rest of its description -
+    kept only once the next transaction (or a gap) shows they were: a
+    sentence after them means they were the page's side panel."""
     txns: list[dict] = []
     last = None
+    more: list[str] = []                 # lines that may be the rest of last's description
+
+    def flush():
+        if last is not None and more:
+            last["description"] = " ".join([last["description"], *more])[:120]
+        more.clear()
     # SBI Card marks every line: D debit, C credit, M a monthly instalment of
     # an EMI (its principal is already in the previous balance), and nothing
     # on the greyed lines that "do not form part of Purchases & Other Debits"
@@ -257,6 +283,7 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
+            flush()
             last = pending = None
             continue
         if pending is not None:
@@ -272,6 +299,7 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
                 and re.search(r"\s[DC]$", line):
             # an undated tax line ("IGST DB @ 18.00% 167.98 D"): dated with the line above it
             credit = line.endswith("C")
+            flush()
             txns.append({"date": last["date"], "time": None,
                          "description": " ".join(AMOUNT.sub(" ", line[:amounts[-1][1]]).split())[:120] or "GST",
                          "amount": abs(amounts[-1][0]), "type": "credit" if credit else "debit", "kind": "tax",
@@ -279,11 +307,17 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
             continue
         if not m or not amounts or _NOT_A_TXN.search(line):
             # a description that ran onto a second line (not the page's own headings)
-            if last is not None and not amounts and not DATE.search(line) and len(line) < 60 \
-                    and re.search(r"[A-Za-z]{3}", line) \
-                    and not re.search(r"page\s*\d|statement|continued|important\s*messages|transactions?\s*(?:details|for)|date\s*amount", line, re.I):
-                last["description"] = f"{last['description']} {line}"[:120]
-            last = None if (m or amounts) else last
+            if last is not None and not amounts and not DATE.search(line):
+                if _prose(line) or _PANEL.match(line):
+                    more.clear()             # the side panel, and what was taken for the description with it
+                    last = None
+                    continue
+                if len(line) < 60 and re.search(r"[A-Za-z]{3}", line) \
+                        and not re.search(r"page\s*\d|statement|continued|transactions?\s*(?:details|for)|date\s*amount", line, re.I):
+                    more.append(line)
+            if m or amounts:
+                flush()
+                last = None
             continue
         when = _to_date(m, year_hint)
         rest_start = m.end()
@@ -315,8 +349,8 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
             credit = bool(_CREDIT_WORDS.search(desc))
         t = {"date": when, "time": None, "description": desc[:120], "amount": abs(value),
              "type": "credit" if credit else "debit", "kind": _kind(desc, credit),
-             "foreign_amount": _num(fx.group(2)) if fx else None,
-             "currency": fx.group(1).upper() if fx else None}
+             "foreign_amount": _fx(fx)[0] if fx else None,
+             "currency": _fx(fx)[1] if fx else None}
         if marked:
             t["mark"] = mark
             if mark == "M":
@@ -326,8 +360,10 @@ def parse_transactions(text: str, year_hint: int | None = None) -> list[dict]:
                 if re.search(r"\bemi\b|flexipay|instal", desc, re.I):
                     t["kind"] = "emi"
                 t["memo"] = "greyed on the statement - not part of this bill's totals"
+        flush()
         txns.append(t)
         last = t
+    flush()
     return txns
 
 

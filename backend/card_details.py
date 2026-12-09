@@ -288,17 +288,50 @@ def _within(t: dict, lo: date, hi: date) -> bool:
         return True                      # no date: can't tell, so it stays
 
 
-def _drop_to(lines: list[dict], target: float, budget: int = 2_000_000) -> list[dict] | None:
+def _reversals(txns: list[dict]) -> list[dict]:
+    """Credits that give back a purchase on this bill - the same amount, on
+    or after it (ICICI's "AMAZON PAY ... 4,969.70 CR" the day the purchase
+    became an EMI). Real lines, never a statement's worked example."""
+    debits = [t for t in txns if t["type"] == "debit" and not t.get("memo")]
+    out = []
+    for c in txns:
+        if c["type"] != "credit" or c.get("memo") or c["amount"] < 1:
+            continue
+        if any(abs(d["amount"] - c["amount"]) <= 1 and (d.get("date") or "") <= (c.get("date") or "9") for d in debits):
+            out.append(c)
+    return out
+
+
+_AMORTIZE = re.compile(r"amorti[sz]ation|\bemi\b.*\bprincipal\b|principal\s*amount", re.I)
+
+
+def _instalments(txns: list[dict]) -> None:
+    """A purchase turned into an EMI shows on the bill as the purchase, a
+    credit giving it back, then each month's principal (and its interest and
+    tax): the principal is an EMI instalment, the credit says what it is."""
+    for t in txns:
+        if t["type"] == "debit" and t.get("kind") not in ("interest", "tax", "fee") and _AMORTIZE.search(t.get("description") or ""):
+            t["kind"] = "emi"
+            if t.get("category_by") not in ("you", "shared"):        # filed by hand stays as filed
+                t["category"], t["subcategory"] = "EMI instalments", "principal"
+                t.pop("category_by", None)
+    for c in _reversals(txns):
+        if c.get("category") in (None, "Payments & refunds"):
+            c["category"], c["subcategory"] = "Payments & refunds", "a purchase given back (moved to EMI or refunded)"
+
+
+def _drop_to(lines: list[dict], target: float, budget: int = 2_000_000, keep=()) -> list[dict] | None:
     """The fewest lines to leave out so the rest add up to `target` (to the
     rupee), or None. Lines with a vague description ("Purchase", "Cash
-    withdrawal", fees - what an interest illustration is made of) are tried first."""
+    withdrawal", fees - what an interest illustration is made of) are tried
+    first; lines in `keep` never are."""
     excess = round(sum(t["amount"] for t in lines) - target, 2)
     if abs(excess) <= 1:
         return []
     if excess < 0:
         return None
     vague = lambda t: len((t.get("description") or "").split()) <= 3 or not re.search(r"[A-Z]{3,}", t.get("description") or "")
-    cands = sorted([t for t in lines if t["amount"] <= excess + 1], key=lambda t: (not vague(t), t["amount"]))
+    cands = sorted([t for t in lines if t["amount"] <= excess + 1 and not any(t is k for k in keep)], key=lambda t: (not vague(t), t["amount"]))
     tried = 0
     for k in range(1, min(len(cands), 12) + 1):
         for combo in combinations(cands, k):
@@ -352,7 +385,8 @@ def reconcile(summary: dict, txns: list[dict], period: tuple | None = None) -> N
             continue
         # purchases & debits may or may not count the fees - whichever the lines match
         targets = [want] + ([round(want + x, 2) for x in extras] if kind == "debit" else [])
-        drops = [d for d in (_drop_to(lines, target) for target in targets) if d is not None]
+        keep = _reversals(txns) if kind == "credit" else ()
+        drops = [d for d in (_drop_to(lines, target, keep=keep) for target in targets) if d is not None]
         if drops:
             for t in min(drops, key=len):
                 t["excluded"] = "not in this bill's totals"
@@ -455,6 +489,7 @@ def assemble(summary: dict, txns: list[dict], read_at: str | None, period: tuple
     (see reconcile). Run on every read, and again whenever a saved bill is
     shown, so a fix here reaches bills read before it."""
     reconcile(summary, txns, period)
+    _instalments(txns)
     for t in txns:
         t.pop("on_emi", None)
     due_view = _due_view(summary, txns)

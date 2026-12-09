@@ -409,12 +409,11 @@ function BillBreakup({ billId: id }) {
     if (filter === 'fees') return x.category === 'Card fees & interest'
     return true
   })
-  const byDate = []
-  for (const x of txns) {
-    const last = byDate[byDate.length - 1]
-    if (last && last.date === x.date) last.items.push(x)
-    else byDate.push({ date: x.date, items: [x] })
-  }
+  // What the lines shown add up to: debits less credits (a CR line is money back)
+  const shownDebits = txns.filter((x) => x.type === 'debit').reduce((a, x) => a + Math.max(x.amount - (x.on_emi || 0), 0), 0)
+  const shownCredits = txns.filter((x) => x.type === 'credit').reduce((a, x) => a + x.amount, 0)
+  const nDebits = txns.filter((x) => x.type === 'debit').length
+  const nCredits = txns.length - nDebits
   const maxCat = Math.max(...d.by_category.map((c) => c.amount), 1)
   const rows = [
     ['Previous balance', s.previous_balance, ''],
@@ -549,18 +548,29 @@ function BillBreakup({ billId: id }) {
               ))}
             </div>
           )}
-          {byDate.map((g) => (
-            <div key={g.date || 'none'}>
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">{longDay(g.date)}</p>
-              {g.items.map((x, i) => {
+          {txns.length > 0 && (
+          <table className="w-full text-xs table-fixed">
+            <colgroup><col className="w-[3.25rem]" /><col /><col className="w-[5.75rem]" /></colgroup>
+            <thead>
+              <tr className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                <th className="text-left font-bold pb-1">Date</th>
+                <th className="text-left font-bold pb-1">Merchant</th>
+                <th className="text-right font-bold pb-1">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {txns.map((x, i) => {
                 const line = d.transactions.indexOf(x)
                 const sent = d.transfers?.[String(line)] || []
                 const sentTotal = sent.reduce((s, t) => s + t.amount, 0)
                 const covered = d.emi_covered?.[String(line)]   // a later instalment of an EMI already passed on
                 const booking = d.emi_bookings?.[String(line)]  // the bank turned this purchase into an EMI (card_emi.py)
                 return (
-                <div key={i} className="flex items-start justify-between gap-3 py-1.5 border-b border-amber-100 last:border-0">
-                  <div className="min-w-0">
+                <tr key={i} className={`align-top border-t border-amber-100 ${x.type === 'credit' ? 'bg-green-50/60' : ''}`}>
+                  <td className="py-1.5 pr-1.5 text-[10px] font-semibold text-gray-500 whitespace-nowrap" title={longDay(x.date)}>
+                    {x.date ? day(x.date) : '-'}
+                  </td>
+                  <td className="py-1.5 pr-2 min-w-0 break-words">
                     <p className="text-xs font-semibold text-gray-800 leading-snug">
                       {/* the merchant's name is the link: tap to rename it (shared, final) */}
                       <button onClick={() => setNaming({ line, description: x.description, name: x.name || x.venue || '' })}
@@ -654,20 +664,43 @@ function BillBreakup({ billId: id }) {
                       <button onClick={() => setPassing({ x, line, already: sentTotal })}
                         className="text-[10px] font-bold text-brand-500 mt-0.5">{sent.length ? '+ pass on more' : 'Split / pass on'}</button>
                     )}
-                  </div>
-                  <span className={`text-xs font-bold shrink-0 text-right ${x.type === 'credit' ? 'text-green-700' : 'text-gray-900'}`}>
+                  </td>
+                  <td className={`py-1.5 text-xs font-bold text-right whitespace-nowrap tabular-nums ${x.type === 'credit' ? 'text-green-700' : 'text-gray-900'}`}>
                     {x.on_emi > 0 ? (
                       <>
                         {INR(Math.max(x.amount - x.on_emi, 0))}
                         <span className="block text-[10px] font-normal text-gray-400 line-through">{INR(x.amount)}</span>
                       </>
-                    ) : <>{x.type === 'credit' ? '−' : ''}{INR(x.amount)}</>}
-                  </span>
-                </div>
+                    ) : <>{INR(x.amount)}{x.type === 'credit' && <span className="text-[10px] font-black"> CR</span>}</>}
+                  </td>
+                </tr>
                 )
               })}
-            </div>
-          ))}
+            </tbody>
+            {/* The lines shown, summed - CR lines are money back, so they come off */}
+            <tfoot className="text-xs tabular-nums">
+              <tr className="border-t-2 border-amber-200">
+                <td />
+                <td className="pt-2 text-gray-600">Debits <span className="text-gray-400">· {nDebits}</span></td>
+                <td className="pt-2 text-right font-bold text-gray-900">{INR(shownDebits.toFixed(2))}</td>
+              </tr>
+              {nCredits > 0 && (
+                <tr>
+                  <td />
+                  <td className="pt-0.5 text-gray-600">Credits <span className="text-gray-400">· {nCredits}</span></td>
+                  <td className="pt-0.5 text-right font-bold text-green-700">{INR(shownCredits.toFixed(2))}<span className="text-[10px] font-black"> CR</span></td>
+                </tr>
+              )}
+              <tr>
+                <td />
+                <td className="pt-1 font-bold text-gray-900">{nCredits > 0 ? 'Net (debits − credits)' : 'Total'}</td>
+                <td className={`pt-1 text-right font-black ${shownDebits - shownCredits < 0 ? 'text-green-700' : 'text-gray-900'}`}>
+                  {INR(Math.abs(shownDebits - shownCredits).toFixed(2))}{shownDebits - shownCredits < -0.005 && <span className="text-[10px]"> CR</span>}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+          )}
           {txns.length === 0 && <p className="text-xs text-gray-500">Nothing here.</p>}
           {leftOut.length > 0 && (
             <details className="text-[11px] text-gray-500">
