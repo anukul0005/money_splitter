@@ -49,7 +49,7 @@ import AdminRecovery from './pages/AdminRecovery'
 import AdminCodes    from './pages/AdminCodes'
 import Loans from './pages/Loans'
 import OnMe from './pages/OnMe'
-import SqlLab from './pages/SqlLab'
+import SqlLab, { SqlLevel } from './pages/SqlLab'
 import SqlQuestion from './pages/SqlQuestion'
 import Wellness from './pages/Wellness'
 import Account       from './pages/Account'
@@ -186,6 +186,7 @@ export default function App() {
                 <Route path="/loans" element={<Loans />} />
                 <Route path="/on-me" element={<OnMe />} />
                 <Route path="/sql-lab" element={<SqlLab />} />
+                <Route path="/sql-lab/level/:n" element={<SqlLevel />} />
                 <Route path="/sql-lab/q/:qid" element={<SqlQuestion />} />
                 {hasHealthAccess(user) && <Route path="/wellness" element={<Wellness />} />}
                 <Route path="/notifications" element={<Notifications />} />

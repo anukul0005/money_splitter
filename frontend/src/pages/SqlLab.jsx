@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { sqlLabOverview, sqlLabLevel } from '../api'
 
 const ss = {
@@ -25,18 +25,10 @@ export default function SqlLab() {
   const [o, setO] = useState(cached)
   const [error, setError] = useState('')
   const [tab, setTab] = useState(() => ss.get('sqllab.tab', 'questions'))
-  const [lv, setLv] = useState(() => ss.get('sqllab.level', 1))
-  const [qs, setQs] = useState(null)
 
   useEffect(() => { loadOverview(true).then(setO).catch(() => setError('Could not load.')) }, [])
-  useEffect(() => {
-    setQs(null)
-    sqlLabLevel(lv).then((r) => setQs(r.data)).catch(() => setError('Could not load the questions.'))
-  }, [lv])
   const pickTab = (t) => { setTab(t); ss.set('sqllab.tab', t) }
-  const pickLevel = (n) => { setLv(n); ss.set('sqllab.level', n) }
 
-  const level = o?.levels.find((x) => x.n === lv)
   const pct = o ? Math.round((100 * o.solved) / o.total) : 0
 
   return (
@@ -75,45 +67,82 @@ export default function SqlLab() {
         {!o && !error && <p className="text-xs text-gray-400 text-center py-10">Loading…</p>}
 
         {o && tab === 'questions' && (
-          <>
-            <div className="grid grid-cols-2 gap-2">
-              {o.levels.map((x) => (
-                <button key={x.n} onClick={() => pickLevel(x.n)}
-                  className={`text-left px-3 py-2 rounded-md border ${lv === x.n ? 'border-orange-500 bg-orange-50' : 'border-gray-200 bg-white'}`}>
-                  <span className="block text-[10px] font-bold uppercase tracking-widest text-gray-400">Level {x.n}</span>
-                  <span className="block text-xs font-bold text-gray-800 leading-tight">{x.title}</span>
-                  <span className={`block text-[11px] tabular-nums mt-0.5 ${x.solved === x.count ? 'text-green-700 font-bold' : 'text-gray-500'}`}>
-                    {x.solved}/{x.count}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            {level && (
-              <div className="card">
-                <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Level {level.n} · {level.title}</p>
-                <p className="text-xs text-gray-600 mt-1">{level.about}</p>
-                {!qs && <p className="text-xs text-gray-400 py-4">Loading…</p>}
-                {qs && (
-                  <div className="mt-2">
-                    {qs.map((q) => (
-                      <button key={q.id} onClick={() => nav(`/sql-lab/q/${q.id}`)}
-                        className="w-full text-left flex gap-3 py-2.5 border-t border-gray-100 first:border-t-0">
-                        <span className={`shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold tabular-nums ${
-                          q.solved ? 'bg-green-600 text-white' : q.attempts ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'}`}>
-                          {q.solved ? '✓' : q.n}
-                        </span>
-                        <span className="flex-1 min-w-0 text-xs text-gray-700 leading-snug line-clamp-2">{q.text}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
+          <div className="grid grid-cols-2 gap-2">
+            {o.levels.map((x) => (
+              <button key={x.n} onClick={() => nav(`/sql-lab/level/${x.n}`)}
+                className="text-left px-3 py-2 rounded-md border border-gray-200 bg-white active:bg-orange-50">
+                <span className="block text-[10px] font-bold uppercase tracking-widest text-gray-400">Level {x.n}</span>
+                <span className="block text-xs font-bold text-gray-800 leading-tight">{x.title}</span>
+                <span className={`block text-[11px] tabular-nums mt-0.5 ${x.solved === x.count ? 'text-green-700 font-bold' : 'text-gray-500'}`}>
+                  {x.solved}/{x.count}
+                </span>
+              </button>
+            ))}
+          </div>
         )}
 
         {o && tab === 'data' && <DataTab o={o} />}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * /sql-lab/level/:n - one level's 50 questions; ‹ › step to the level
+ * before / after. Tapping a question opens it on its own page.
+ */
+export function SqlLevel() {
+  const nav = useNavigate()
+  const n = Number(useParams().n)
+  const [o, setO] = useState(cached)
+  const [qs, setQs] = useState(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => { loadOverview(true).then(setO).catch(() => {}) }, [])
+  useEffect(() => {
+    setQs(null); setError('')
+    sqlLabLevel(n).then((r) => setQs(r.data))
+      .catch((e) => setError(e.response?.status === 404 ? 'No such level.' : 'Could not load the questions.'))
+  }, [n])
+
+  const level = o?.levels.find((x) => x.n === n)
+  const last = o ? o.levels.length : 10
+  const solved = qs ? qs.filter((q) => q.solved).length : level?.solved
+  const arrow = 'w-9 h-9 rounded-md border border-gray-200 bg-white text-lg font-bold text-gray-700 flex items-center justify-center disabled:opacity-30'
+
+  return (
+    <div className="pb-24 md:pb-8">
+      <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream border-b border-amber-100/60">
+        <button onClick={() => nav('/sql-lab')} className="text-xs font-bold text-gray-400 mb-2">← SQL practice</button>
+        <div className="flex items-center gap-3">
+          <button aria-label="Previous level" disabled={n <= 1} onClick={() => nav(`/sql-lab/level/${n - 1}`, { replace: true })} className={arrow}>‹</button>
+          <div className="flex-1 min-w-0 text-center">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Level {n} of {last}</p>
+            <h1 className="text-lg font-black tracking-tight leading-tight">{level?.title || ' '}</h1>
+          </div>
+          <button aria-label="Next level" disabled={n >= last} onClick={() => nav(`/sql-lab/level/${n + 1}`, { replace: true })} className={arrow}>›</button>
+        </div>
+        {level && <p className="text-xs text-gray-500 mt-2 text-center">{level.about}</p>}
+        {qs && <p className="text-[11px] font-bold text-gray-500 mt-1 text-center tabular-nums">{solved} of {qs.length} solved</p>}
+      </div>
+
+      <div className="px-4 md:px-5 mt-4 max-w-2xl">
+        {error && <p className="text-xs text-red-600 bg-red-50 border border-red-100 px-3 py-2">{error}</p>}
+        {!qs && !error && <p className="text-xs text-gray-400 text-center py-10">Loading…</p>}
+        {qs && (
+          <div className="card">
+            {qs.map((q) => (
+              <button key={q.id} onClick={() => nav(`/sql-lab/q/${q.id}`)}
+                className="w-full text-left flex gap-3 py-2.5 border-t border-gray-100 first:border-t-0">
+                <span className={`shrink-0 w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold tabular-nums ${
+                  q.solved ? 'bg-green-600 text-white' : q.attempts ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-500'}`}>
+                  {q.solved ? '✓' : q.n}
+                </span>
+                <span className="flex-1 min-w-0 text-xs text-gray-700 leading-snug line-clamp-2">{q.text}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

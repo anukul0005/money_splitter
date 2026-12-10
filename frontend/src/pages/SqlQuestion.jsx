@@ -78,17 +78,25 @@ export default function SqlQuestion() {
   }
 
   const v = res?.verdict
+  // stepping between questions replaces the page, so Back returns to the level's list
+  const go = (id) => id && nav(`/sql-lab/q/${id}`, { replace: true })
+  const arrow = 'w-9 h-9 rounded-md border border-gray-200 bg-white text-lg font-bold text-gray-700 flex items-center justify-center disabled:opacity-30'
   return (
     <div className="pb-24 md:pb-8">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream border-b border-amber-100/60">
-        <button onClick={() => nav('/sql-lab')} className="text-xs font-bold text-gray-400 mb-2">← SQL practice</button>
+        <button onClick={() => nav(q ? `/sql-lab/level/${q.level}` : '/sql-lab')} className="text-xs font-bold text-gray-400 mb-2">
+          ← {q ? `Level ${q.level} · ${q.level_title}` : 'SQL practice'}
+        </button>
+        <div className="flex items-center gap-3">
+          <button aria-label="Previous question" disabled={!q?.prev} onClick={() => go(q.prev)} className={arrow}>‹</button>
+          <p className="flex-1 text-center text-[11px] font-bold uppercase tracking-widest text-gray-500 tabular-nums">
+            {q ? <>Question {q.level}.{q.n}{q.solved && <span className="ml-2 text-green-700">✓ Solved</span>}</> : ' '}
+          </p>
+          <button aria-label="Next question" disabled={!q?.next} onClick={() => go(q.next)} className={arrow}>›</button>
+        </div>
         {q && (
           <>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400">
-              Level {q.level} · {q.level_title} · Question {q.n}
-              {q.solved && <span className="ml-2 text-green-700">✓ Solved</span>}
-            </p>
-            <p className="text-sm font-bold text-gray-900 leading-snug mt-1">{q.text}</p>
+            <p className="text-sm font-bold text-gray-900 leading-snug mt-3">{q.text}</p>
             {q.ordered && <p className="text-[11px] text-orange-700 mt-1">Row order counts for this one.</p>}
           </>
         )}
@@ -147,10 +155,10 @@ export default function SqlQuestion() {
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button disabled={!q.prev} onClick={() => nav(`/sql-lab/q/${q.prev}`)}
-                className="py-2.5 text-xs font-bold rounded-md border border-gray-200 bg-white text-gray-600 disabled:opacity-40">← Previous</button>
-              <button disabled={!q.next} onClick={() => nav(`/sql-lab/q/${q.next}`)}
-                className={`py-2.5 text-xs font-bold rounded-md border disabled:opacity-40 ${q.solved ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>Next →</button>
+              <button disabled={!q.prev} onClick={() => go(q.prev)}
+                className="py-2.5 text-xs font-bold rounded-md border border-gray-200 bg-white text-gray-600 disabled:opacity-40">‹ Previous</button>
+              <button disabled={!q.next} onClick={() => go(q.next)}
+                className={`py-2.5 text-xs font-bold rounded-md border disabled:opacity-40 ${q.solved ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>Next ›</button>
             </div>
           </>
         )}
