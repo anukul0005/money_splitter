@@ -256,9 +256,18 @@ def reveal(qid: str, caller: User = Depends(lab_user), db: Session = Depends(get
     return {"solution": q["sql"]}
 
 
+@router.get("/q/{qid}/output", response_model=dict)
+def expected_output(qid: str, caller: User = Depends(lab_user)):
+    """What the answer returns (first rows) - the target to aim for, without the SQL."""
+    q = _question(qid)
+    cols, rows, more, ms = _run(q["sql"], SHOW_ROWS)
+    return {"columns": cols, "rows": [list(r) for r in rows], "more": more, "count": len(_want(q)), "ms": ms}
+
+
 class RunIn(BaseModel):
     sql: str
     qid: str | None = None
+    record: bool = True      # False: just show the output again (reopening a question) - no attempt counted
 
 
 def _row(db: Session, caller: User, qid: str) -> SqlLabProgress:
@@ -278,7 +287,7 @@ def run(body: RunIn, caller: User = Depends(lab_user), db: Session = Depends(get
         raise HTTPException(400, "That query is too long.")
     q = _question(body.qid) if body.qid else None
     p = None
-    if q:
+    if q and body.record:
         p = _row(db, caller, q["id"])
         p.last_sql = sql
         p.attempts = (p.attempts or 0) + 1
@@ -288,7 +297,7 @@ def run(body: RunIn, caller: User = Depends(lab_user), db: Session = Depends(get
            "count": None if more else len(rows), "ms": ms}
     if q:
         v = _verdict(q, rows, more)
-        if v["ok"] and not p.solved_at:
+        if v["ok"] and p and not p.solved_at:
             p.solved_at = datetime.now(timezone.utc)
             db.commit()
         out["verdict"] = v

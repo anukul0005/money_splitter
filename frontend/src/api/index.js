@@ -533,7 +533,8 @@ export const sqlLabMe        = ()            => api.get('/sql-lab/me')
 export const sqlLabOverview  = ()            => api.get('/sql-lab')
 export const sqlLabLevel     = (n)           => api.get(`/sql-lab/level/${n}`)
 export const sqlLabQuestion  = (qid)         => api.get(`/sql-lab/q/${qid}`)
-export const sqlLabRun       = (sql, qid)    => api.post('/sql-lab/run', { sql, qid }, { timeout: 30000 })
+export const sqlLabRun       = (sql, qid, record = true) => api.post('/sql-lab/run', { sql, qid, record }, { timeout: 30000 })
+export const sqlLabOutput    = (qid)         => api.get(`/sql-lab/q/${qid}/output`, { timeout: 30000 })
 export const sqlLabSolution  = (qid)         => api.post(`/sql-lab/q/${qid}/solution`)
 // ── Places (Google) ───────────────────────────────────────────────────────────
 // Any restaurant on Google Places, with your own visits there (backend

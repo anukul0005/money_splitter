@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { sqlLabQuestion, sqlLabRun, sqlLabSolution } from '../api'
+import { sqlLabQuestion, sqlLabRun, sqlLabSolution, sqlLabOutput } from '../api'
 import { loadOverview, DataTab } from './SqlLab'
 
 const draftKey = (qid) => `sqllab.draft.${qid}`
@@ -33,16 +33,31 @@ export default function SqlQuestion() {
   const [askSol, setAskSol] = useState(false)
   const [tables, setTables] = useState(false)
   const [o, setO] = useState(null)
+  const [want, setWant] = useState(null)       // the answer's output, once asked for
+  const [showWant, setShowWant] = useState(false)
   const box = useRef(null)
 
   useEffect(() => {
     setQ(null); setRes(null); setErr(''); setHint(false); setSol(null); setAskSol(false); setTables(false)
+    setWant(null); setShowWant(false)
+    let live = true
     sqlLabQuestion(qid).then((r) => {
+      if (!live) return
       setQ(r.data)
       setSol(r.data.solution || null)
-      setSql(readDraft(qid) ?? r.data.last_sql ?? '')
+      const draft = readDraft(qid)
+      setSql(draft ?? r.data.last_sql ?? '')
+      // coming back to a question: show what the last run returned (not counted as a try)
+      if (r.data.last_sql && draft == null) {
+        sqlLabRun(r.data.last_sql, qid, false).then((x) => { if (live) setRes(x.data) }).catch(() => {})
+      }
     }).catch((e) => setErr(e.response?.status === 404 ? 'No such question.' : 'Could not load.'))
+    return () => { live = false }
   }, [qid])
+  const toggleWant = () => {
+    setShowWant((s) => !s)
+    if (!want) sqlLabOutput(qid).then((r) => setWant(r.data)).catch(() => setErr('Could not load the expected output.'))
+  }
   useEffect(() => { if (tables && !o) loadOverview().then(setO).catch(() => {}) }, [tables, o])
 
   // grow the editor with what's typed
@@ -110,8 +125,8 @@ export default function SqlQuestion() {
               spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off"
               placeholder="SELECT ..."
               className="w-full font-mono text-[13px] leading-relaxed p-3 rounded-md border border-gray-300 bg-white focus:border-orange-500 focus:outline-none resize-none" />
-            <div className="grid grid-cols-4 gap-2">
-              <button onClick={run} disabled={busy || !sql.trim()} className="col-span-2 btn-primary py-2.5 text-xs disabled:opacity-50">
+            <div className="grid grid-cols-3 gap-2">
+              <button onClick={run} disabled={busy || !sql.trim()} className="col-span-3 btn-primary py-2.5 text-xs disabled:opacity-50">
                 {busy ? 'Running…' : 'Run ▸'}
               </button>
               <button onClick={() => setHint((h) => !h)} disabled={!q.hint}
@@ -121,6 +136,10 @@ export default function SqlQuestion() {
               <button onClick={() => setTables((t) => !t)}
                 className={`py-2.5 text-xs font-bold rounded-md border ${tables ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>
                 Tables
+              </button>
+              <button onClick={toggleWant}
+                className={`py-2.5 text-xs font-bold rounded-md border ${showWant ? 'bg-gray-900 border-gray-900 text-white' : 'bg-white border-gray-200 text-gray-600'}`}>
+                Expected
               </button>
             </div>
             <p className="text-[10px] text-gray-400 hidden md:block">Ctrl / ⌘ + Enter runs it.</p>
@@ -133,7 +152,8 @@ export default function SqlQuestion() {
                 {v.ok ? '✓ ' : '✗ '}{v.why}
               </p>
             )}
-            {res && <Result res={res} />}
+            {res && <Result res={res} title="Your output" />}
+            {showWant && (want ? <Result res={want} title="Expected output" /> : <p className="text-xs text-gray-400">Loading the expected output…</p>)}
 
             <div className="card">
               {sol ? (
@@ -168,13 +188,14 @@ export default function SqlQuestion() {
 }
 
 /** The rows a query returned (up to 200 shown), scrolling sideways inside its own box when wide. */
-function Result({ res }) {
+function Result({ res, title }) {
   const n = res.count
   return (
     <div className="card p-0 overflow-hidden">
       <p className="px-3 py-2 text-[11px] text-gray-500 border-b border-gray-100">
+        {title && <span className="font-bold text-gray-700 uppercase tracking-widest text-[10px] mr-2">{title}</span>}
         {n == null ? 'More than 100,000 rows' : `${n.toLocaleString('en-IN')} row${n === 1 ? '' : 's'}`}
-        {res.more && n != null && n > res.rows.length ? ` · showing the first ${res.rows.length}` : ''} · {res.ms} ms
+        {n != null && n > res.rows.length ? ` · showing the first ${res.rows.length}` : ''}{title === 'Your output' || !title ? ` · ${res.ms} ms` : ''}
       </p>
       <div className="overflow-x-auto max-h-[60vh] overflow-y-auto">
         <table className="text-[11px] font-mono min-w-full">
