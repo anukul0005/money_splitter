@@ -528,6 +528,13 @@ export const reactInDiscussion = (id, target, targetId, kind) => api.post(`/disc
 // Lessons (routers/lessons.py): the list, and a signed address for one lesson's page (a frame can't send the login header)
 export const lessonsList = () => api.get('/lessons')
 export const lessonSrc = (slug, font, size) => api.get(`/lessons/${encodeURIComponent(slug)}/link`, { params: { font, size } }).then((r) => `${BASE}${r.data.path}`)
+// SQL practice (routers/sql_lab.py): 500 questions on the ATP data, answered with SQL run on the server's read-only copy
+export const sqlLabMe        = ()            => api.get('/sql-lab/me')
+export const sqlLabOverview  = ()            => api.get('/sql-lab')
+export const sqlLabLevel     = (n)           => api.get(`/sql-lab/level/${n}`)
+export const sqlLabQuestion  = (qid)         => api.get(`/sql-lab/q/${qid}`)
+export const sqlLabRun       = (sql, qid)    => api.post('/sql-lab/run', { sql, qid }, { timeout: 30000 })
+export const sqlLabSolution  = (qid)         => api.post(`/sql-lab/q/${qid}/solution`)
 // ── Places (Google) ───────────────────────────────────────────────────────────
 // Any restaurant on Google Places, with your own visits there (backend
 // routers/gplaces.py). Every Google call is counted - getPlacesUsage.

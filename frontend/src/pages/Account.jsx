@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   changePassword, setRecovery, getRecoveryQuestion, getMe, setMyEmail, setMyBirthday,
   setMyDailySummary, setMyNewsAlerts, setMySalary, listMyUpiIds, addUpiId, deleteUpiId, listDrinksAccess, setDrinksAccess, listBetAccess, setBetAccess, listHealthAccess, setHealthAccess, listNewMembers,
-  lessonsList,
+  lessonsList, sqlLabMe,
 } from '../api'
 import { useUser, isAdmin, hasFullAccess } from '../UserContext'
 import UnlockAccess from '../components/UnlockAccess'
@@ -986,12 +986,24 @@ function AccessList({ list, save, title, about, onText, offText, what }) {
 function LessonsCard() {
   const nav = useNavigate()
   const [items, setItems] = useState([])
+  const [lab, setLab] = useState(null)       // SQL practice: { solved, total } when it's open to me
   useEffect(() => { lessonsList().then((r) => setItems(r.data || [])).catch(() => setItems([])) }, [])
-  if (!items.length) return null
+  useEffect(() => { sqlLabMe().then((r) => setLab(r.data)).catch(() => setLab(null)) }, [])
+  if (!items.length && !lab) return null
   return (
     <div className="card">
       <h2 className="text-sm font-bold text-gray-800">Lessons</h2>
-      <p className="text-xs text-gray-500 leading-relaxed mt-1 mb-2">Interactive pages to learn the betting models, on your own data.</p>
+      <p className="text-xs text-gray-500 leading-relaxed mt-1 mb-2">Interactive pages to learn, on your own data.</p>
+      {lab && (
+        <button onClick={() => nav('/sql-lab')}
+          className="w-full text-left flex items-center gap-3 py-2.5 border-t border-gray-100 first:border-t-0">
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-bold text-gray-800">SQL practice</span>
+            <span className="block text-[11px] text-gray-500 leading-snug">500 questions on ATP tennis data, beginner to advanced · {lab.solved}/{lab.total} solved</span>
+          </span>
+          <span className="text-gray-300 text-lg">›</span>
+        </button>
+      )}
       {items.map((x) => (
         <button key={x.slug} onClick={() => nav(`/lessons/${x.slug}`)}
           className="w-full text-left flex items-center gap-3 py-2.5 border-t border-gray-100 first:border-t-0">

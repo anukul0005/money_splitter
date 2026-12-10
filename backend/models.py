@@ -2227,3 +2227,20 @@ class OnMeEntry(Base):
     source = Column(String(100), nullable=True)              # the card it came from, as shown
     paid_on = Column(String(10), nullable=True)              # YYYY-MM-DD; none = still on me
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class SqlLabProgress(Base):
+    """One person's work on one SQL practice question (routers/sql_lab.py):
+    the last query they ran on it, how many tries, when they first got it
+    right, and whether they looked at the solution. `qid` is "<level>.<n>"."""
+    __tablename__ = "sql_lab_progress"
+    __table_args__ = (UniqueConstraint("user_id", "qid", name="ux_sql_lab_progress"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    qid = Column(String(10), nullable=False)
+    last_sql = Column(Text, nullable=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    solved_at = Column(DateTime(timezone=True), nullable=True)
+    revealed = Column(Boolean, nullable=False, default=False, server_default="false")
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
