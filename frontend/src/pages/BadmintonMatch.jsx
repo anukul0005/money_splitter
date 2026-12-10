@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { badmintonGame, badmintonLive, badmintonModel } from '../api'
-import { BookOdds, useBookOdds } from '../components/SportPick'
+import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { CardHead, Detail, EVENT, Match, ROUND, Side, Tile, fmtDate } from './Badminton'
 
 /**
@@ -54,6 +54,8 @@ export default function BadmintonMatch() {
     return () => { alive = false; clearInterval(id) }
   }, [on, t, code])
 
+  // My pick of the winner - the same one as on Championships' lists (by the live feed's match id)
+  const [picks, setPick] = useSportPicks('badminton', !!on)
   const onPlayer = (pid) => nav(`/betting?sport=badminton&btab=players&bp=${pid}`)
   if (!d) return <p className="text-xs text-gray-400 text-center py-16">Loading…</p>
   if (d.error) {
@@ -89,6 +91,13 @@ export default function BadmintonMatch() {
             <Side side={m.side2} no={2} m={m} onPlayer={onPlayer} />
             {m.state !== 'upcoming' && <Detail m={m} />}
           </div>
+          {live && picks && m.side1.players[0]?.name !== 'TBD' && m.side2.players[0]?.name !== 'TBD' && (
+            <div className="px-4 pb-3 -ml-9 border-t border-amber-100 pt-2">
+              <SportPick sport="badminton" mkey={String(live.id)} pick={picks[String(live.id)]} onSaved={setPick} model={m.model?.odds}
+                upcoming={m.state === 'upcoming' && !!m.time_utc && new Date(`${m.time_utc.replace(' ', 'T')}Z`) > new Date()}
+                names={[m.side1, m.side2].map((x) => x.players.map((p) => p.name).join(' / '))} />
+            </div>
+          )}
         </div>
 
         {m.model && <OurOdds m={m} />}
