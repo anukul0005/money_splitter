@@ -52,13 +52,13 @@ def _start(rows: list, since: datetime) -> float | None:
 
 
 def _goal(target: float | None, unit: str, start: float | None) -> float | None:
-    if target is None or start is None:
-        return None
+    if target is None or start is None or (unit == "pct" and start <= 0):
+        return None             # a percent of a zero or negative balance means nothing
     return round(start * target / 100, 2) if unit == "pct" else target
 
 
 def _pct(change: float | None, base: float | None) -> float | None:
-    return round(change / base * 100, 2) if change is not None and base else None
+    return round(change / base * 100, 2) if change is not None and base and base > 0 else None
 
 
 # Where the balance gets to at the targets, months from now
@@ -199,7 +199,7 @@ def view(db: Session = Depends(get_db), caller: User = Depends(owner)):
 
 @router.post("/balance", response_model=dict, status_code=201)
 def add_balance(payload: BalanceIn, db: Session = Depends(get_db), caller: User = Depends(owner)):
-    if payload.amount < 0 or payload.amount > 1e9:
+    if not -1e9 <= payload.amount <= 1e9:       # below zero allowed: a balance that's gone negative
         raise HTTPException(400, "Enter the balance in rupees")
     at = datetime.now(timezone.utc)
     if payload.on:

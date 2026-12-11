@@ -86,7 +86,7 @@ function BalanceChart({ days, targets }) {
   )
 }
 
-const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+const INR = (n) => `${Number(n) < 0 ? '−' : ''}₹${Math.abs(Number(n)).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const signed = (n) => `${n >= 0 ? '+' : '−'}${INR(Math.abs(n))}`
 const pctTxt = (p) => (p == null ? '' : `${p >= 0 ? '+' : '−'}${Math.abs(p).toLocaleString('en-IN', { maximumFractionDigits: 2 })}%`)
 const r2 = (n) => Math.round(n * 100) / 100
@@ -190,7 +190,7 @@ export default function OnexAccount() {
   }
   const save = async (e) => {
     e.preventDefault()
-    const v = Number(String(amount).replace(/[,₹\s]/g, ''))
+    const v = Number(String(amount).replace(/[−–]/g, '-').replace(/[,₹\s]/g, ''))
     if (!amount || Number.isNaN(v)) return
     if (await run(() => onexAddBalance({ amount: v, note: note.trim() || null, on: on === iso(new Date()) ? null : on }))) { setAmount(''); setNote(''); setOn(iso(new Date())) }
   }
@@ -225,10 +225,14 @@ export default function OnexAccount() {
               </div>
               <form onSubmit={save} className="space-y-2">
                 <div className="flex gap-2">
+                  {/* the phone's number pad has no minus key: this flips the sign */}
+                  <button type="button" aria-label="Make it negative or positive"
+                    onClick={() => setAmount((a) => (/^\s*[-−–]/.test(a) ? a.replace(/^\s*[-−–]\s*/, '') : `-${a.trim()}`))}
+                    className={`shrink-0 w-10 rounded-md border text-base font-black ${/^\s*[-−–]/.test(amount) ? 'bg-red-50 border-red-300 text-red-600' : 'bg-white border-gray-200 text-gray-600'}`}>±</button>
                   <input className="input text-sm flex-1 min-w-0" inputMode="decimal"
                     placeholder={on === iso(new Date()) ? 'Balance right now, ₹' : 'Balance that day, ₹'}
                     value={amount} onChange={(e) => setAmount(e.target.value)} autoComplete="off" />
-                  <button type="submit" disabled={busy || !amount} className="btn-primary !w-auto px-4 py-2 text-xs disabled:opacity-50">Save</button>
+                  <button type="submit" disabled={busy || !amount || /^\s*[-−–]?\s*$/.test(amount)} className="btn-primary !w-auto px-4 py-2 text-xs disabled:opacity-50">Save</button>
                 </div>
                 <div>
                   <DatePicker value={on} onChange={(v) => setOn(v && v <= iso(new Date()) ? v : iso(new Date()))} />
