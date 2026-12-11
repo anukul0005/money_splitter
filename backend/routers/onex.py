@@ -133,6 +133,46 @@ def _history(steps: list, days_asc: list, rows: list, now: datetime) -> list:
     return list(reversed(out))
 
 
+def _day_rate(st, day: date):
+    """The growth one day should bring under step `st`: ("pct", %) or ("inr", ₹).
+    The daily target; with only a monthly one, its share of that month's days."""
+    if st is None:
+        return None
+    if st.daily is not None:
+        return (st.daily_unit, st.daily)
+    if st.monthly is not None:
+        n = ((day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)).day
+        if st.monthly_unit == "pct":
+            return ("pct", ((1 + st.monthly / 100) ** (1 / n) - 1) * 100)
+        return ("inr", st.monthly / n)
+    return None
+
+
+def _expected(steps: list, rows: list, since: str, today: date, current: float | None) -> dict | None:
+    """Where the balance should be at the end of today had every day from
+    `since` hit the target in force that day (a % compounds, ₹ adds up) -
+    against where it is."""
+    start = _start(rows, datetime.fromisoformat(since).replace(tzinfo=IST))
+    if start is None or current is None:
+        return None
+    v, d, n = start, date.fromisoformat(since), 0
+    while d <= today:
+        r = _day_rate(_step_on(steps, d.isoformat()), d)
+        if r is not None:
+            if r[0] == "pct":
+                if v <= 0:
+                    return None          # a percent of nothing
+                v *= 1 + r[1] / 100
+            else:
+                v += r[1]
+            n += 1
+        d += timedelta(days=1)
+    if n == 0:
+        return None
+    return {"from": since, "start": start, "days": n, "expected": round(v, 2),
+            "gain": round(v - start, 2), "diff": round(current - v, 2)}
+
+
 def _view(db: Session, user: User) -> dict:
     rows = db.query(OnexBalance).filter(OnexBalance.user_id == user.id).order_by(OnexBalance.at, OnexBalance.id).all()
     tg = db.get(OnexTarget, user.id)
@@ -180,6 +220,17 @@ def _view(db: Session, user: User) -> dict:
         projected = current * (1 + t["daily"] / 100) ** left if t["daily_unit"] == "pct" else current + t["daily"] * left
         projected = round(projected, 2)
 
+    # Expected today: since this target began, since the 1st, since the first target
+    expected = []
+    if steps:
+        today = now.date()
+        for key, label, since in (("step", "Since this target began", steps[-1].from_day),
+                                  ("month", f"Since 1 {now.strftime('%B')}", max(month0.date().isoformat(), steps[0].from_day)),
+                                  ("all", "Since your first target", steps[0].from_day)):
+            e = _expected(steps, rows, since, today, current)
+            if e and not any(x["from"] == e["from"] for x in expected):
+                expected.append({"key": key, "label": label, **e})
+
     return {"current": current, "updated_at": rows[-1].at.isoformat() if rows else None,
             "targets": t, "today": period(day0, t["daily"], t["daily_unit"]),
             "month": {**period(month0, t["monthly"], t["monthly_unit"]), "name": now.strftime("%B"),
@@ -187,6 +238,7 @@ def _view(db: Session, user: User) -> dict:
                       "projected_pct": _pct(projected - _start(rows, month0), _start(rows, month0))
                       if projected is not None and _start(rows, month0) else None},
             "projections": _projections(current, t),
+            "expected": expected,
             "target_history": history,
             "days": days[:400],
             "entries": [{"id": r.id, "amount": r.amount, "note": r.note, "at": r.at.isoformat()} for r in reversed(rows[-50:])]}

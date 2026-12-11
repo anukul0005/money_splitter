@@ -166,6 +166,43 @@ function Progress({ title, p, unit, target, extra, endLabel }) {
   )
 }
 
+/** Expected today: where the balance should be by tonight had every day hit
+ *  its target - the main figure since this target began, then the same since
+ *  the 1st and since the first target - and how far ahead or behind it is. */
+function Expected({ list, current }) {
+  const [main, ...rest] = list
+  const gap = (e) => (
+    <span className={`font-black tabular-nums ${e.diff >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+      {e.diff >= 0 ? 'ahead ' : 'behind '}{INR(Math.abs(e.diff))}
+    </span>
+  )
+  return (
+    <div className="card space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Expected today</p>
+        <p className="text-[10px] text-gray-400">as per your targets</p>
+      </div>
+      <p className="text-2xl font-black text-gray-900 tabular-nums">{INR(main.expected)}</p>
+      <p className="text-[11px] text-gray-600">
+        You're at <b className="tabular-nums">{INR(current)}</b> · {gap(main)}
+      </p>
+      <p className="text-[10px] text-gray-400">
+        {main.label} ({dayLabel(main.from)}):{' '}
+        {INR(main.start)} + {INR(main.gain)} over {main.days} day{main.days === 1 ? '' : 's'}
+      </p>
+      {rest.map((e) => (
+        <div key={e.key} className="flex items-center gap-2 pt-2 border-t border-amber-50 text-[11px]">
+          <span className="flex-1 min-w-0">
+            <span className="block font-semibold text-gray-700">{e.label}</span>
+            <span className="block text-[10px] text-gray-400">{dayLabel(e.from)} · {INR(e.start)} → {INR(e.expected)} · {e.days} day{e.days === 1 ? '' : 's'}</span>
+          </span>
+          <span className="text-right text-[11px]">{gap(e)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * /1x - the 1xbet account: write the balance as it is now, set how much it
  * should grow each day and each month (₹ or % of where the period started),
@@ -356,6 +393,8 @@ export default function OnexAccount() {
                   )} />
               </div>
             )}
+
+            {d.expected?.length > 0 && <Expected list={d.expected} current={d.current} />}
 
             {d.projections?.length > 0 && (
               <div className="card">
