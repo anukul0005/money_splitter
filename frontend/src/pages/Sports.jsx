@@ -120,7 +120,7 @@ const STATS_TABS = {
   tennis: [['results', 'Results'], ['picks', 'My picks'], ['players', 'Players'], ['sets', 'Sets'], ['patterns', 'Patterns']],
   badminton: B_TABS.filter(([k]) => k !== 'live'),
   hockey: H_TABS.filter(([k]) => k !== 'live'),
-  football: [['tables', 'Tables'], ['model', 'Model']],
+  football: [['picks', 'My picks'], ['tables', 'Tables'], ['model', 'Model']],
 }
 
 function StatsPane({ sport }) {
@@ -154,7 +154,7 @@ function StatsPane({ sport }) {
         {sport === 'badminton' && (tab === 'picks' ? <MyPicks sport="badminton" active />
           : <Badminton tab={tab} active player={bPlayer} setPlayer={badmintonPlayer} />)}
         {sport === 'hockey' && (tab === 'picks' ? <MyPicks sport="hockey" active /> : <Hockey tab={tab} active />)}
-        {sport === 'football' && <Football tab={tab} active />}
+        {sport === 'football' && (tab === 'picks' ? <MyPicks sport="football" active /> : <Football tab={tab} active />)}
       </Safe>
     </div>
   )

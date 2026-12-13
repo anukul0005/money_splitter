@@ -19,8 +19,9 @@ from models import BadmintonResult, BookOdds, SportPick, User
 from routers.tennis import owner
 
 router = APIRouter(prefix="/picks", tags=["picks"])
-SPORTS = ("badminton", "hockey")
-BOOK_SPORTS = SPORTS + ("football",)   # football: prices typed in (picks there come later)
+SPORTS = ("badminton", "hockey", "football")
+BOOK_SPORTS = SPORTS
+DRAW = 3                                # football: side 3 is the draw
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
@@ -32,11 +33,15 @@ def _aware(s, tz=timezone.utc) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=tz)
 
 
+def _utc(d: datetime) -> datetime:
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
 def _badminton_names(side: dict) -> str:
     return " / ".join(p.get("name") or "TBD" for p in side.get("players") or [])
 
 
-def _find(sport: str, key: str) -> dict | None:
+def _find(sport: str, key: str, series_id: int | None = None) -> dict | None:
     """The match on the Live tab now: {start, names [1, 2], label, ref, state}."""
     if sport == "badminton":
         import badminton as bwf
@@ -64,14 +69,26 @@ def _find(sport: str, key: str) -> dict | None:
                             "names": [m["home"]["name"], m["away"]["name"]],
                             "label": " · ".join(x for x in (t.get("name"), m.get("round")) if x),
                             "ref": {"id": m["id"], "series_id": m.get("series_id")}}
+        if series_id:                   # a tournament's page: a match further ahead than the live list goes
+            try:
+                ms = fih.matches(int(series_id))
+            except Exception:
+                ms = []
+            for m in ms:
+                if str(m.get("id")) == key:
+                    return {"start": _aware(m.get("start"), IST), "state": m.get("state"),
+                            "names": [m["home"]["name"], m["away"]["name"]],
+                            "label": " · ".join(str(x) for x in (m.get("series"), m.get("round")) if x),
+                            "ref": {"id": m["id"], "series_id": m.get("series_id") or int(series_id)}}
     return None
 
 
 class PickIn(BaseModel):
     sport: str
     key: str
-    side: int | None = None          # 1 or 2; leave out to change only the odds
+    side: int | None = None          # 1 or 2 (football: 3 = the draw); leave out to change only the odds
     odds: float | None = None
+    series_id: int | None = None     # hockey: the tournament, for a match not on the live list
 
 
 def _row(p: SportPick) -> dict:
@@ -95,18 +112,22 @@ def pick(body: PickIn, db: Session = Depends(get_db), caller: User = Depends(own
         raise HTTPException(400, "Unknown sport")
     if body.odds is not None and not (1.01 <= body.odds <= 1000):
         raise HTTPException(400, "Odds are decimal, like 1.85")
-    m = _find(body.sport, body.key)
+    m = _find(body.sport, body.key, body.series_id)
     if not m or m["state"] != "upcoming" or not m["start"] or m["start"] <= datetime.now(timezone.utc):
         raise HTTPException(409, "Picking closed - the match has started")
+    sides = (1, 2, DRAW) if body.sport == "football" else (1, 2)
     p = db.query(SportPick).filter_by(sport=body.sport, match_key=body.key, voter_id=caller.id).first()
     if not p:
-        if body.side not in (1, 2):
+        if body.side not in sides:
             raise HTTPException(400, "Pick a side first")
         p = SportPick(sport=body.sport, match_key=body.key, voter_id=caller.id)
         db.add(p)
-    if body.side in (1, 2):
+    if body.side in sides:
         p.side = body.side
-    p.pick_name, p.other_name = m["names"][p.side - 1], m["names"][2 - p.side]
+    if p.side == DRAW:
+        p.pick_name, p.other_name = "Draw", " v ".join(m["names"])
+    else:
+        p.pick_name, p.other_name = m["names"][p.side - 1], m["names"][2 - p.side]
     p.start, p.label, p.ref = m["start"], m["label"], json.dumps(m["ref"])
     if body.odds is not None:
         p.odds = round(body.odds, 2)
@@ -114,9 +135,23 @@ def pick(body: PickIn, db: Session = Depends(get_db), caller: User = Depends(own
     return _row(p)
 
 
-def _result(p: SportPick, db: Session) -> tuple[str, str | None]:
+def _result(p: SportPick, db: Session, fb_done: dict | None = None) -> tuple[str, str | None]:
     """(won / lost / void / pending, score)."""
     ref = json.loads(p.ref or "{}")
+    if p.sport == "football":
+        m = (fb_done or {}).get(int(ref.get("id") or 0))
+        if not m:
+            return "pending", None
+        if m["state"] == "off" and m["status"] == "CANCELLED":
+            return "void", None
+        if m["state"] != "finished" or m["home"]["goals"] is None:
+            return "pending", None
+        score = f"{m['home']['goals']}-{m['away']['goals']}"
+        won = {"HOME_TEAM": 1, "AWAY_TEAM": 2, "DRAW": DRAW}.get(m.get("winner"))
+        if won is None:
+            h, a = m["home"]["goals"], m["away"]["goals"]
+            won = 1 if h > a else 2 if a > h else DRAW
+        return ("won" if won == p.side else "lost"), score
     if p.sport == "badminton":
         r = db.get(BadmintonResult, int(ref.get("id") or 0))
         if not r or r.status != "F":
@@ -144,15 +179,23 @@ def history(sport: str, db: Session = Depends(get_db), caller: User = Depends(ow
     rows = db.query(SportPick).filter(SportPick.sport == sport, SportPick.voter_id == caller.id) \
         .order_by(SportPick.start.desc()).all()
     books = {b.match_key: b for b in db.query(BookOdds).filter(BookOdds.sport == sport, BookOdds.voter_id == caller.id).all()}
+    fb_done = {}
+    if sport == "football":
+        import football as fb
+        ids = [int(json.loads(p.ref or "{}").get("id") or 0) for p in rows if _utc(p.start) <= datetime.now(timezone.utc)]
+        fb_done = fb.by_ids([i for i in ids if i]) if ids else {}
     out = []
     for p in rows:
-        status, score = _result(p, db) if p.start <= datetime.now(timezone.utc) else ("pending", None)
+        status, score = _result(p, db, fb_done) if _utc(p.start) <= datetime.now(timezone.utc) else ("pending", None)
         row = {**_row(p), "status": status, "score": score, "tournament": p.label, "other_odds": None, "odds_source": "mine" if p.odds else None}
         b = books.get(p.match_key)
         if b:                                 # the bookmaker's prices I typed in for the match
             row["book"] = b.book
-            row["book_odds"] = b.odds1 if p.side == 1 else b.odds2
-            row["other_odds"] = b.odds2 if p.side == 1 else b.odds1
+            if p.side == DRAW:
+                row["book_odds"], row["other_odds"] = b.odds_draw, None
+            else:
+                row["book_odds"] = b.odds1 if p.side == 1 else b.odds2
+                row["other_odds"] = b.odds2 if p.side == 1 else b.odds1
             if not p.odds:
                 row["odds"], row["odds_source"] = row["book_odds"], "book"
         if p.sport == "hockey" and not row["odds"]:

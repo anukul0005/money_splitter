@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { footballMatch, peek } from '../api'
+import SportPick, { useSportPicks } from '../components/SportPick'
 
 /**
  * Football › one match (/football/match?c=PL&d=2026-11-08&h=...&a=...): the
@@ -26,6 +27,7 @@ export const fMatchLink = ({ comp, start, home, away, homeShort, awayShort, id }
   if (homeShort) q.set('hs', homeShort)
   if (awayShort) q.set('as', awayShort)
   if (String(id || '').startsWith('espn')) q.set('e', String(id))
+  else if (/^\d+$/.test(String(id || ''))) q.set('i', String(id))     // football-data's id: picks are kept by it
   return `/football/match?${q.toString()}`
 }
 
@@ -446,6 +448,8 @@ export default function FootballMatch() {
     home_short: q.get('hs') || '', away_short: q.get('as') || '', espn: q.get('e') || '',
   }), [q])
   const [m, setM] = useState(() => peek('/football/match', params) || null)
+  const fid = q.get('i')                       // football-data's id, from the Matches list - what a pick is kept by
+  const [picks, setPick] = useSportPicks('football', !!fid)
   const [err, setErr] = useState('')
   useEffect(() => {
     let alive = true
@@ -470,6 +474,13 @@ export default function FootballMatch() {
         {m && (
           <>
             <Header m={m} />
+            {fid && picks && (m.state === 'upcoming' || picks[fid]) && (
+              <div className="card rounded-none py-2"><div className="-ml-9 -mt-1">
+                <SportPick sport="football" mkey={fid} pick={picks[fid]} onSaved={setPick}
+                  upcoming={m.state === 'upcoming' && new Date(m.start) > new Date()}
+                  names={[m.home.short || m.home.name, 'Draw', m.away.short || m.away.name]} sides={[1, 3, 2]} />
+              </div></div>
+            )}
             <OurView m={m} />
             <ModelCard m={m} />
             <Card title="Line-ups" sub={m.lineups.home || m.lineups.away ? null : 'usually out an hour before kick-off'}>

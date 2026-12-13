@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CardHead, Tile } from './Badminton'
-import { BookOdds, useBookOdds } from '../components/SportPick'
+import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import DatePicker from '../components/DatePicker'
 import { fMatchLink } from './FootballMatch'
 import { peek, footballDay, footballLive, footballModel, footballTable } from '../api'
@@ -15,7 +15,7 @@ import { peek, footballDay, footballLive, footballModel, footballTable } from '.
  * consider / skip here for now - the backers'-favourite record is on the P/L
  * dashboard.)
  */
-export const F_TABS = [['matches', 'Matches'], ['tables', 'Tables'], ['model', 'Model']]
+export const F_TABS = [['matches', 'Matches'], ['picks', 'My picks'], ['tables', 'Tables'], ['model', 'Model']]
 const COMPS = [['all', 'All'], ['mine', '★'], ['PL', 'EPL'], ['PD', 'LaLiga'], ['SA', 'Serie A'], ['BL1', 'Bund.'], ['FL1', 'Ligue 1'], ['CL', 'UCL'], ['ISL', 'ISL'], ['NT', 'Nations'], ['WC', 'WC'], ['EC', 'Euro']]
 const SHORT = Object.fromEntries(COMPS)
 
@@ -61,6 +61,19 @@ function Side({ t, won, live }) {
   )
 }
 
+/** My pick of a match: home, draw or away - until kick-off; My picks settles it
+ *  at the price I type in (else the bookmaker odds I entered). */
+export function FPick({ m, picks, setPick }) {
+  if (String(m.id).startsWith('espn') || m.state === 'off') return null
+  return (
+    <div className="-ml-9">
+      <SportPick sport="football" mkey={String(m.id)} pick={picks[String(m.id)]} onSaved={setPick} model={m.model?.odds}
+        upcoming={m.state === 'upcoming' && new Date(m.start) > new Date()}
+        names={[m.home.name, 'Draw', m.away.name]} sides={[1, 3, 2]} />
+    </div>
+  )
+}
+
 /** Our chances (home / draw / away) with fair prices, and the bookmakers' average beside them. */
 function Odds({ m }) {
   const p = m.model?.probs
@@ -81,7 +94,7 @@ function Odds({ m }) {
   )
 }
 
-function Row({ m, books, setBook }) {
+function Row({ m, books, setBook, picks, setPick }) {
   const live = m.state === 'live'
   const done = m.state === 'finished'
   const w = m.winner === 'HOME_TEAM' ? 1 : m.winner === 'AWAY_TEAM' ? 2 : m.winner === 'DRAW' ? 0 : null
@@ -107,6 +120,7 @@ function Row({ m, books, setBook }) {
         <span className="text-gray-300 group-hover:text-brand-600 text-lg leading-none" aria-label="match centre">›</span>
       </Link>
       <Odds m={m} />
+      {picks && <FPick m={m} picks={picks} setPick={setPick} />}
       {open && books && (
         <BookOdds sport="football" mkey={String(m.id)} entry={books[String(m.id)]} onSaved={setBook} open names={[m.home.name, m.away.name]} />
       )}
@@ -122,6 +136,7 @@ function Matches({ active }) {
   const [busy, setBusy] = useState(false)
   const [comp, setComp] = useState(() => { try { return sessionStorage.getItem('fb.comp') || 'all' } catch { return 'all' } })
   const [books, setBook] = useBookOdds('football', active)
+  const [picks, setPick] = useSportPicks('football', active)
   const go = (v) => { setDate(v); try { sessionStorage.setItem('fb.date', v) } catch { /* private mode */ } }
   useEffect(() => {
     if (!active) return undefined
@@ -168,13 +183,13 @@ function Matches({ active }) {
       {days.live.length > 0 && (
         <div className="card">
           <CardHead title="Live now" sub={`${days.live.length}`} />
-          {days.live.map((m) => <Row key={m.id} m={m} books={books} setBook={setBook} />)}
+          {days.live.map((m) => <Row key={m.id} m={m} books={books} setBook={setBook} picks={picks} setPick={setPick} />)}
         </div>
       )}
       {days.by.map((g) => (
         <div key={g.k} className="card">
           <CardHead title={g.label} sub={`${g.list.length}`} />
-          {g.list.map((m) => <Row key={m.id} m={m} books={books} setBook={setBook} />)}
+          {g.list.map((m) => <Row key={m.id} m={m} books={books} setBook={setBook} picks={picks} setPick={setPick} />)}
         </div>
       ))}
       {d && !busy && !days.live.length && !days.by.length && (

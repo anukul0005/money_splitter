@@ -315,6 +315,7 @@ function EventStats({ id }) {
 
 function EventView({ id, onBack }) {
   const [d, setD] = useState(null)
+  const [picks, setPick] = useSportPicks('hockey', true)      // pick the winner here too, as on Live
   const [view, setView] = useState('matches')
   useEffect(() => {
     let alive = true
@@ -350,7 +351,15 @@ function EventView({ id, onBack }) {
           {days.map((g) => (
             <div key={g.day} className="card py-2">
               <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{fmtDay(g.day)}</p>
-              {g.matches.map((m) => <Match key={m.id} m={m} />)}
+              {g.matches.map((m) => (
+                <div key={m.id}>
+                  <Match m={m} />
+                  {picks && m.home.name !== 'TBD' && m.away.name !== 'TBD' && (
+                    <SportPick sport="hockey" mkey={String(m.id)} pick={picks[String(m.id)]} onSaved={setPick} extra={{ series_id: id }}
+                      upcoming={m.state === 'upcoming' && (!m.start || new Date(m.start) > new Date())} names={[m.home.name, m.away.name]} />
+                  )}
+                </div>
+              ))}
             </div>
           ))}
         </>

@@ -14,7 +14,7 @@ export function useSportPicks(sport, active) {
 /** Under a badminton / hockey match on the Live tab: pick the winner before
  *  it starts and, if I like, the price I got - My picks settles mock bets at
  *  it (no bookmaker feed covers these sports). After the start: my pick. */
-export default function SportPick({ sport, mkey, names, upcoming, pick, onSaved, model }) {
+export default function SportPick({ sport, mkey, names, upcoming, pick, onSaved, model, extra, sides }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [odds, setOdds] = useState(pick?.odds ? String(pick.odds) : '')
@@ -29,7 +29,7 @@ export default function SportPick({ sport, mkey, names, upcoming, pick, onSaved,
   }
   const save = (body) => {
     setBusy(true); setErr('')
-    sportPick({ sport, key: mkey, ...body }).then((r) => onSaved(r.data))
+    sportPick({ sport, key: mkey, ...extra, ...body }).then((r) => onSaved(r.data))
       .catch((e) => setErr(e?.response?.data?.detail || "Couldn't save"))
       .finally(() => setBusy(false))
   }
@@ -43,9 +43,10 @@ export default function SportPick({ sport, mkey, names, upcoming, pick, onSaved,
     <div className="pl-9 mt-1 flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
       <span className="text-[9px] font-black text-gray-400 uppercase tracking-wider">Pick</span>
       {names.map((n, i) => {
-        const mine = pick?.side === i + 1
+        const side = sides ? sides[i] : i + 1       // football shows home, draw, away - the draw is side 3
+        const mine = pick?.side === side
         return (
-          <button key={i} disabled={busy} onClick={() => save({ side: i + 1 })}
+          <button key={i} disabled={busy} onClick={() => save({ side })}
             className={`rounded border px-1.5 py-0.5 text-[10px] font-black truncate max-w-[110px] ${mine ? 'bg-brand-600 border-brand-600 text-white' : 'border-dashed border-gray-300 text-gray-500'}`}>
             {mine ? '✓ ' : ''}{last(n)}
           </button>

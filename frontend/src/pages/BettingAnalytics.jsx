@@ -1471,7 +1471,7 @@ export function MyPicks({ active, sport = 'tennis' }) {
           <Stat label="Staked" v={`₹${staked.toLocaleString('en-IN')}`} />
         </div>
         <p className="text-[10px] text-gray-400 mt-2">
-          {sport === 'tennis' ? "Settled at the bookmakers' pre-match price for the player picked" : sport === 'badminton' ? "Settled at the odds you typed beside a pick, else the bookmaker odds you entered for the match (b), else our own pre-match odds (m)" : 'Settled at the odds you typed in beside each pick on the Live tab (no bookmaker feed covers this sport)'} - decimal: a win pays stake × (odds − 1), a loss costs the stake.
+          {sport === 'tennis' ? "Settled at the bookmakers' pre-match price for the player picked" : sport === 'badminton' ? "Settled at the odds you typed beside a pick, else the bookmaker odds you entered for the match (b), else our own pre-match odds (m)" : sport === 'football' ? 'Settled at the odds you typed beside a pick (home, draw or away), else the bookmaker odds you entered for the match (b)' : 'Settled at the odds you typed in beside each pick on the Live tab (no bookmaker feed covers this sport)'} - decimal: a win pays stake × (odds − 1), a loss costs the stake.
           {favs.length > 0 && ` Backed the favourite ${favs.length} time${favs.length === 1 ? '' : 's'}, the outsider ${settled.length - favs.length}.`}
           {d.length - settled.length > 0 && ` ${d.filter((p) => p.status === 'pending').length} still to play`}
           {d.filter((p) => p.status !== 'pending' && !p.odds).length > 0 && ` · ${d.filter((p) => p.status !== 'pending' && !p.odds).length} ${sport === 'tennis' ? 'without a kept price' : 'with no odds typed in'} (not counted)`}
@@ -1486,7 +1486,7 @@ export function MyPicks({ active, sport = 'tennis' }) {
             </tr>
           </thead>
           <tbody>
-            {d.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-gray-400">No picks yet - {sport === 'tennis' ? "pick a winner on any upcoming match's page." : 'pick a winner under any upcoming match on the Live tab.'}</td></tr>}
+            {d.length === 0 && <tr><td colSpan={6} className="py-4 text-center text-gray-400">No picks yet - {sport === 'tennis' ? "pick a winner on any upcoming match's page." : sport === 'football' ? 'pick home, draw or away under any match before kick-off, or on its match page.' : 'pick a winner under any upcoming match on the Live tab.'}</td></tr>}
             {d.map((p) => {
               const x = pl(p)
               return (
@@ -1702,7 +1702,7 @@ export default function BettingAnalytics() {
               <button onClick={() => nav('/football/grades')}
                 className="py-1.5 rounded-none border border-amber-300 bg-white text-[11px] font-bold text-brand-600">Team grades ›</button>
             </div>
-            <div className="grid grid-cols-3 mt-2.5 rounded-md border border-amber-300 overflow-hidden">
+            <div className="grid grid-cols-4 mt-2.5 rounded-md border border-amber-300 overflow-hidden">
               {F_TABS.map(([k, l]) => (
                 <button key={k} onClick={() => setFtab(k)}
                   className={`py-1.5 text-[11px] font-bold ${ftab === k ? 'bg-brand-400 text-white' : 'bg-white text-gray-600'}`}>{l}</button>
@@ -1776,7 +1776,7 @@ export default function BettingAnalytics() {
       <div className="px-5 mt-4 max-w-2xl">
         {sport === 'football' && [...fOpened].map((k) => (
           <Pane key={`f-${k}`} hidden={k !== ftab} deps={`${k === ftab}`}>
-            <Safe what="this tab"><Football tab={k} active={k === ftab} /></Safe>
+            <Safe what="this tab">{k === 'picks' ? <MyPicks sport="football" active={k === ftab} /> : <Football tab={k} active={k === ftab} />}</Safe>
           </Pane>
         ))}
         {sport === 'hockey' && [...hOpened].map((k) => (

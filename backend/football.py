@@ -423,6 +423,34 @@ def window(days_back: int = 2, days_ahead: int = 7) -> list[dict]:
     return _hold(f"w{days_back}:{days_ahead}", 60 if live_now else 300, read)
 
 
+_finished: dict[int, dict] = {}
+
+
+def by_ids(ids: list[int]) -> dict[int, dict]:
+    """Matches by football-data id - for settling picks: one request for all
+    of them, finished ones kept for good, the rest asked again after 5 minutes."""
+    ids = sorted({int(i) for i in ids})
+    out = {i: _finished[i] for i in ids if i in _finished}
+    need = [i for i in ids if i not in _finished]
+    if need:
+        def read():
+            got = {}
+            for k in range(0, len(need), 50):
+                d = _api(f"/matches?ids={','.join(str(i) for i in need[k:k + 50])}")
+                for m in d.get("matches") or []:
+                    got[m["id"]] = _match(m)
+            return got
+        try:
+            got = _hold("ids:" + ",".join(map(str, need)), 300, read)
+        except Exception:
+            got = {}
+        for i, m in got.items():
+            if m["state"] == "finished":
+                _finished[i] = m
+            out[i] = m
+    return out
+
+
 def standings(comp: str) -> dict:
     def read():
         d = _api(f"/competitions/{comp}/standings")
