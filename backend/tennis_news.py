@@ -458,7 +458,16 @@ _BOX = re.compile(r"(article|story|content|body|post|entry|rich-?text)", re.I)
 _JUNK = re.compile(r"(sign up|subscribe|newsletter|follow us|cookie|advertis|download the|read more:|"
                    r"get sky sports|watch .* live on|click here|all rights reserved|^image:|^photo:|"
                    r"terms and conditions|privacy policy|share this|related:|^read next|^also read|^more:|"
-                   r"^want more from|preferred source|^published on\b|^updated on\b)", re.I)
+                   r"^want more from|preferred source|^published on\b|^updated on\b|^published\s*[-–:]|^updated\s*[-–:]|"
+                   # the Hindu's subscription panel and comment rules, set in every page
+                   r"active subscription|subscription benefits|products you'?ve access|help with your subscription|"
+                   r"comments have to be in english|commenting platform|vuukle|community guidelines|"
+                   r"complimentary subscriptions?|times of india subscription|^all comments$|"
+                   r"^[a-z]+ \d{1,2}, \d{4}\s*\|)", re.I)
+# Where a site marks the story's own text: preferred over a wider box that
+# also holds the page's panels (a short Hindu story lost to its subscription box)
+_BODY = re.compile(r"(articlebody|article-body|article__body|story-body|storybody|content-body|"
+                   r"entry-content|post-content|story-content)", re.I)
 # A box of links to other stories set in the article ("More ATP Tour News",
 # "Related", "Read more"): its heading and the headlines under it go
 _LINK_BOX = re.compile(r"^(more\b|related\b|read more|also read|latest\b|recommended|you may|you might|"
@@ -494,10 +503,10 @@ class _Reader(HTMLParser):
             return
         a = dict(attrs)
         box = None
-        if tag in ("article", "main") or (tag in ("div", "section") and _BOX.search(
-                f"{a.get('class') or ''} {a.get('id') or ''} {a.get('data-component') or ''}")):
+        marks = f"{a.get('class') or ''} {a.get('id') or ''} {a.get('data-component') or ''} {a.get('itemprop') or ''}"
+        if tag in ("article", "main") or (tag in ("div", "section") and _BOX.search(marks)):
             self.n += 1
-            box = f"{tag}{self.n}"
+            box = f"{'body:' if _BODY.search(marks) else ''}{tag}{self.n}"
         self.stack.append((tag, box))
         if tag in _SKIP:
             self.skip += 1
@@ -526,7 +535,74 @@ class _Reader(HTMLParser):
             self.block[1].append(data)
 
 
+_LD_RE = re.compile(r"""<script[^>]+application/ld\+json[^>]*>(.*?)</script>""", re.S | re.I)
+
+
+def _ld_body(page: str) -> str | None:
+    """The story's text as the page states it for search engines (JSON-LD
+    articleBody) - Economic Times keeps its story out of <p>s, but here."""
+    import json
+    best = None
+
+    def walk(x):
+        nonlocal best
+        if isinstance(x, dict):
+            b = x.get("articleBody")
+            if isinstance(b, str) and len(b) > len(best or ""):
+                best = b
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for raw in _LD_RE.findall(page or ""):
+        try:
+            walk(json.loads(raw.strip()))
+        except ValueError:
+            m = re.search(r'"articleBody"\s*:\s*"((?:[^"\\]|\\.)*)"', raw)
+            if m:
+                try:
+                    walk({"articleBody": json.loads(f'"{m.group(1)}"')})
+                except ValueError:
+                    pass
+    if not best:
+        return None
+    # tags out, line breaks kept (they're the paragraphs)
+    t = re.sub(r"<br\s*/?>|</p>", "\n", best, flags=re.I)
+    return html.unescape(re.sub(r"<[^>]+>", " ", t)).replace("\r", "")
+
+
+def _paragraphs(text: str) -> list[dict]:
+    """A run of text as paragraphs: its line breaks, and a sentence that runs
+    straight into the next ("Mumbai.The interaction") - how ET joins them."""
+    parts = re.split(r"\n+|(?<=[a-z0-9)][.!?])(?=[A-Z])|(?<=[.!?][\"”’])(?=[A-Z])", text)
+    out = []
+    for t in (" ".join(p.split()) for p in parts):
+        if len(t) >= 25 and not _JUNK.search(t):
+            out.append({"type": "p", "text": t})
+    return out
+
+
 def extract(page: str) -> list[dict]:
+    """The story's text: read from the page's paragraphs (_extract), or from
+    its stated articleBody when that holds much more (Economic Times)."""
+    body = _extract(page)
+    ld = _ld_body(page)
+    if not ld or len(ld) < 300:
+        return body
+    have = sum(len(b["text"]) for b in body if b["type"] == "p")
+    words = lambda t: set(re.findall(r"[a-z0-9]{3,}", t.lower()))
+    story = words(ld)                  # most of the story's words not on the page read: it missed the story
+    missed = bool(story) and len(story & words(" ".join(b["text"] for b in body))) < 0.5 * len(story)
+    if have < 0.6 * len(ld) or missed:
+        paras = _paragraphs(ld)
+        # one unbroken blob reads worse than the page's own paragraphs
+        if paras and (len(paras) >= 3 or have < 300 or missed):
+            return paras
+    return body
+
+
+def _extract(page: str) -> list[dict]:
     """The story's text from an article page: its paragraphs and sub-headings
     in order, boilerplate out. The story is the innermost box holding most
     of the page's paragraph text - so a story the site splits over several
@@ -547,6 +623,11 @@ def extract(page: str) -> list[dict]:
         return []
     top = max(by_box.values())
     best = max((b for b, n in by_box.items() if n >= 0.8 * top), key=lambda b: depth[b])
+    # the site's own story box, when it holds most of the text: the innermost such
+    marked = [b for b, n in by_box.items() if b.startswith("body:") and n >= 0.5 * top]
+    if marked and not best.startswith("body:"):
+        biggest = max(by_box[x] for x in marked)
+        best = max(marked, key=lambda b: (by_box[b] >= 0.8 * biggest, depth[b]))
     out, seen = [], set()
     in_links = False
     for boxes, kind, text in r.out:
@@ -569,6 +650,24 @@ def extract(page: str) -> list[dict]:
 
 
 _bodies: dict[int, list[dict]] = {}
+
+
+# Desks whose feed summary is the story's standfirst, set outside the story's
+# own box on the page (others' "summary" is a line from the middle, or a teaser)
+LEAD_SOURCES = {"The Hindu", "ThePrint", "ESPN", "The Guardian", "Hindustan Times"}
+
+
+def _with_lead(body: list[dict], summary: str | None, source: str | None = None) -> list[dict]:
+    """The feed's summary on top, when the story read from the page doesn't
+    open with it (The Hindu sets its summary outside the story's own box)."""
+    if source not in LEAD_SOURCES or not body or not summary or len(summary) < 60:
+        return body
+    words = lambda t: set(re.findall(r"[a-z0-9]{3,}", t.lower()))
+    want = words(summary)
+    opening = words(" ".join(b["text"] for b in body[:3]))
+    if not want or len(want & opening) >= 0.6 * len(want):
+        return body                    # the opening already says it
+    return [{"type": "p", "text": summary}] + body
 
 
 def article(db, news_id: int) -> dict | None:
@@ -596,6 +695,7 @@ def article(db, news_id: int) -> dict | None:
             if len(_bodies) > 300:
                 _bodies.pop(next(iter(_bodies)))
             _bodies[r.id] = body
+    body = _with_lead(body or [], r.summary, r.source)
     also = [{"source": d.source, "link": d.link} for d in db.query(TennisNews).filter(TennisNews.story == r.id)]
     return {"id": r.id, "sport": r.sport, "title": r.title, "source": r.source, "link": r.link, "image": r.image,
             "published": r.published.isoformat() if r.published else None, "summary": r.summary,
