@@ -48,6 +48,7 @@ class UserMeOut(UserOut):
     news_badminton: bool = True
     news_hockey: bool = True
     news_telecom: bool = True
+    news_politics: bool = False
     show_drinks: bool = True
     # The drinks side of the app - see models.User.full_access.
     has_full_access: bool = False
@@ -133,7 +134,7 @@ class SetDailySummary(BaseModel):
 
 
 class SetNewsAlerts(BaseModel):
-    sport: str          # "tennis" | "football" | "badminton" | "hockey" | "telecom"
+    sport: str          # "tennis" | "football" | "badminton" | "hockey" | "telecom" | "politics"
     enabled: bool
 
 

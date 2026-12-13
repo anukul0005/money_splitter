@@ -4,8 +4,8 @@ import { tennisNews } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
 
 const SEEN_KEY = 'tennisNewsSeen'
-const LABEL = { tennis: '🎾 Tennis', football: '⚽ Football', badminton: '🏸 Badminton', hockey: '🏑 Hockey', telecom: '📡 Telecom' }
-const ICON = { tennis: '🎾', football: '⚽', badminton: '🏸', hockey: '🏑', telecom: '📡' }
+const LABEL = { tennis: '🎾 Tennis', football: '⚽ Football', badminton: '🏸 Badminton', hockey: '🏑 Hockey', telecom: '📡 Telecom', politics: '🏛️ Politics' }
+const ICON = { tennis: '🎾', football: '⚽', badminton: '🏸', hockey: '🏑', telecom: '📡', politics: '🏛️' }
 
 // "12m ago", "3h ago", "2d ago"
 function ago(iso) {
@@ -63,13 +63,17 @@ export default function TennisNews() {
       </div>
 
       {(data.sports || []).length > 1 && <div className="flex bg-white border border-amber-200 rounded-lg p-0.5">
-        {[['', 'All'], ...data.sports.map((s) => [s, LABEL[s] || s])].map(([s, label]) => (
-          <button key={s || 'all'} onClick={() => pickSport(s)}
-            className={`flex-1 py-1.5 rounded-md text-xs font-black transition-colors ${
-              sport === s ? 'bg-brand-500 text-white' : 'text-gray-500'}`}>
-            {label}
-          </button>
-        ))}
+        {[['', 'All'], ...data.sports.map((s) => [s, LABEL[s] || s])].map(([s, label]) => {
+          // a phone fits seven sections only as icons; the names come back on a wider screen
+          const [icon, ...name] = label.split(' ')
+          return (
+            <button key={s || 'all'} onClick={() => pickSport(s)} title={name.join(' ') || label} aria-label={name.join(' ') || label}
+              className={`flex-1 min-w-0 py-1.5 rounded-md text-xs font-black transition-colors ${
+                sport === s ? 'bg-brand-500 text-white' : 'text-gray-500'}`}>
+              {s ? <>{icon}<span className="hidden sm:inline"> {name.join(' ')}</span></> : label}
+            </button>
+          )
+        })}
       </div>}
 
       <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 pb-1" style={{ scrollbarWidth: 'none' }}>

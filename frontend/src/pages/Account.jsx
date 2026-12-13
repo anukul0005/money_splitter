@@ -71,9 +71,9 @@ export default function Account() {
 
   // ── Nightly summary of yesterday's spending ──
   const [summaryOn, setSummaryOn]       = useState(false)
-  const [news, setNews]                 = useState({ tennis: true, football: true, badminton: true, hockey: true, telecom: true })
+  const [news, setNews]                 = useState({ tennis: true, football: true, badminton: true, hockey: true, telecom: true, politics: false })
   const newsOf = (u) => ({ tennis: u.news_tennis !== false, football: u.news_football !== false,
-    badminton: u.news_badminton !== false, hockey: u.news_hockey !== false, telecom: u.news_telecom !== false })
+    badminton: u.news_badminton !== false, hockey: u.news_hockey !== false, telecom: u.news_telecom !== false, politics: u.news_politics === true })
 
   const [newsErr, setNewsErr]           = useState('')
   const [summaryBusy, setSummaryBusy]   = useState(false)
@@ -651,7 +651,7 @@ export default function Account() {
             <p className="text-xs text-gray-500 leading-relaxed mt-1 mb-2">
               A notification with the headline when a new story lands in the news - each section on or off.
             </p>
-            {[['tennis', '🎾 Tennis'], ['football', '⚽ Football'], ['badminton', '🏸 Badminton'], ['hockey', '🏑 Hockey'], ['telecom', '📡 Telecom sector']].map(([k, label]) => (
+            {[['tennis', '🎾 Tennis'], ['football', '⚽ Football'], ['badminton', '🏸 Badminton'], ['hockey', '🏑 Hockey'], ['telecom', '📡 Telecom sector'], ['politics', '🏛️ Politics']].map(([k, label]) => (
               <div key={k} className="flex items-center justify-between py-2 border-b border-amber-100 last:border-0">
                 <span className="text-sm font-semibold text-gray-800">{label}</span>
                 <button type="button" role="switch" aria-checked={news[k]} onClick={() => toggleNews(k)}

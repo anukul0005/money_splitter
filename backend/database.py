@@ -261,6 +261,7 @@ _ADDED_COLUMNS = [
     ("users", "news_badminton", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("users", "news_hockey", "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("users", "news_telecom", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("users", "news_politics", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ("recipe_kitchens", "plan_json", "TEXT"),
     ("recipe_kitchens", "log_json", "TEXT"),
     ("recipe_kitchens", "weeks_json", "TEXT"),

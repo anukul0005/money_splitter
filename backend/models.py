@@ -71,6 +71,7 @@ class User(Base):
     news_badminton = Column(Boolean, nullable=False, default=True, server_default="true")     # for everyone
     news_hockey = Column(Boolean, nullable=False, default=True, server_default="true")        # for everyone
     news_telecom = Column(Boolean, nullable=False, default=True, server_default="true")       # telecom sector, for everyone
+    news_politics = Column(Boolean, nullable=False, default=False, server_default="false")   # politics: a busy desk - alerts off until switched on
     # An admin's own switch for the Drinks section of Recommend (Account page)
     show_drinks = Column(Boolean, nullable=False, default=True, server_default="true")
     # Take-home pay and when it lands - for the spending analysis ("does

@@ -1,5 +1,6 @@
-"""News - tennis, football, badminton and hockey headlines, and the telecom
-sector (ET Telecom, TelecomTalk, Mobile World Live, Light Reading), newest first.
+"""News - tennis, football, badminton and hockey headlines, the telecom
+sector (ET Telecom, TelecomTalk, Mobile World Live, Light Reading) and
+politics (Indian Express, ET, Mint, The Hindu; BBC, the Guardian), newest first.
 
 Read from the publishers' own RSS feeds (tennis: the Guardian, BBC Sport,
 Sky Sports, ESPN, Tennis365; football: the Guardian, ESPN; badminton:
@@ -62,9 +63,16 @@ FEEDS = [
     ("telecom", "TelecomTalk", "https://telecomtalk.info/feed/"),
     ("telecom", "Mobile World Live", "https://www.mobileworldlive.com/feed/"),
     ("telecom", "Light Reading", "https://www.lightreading.com/rss.xml"),
+    # politics: India's desks first, then the UK and US
+    ("politics", "Indian Express", "https://indianexpress.com/section/political-pulse/feed/"),
+    ("politics", "Economic Times", "https://economictimes.indiatimes.com/news/politics-and-nation/rssfeeds/1052732854.cms"),
+    ("politics", "Mint", "https://www.livemint.com/rss/politics"),
+    ("politics", "The Hindu", "https://www.thehindu.com/elections/feeder/default.rss"),
+    ("politics", "BBC News", "https://feeds.bbci.co.uk/news/politics/rss.xml"),
+    ("politics", "The Guardian", "https://www.theguardian.com/us-news/us-politics/rss"),
 ]
 # each news section and its icon (telecom isn't a sport, but rides the same reader)
-SPORTS = {"tennis": "🎾", "football": "⚽", "badminton": "🏸", "hockey": "🏑", "telecom": "📡"}
+SPORTS = {"tennis": "🎾", "football": "⚽", "badminton": "🏸", "hockey": "🏑", "telecom": "📡", "politics": "🏛️"}
 # Sports whose news - the page and the pushes - is for every app user, not
 # just the sports-section people (routers.tennis.ANALYTICS_USERS): all of them;
 # each person picks theirs with the switches in Account
@@ -86,7 +94,7 @@ REPEAT_WINDOW = timedelta(hours=12)   # a story about the same names as one noti
 _MEDIA = "{http://search.yahoo.com/mrss/}"
 _STOP = {"after", "with", "from", "that", "this", "have", "will", "into", "over", "about", "their", "says",
          "said", "what", "when", "they", "been", "were", "more", "than", "tennis", "open", "badminton", "hockey",
-         "telecom", "network", "networks", "mobile"}
+         "telecom", "network", "networks", "mobile", "politics", "political", "government", "minister"}
 
 _lock = threading.Lock()
 _last = 0.0
@@ -125,6 +133,9 @@ bwf atp wta itf fih hockey trophy league pro india indian british american spani
 indonesian malaysian thai australian canadian russian serbian swiss polish czech kazakh filipino
 monday tuesday wednesday thursday friday saturday sunday january february march april may june july august
 september october november december
+bjp congress aap tmc dmk party parties minister ministers chief government govt parliament lok sabha rajya assembly
+election elections poll polls opposition cabinet state states centre union president senate house labour tory tories
+conservative conservatives democrats republicans republican democratic
 """.split())
 
 
