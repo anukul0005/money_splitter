@@ -1,6 +1,6 @@
 """News - tennis, football, badminton and hockey headlines, the telecom
 sector (ET Telecom, TelecomTalk, Mobile World Live, Light Reading) and
-politics (Indian Express, ET, Mint, The Hindu; BBC, the Guardian), newest first.
+Indian politics (Indian Express, ET, News18, ThePrint, The Hindu), newest first.
 
 Read from the publishers' own RSS feeds (tennis: the Guardian, BBC Sport,
 Sky Sports, ESPN, Tennis365; football: the Guardian, ESPN; badminton:
@@ -63,13 +63,12 @@ FEEDS = [
     ("telecom", "TelecomTalk", "https://telecomtalk.info/feed/"),
     ("telecom", "Mobile World Live", "https://www.mobileworldlive.com/feed/"),
     ("telecom", "Light Reading", "https://www.lightreading.com/rss.xml"),
-    # politics: India's desks first, then the UK and US
+    # politics: Indian politics only (Mint's politics feed mixes in the world's - left out)
     ("politics", "Indian Express", "https://indianexpress.com/section/political-pulse/feed/"),
     ("politics", "Economic Times", "https://economictimes.indiatimes.com/news/politics-and-nation/rssfeeds/1052732854.cms"),
-    ("politics", "Mint", "https://www.livemint.com/rss/politics"),
+    ("politics", "News18", "https://www.news18.com/commonfeeds/v1/eng/rss/politics.xml"),
+    ("politics", "ThePrint", "https://theprint.in/category/politics/feed/"),
     ("politics", "The Hindu", "https://www.thehindu.com/elections/feeder/default.rss"),
-    ("politics", "BBC News", "https://feeds.bbci.co.uk/news/politics/rss.xml"),
-    ("politics", "The Guardian", "https://www.theguardian.com/us-news/us-politics/rss"),
 ]
 # each news section and its icon (telecom isn't a sport, but rides the same reader)
 SPORTS = {"tennis": "🎾", "football": "⚽", "badminton": "🏸", "hockey": "🏑", "telecom": "📡", "politics": "🏛️"}
@@ -134,8 +133,7 @@ indonesian malaysian thai australian canadian russian serbian swiss polish czech
 monday tuesday wednesday thursday friday saturday sunday january february march april may june july august
 september october november december
 bjp congress aap tmc dmk party parties minister ministers chief government govt parliament lok sabha rajya assembly
-election elections poll polls opposition cabinet state states centre union president senate house labour tory tories
-conservative conservatives democrats republicans republican democratic
+election elections poll polls opposition cabinet state states centre union president
 """.split())
 
 
@@ -540,6 +538,10 @@ def latest(db, limit: int = 80, source: str | None = None, sports: list[str] | N
         q = q.filter(TennisNews.source == source)
     if sports:
         q = q.filter(TennisNews.sport.in_(sports))
+    # a desk dropped from FEEDS drops off the page too (politics' world desks, Dec 2026)
+    from sqlalchemy import and_, not_
+    q = q.filter(not_(and_(TennisNews.sport == "politics",
+                           TennisNews.source.notin_([s for sp, s, _u in FEEDS if sp == "politics"]))))
     rows = q.order_by(TennisNews.published.desc()).limit(limit).all()
     also: dict[int, list] = {}
     if rows:
