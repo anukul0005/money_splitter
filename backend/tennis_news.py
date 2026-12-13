@@ -225,6 +225,63 @@ def _when(s: str | None) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
+_IMG_RE = re.compile(r"""<img[^>]+?src=["']([^"']+)["']""", re.I)
+_OG_RE = re.compile(r"""<meta[^>]+?(?:property|name)=["'](?:og:image|og:image:url|twitter:image)["'][^>]*>""", re.I)
+_CONTENT_RE = re.compile(r"""content=["']([^"']+)["']""", re.I)
+
+
+def _img_in(raw: str | None) -> str | None:
+    """The first real picture in a bit of html - not a 1x1 tracker or an icon."""
+    for src in _IMG_RE.findall(html.unescape(raw or "")):
+        if src.startswith("http") and not re.search(r"(pixel|tracker|feedburner|gravatar|emoji|1x1|spacer|\.gif)", src, re.I):
+            return src[:500]
+    return None
+
+
+def og_image(page: str) -> str | None:
+    """The picture a page offers for sharing (og:image / twitter:image)."""
+    for tag in _OG_RE.findall(page or ""):
+        m = _CONTENT_RE.search(tag)
+        if m and m.group(1).startswith("http"):
+            return html.unescape(m.group(1))[:500]
+    return None
+
+
+def _page_image(link: str) -> str | None:
+    try:
+        req = urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0 (compatible; Settle news reader)"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            head = r.read(400_000).decode(r.headers.get_content_charset() or "utf-8", "replace")
+        return og_image(head)
+    except Exception:
+        return None
+
+
+_img_tried: set[int] = set()     # stories whose page was looked at for a picture, this run of the app
+IMG_EACH = 80                    # pages looked at per read of the feeds
+
+
+def fill_images(db) -> int:
+    """Stories of the last week with no picture in their feed: the one their
+    own page offers (og:image) - a few pages at a time, each tried once."""
+    from concurrent.futures import ThreadPoolExecutor
+    from models import TennisNews
+    since = datetime.now(timezone.utc) - MAX_AGE
+    rows = [r for r in db.query(TennisNews).filter(TennisNews.image.is_(None), TennisNews.published >= since)
+            .order_by(TennisNews.published.desc()).limit(IMG_EACH * 3).all() if r.id not in _img_tried][:IMG_EACH]
+    if not rows:
+        return 0
+    _img_tried.update(r.id for r in rows)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        found = list(ex.map(lambda r: _page_image(r.link), rows))
+    n = 0
+    for r, img in zip(rows, found):
+        if img:
+            r.image, n = img, n + 1
+    db.commit()
+    return n
+
+
 def parse(source: str, xml: bytes, sport: str = "tennis") -> list[dict]:
     """A feed's items: {sport, source, title, link, published, summary, image}."""
     out = []
@@ -245,6 +302,12 @@ def parse(source: str, xml: bytes, sport: str = "tennis") -> list[dict]:
                     w = int(el.get("width") or 0)
                     if image is None or w > image[1]:
                         image = (url, w)
+        if image is None:              # some feeds carry the picture only in the item's html
+            for raw in (it.findtext("{http://purl.org/rss/1.0/modules/content/}encoded"), it.findtext("description")):
+                src = _img_in(raw)
+                if src:
+                    image = (src, 0)
+                    break
         out.append({"sport": sport, "source": source, "title": title[:300], "link": link[:500],
                     "published": _when(it.findtext("pubDate")),
                     "summary": _text(it.findtext("description"))[:400] or None,
@@ -308,6 +371,10 @@ def refresh() -> int:
                 for r in new:
                     r.notified = True
                 db.commit()
+            try:
+                fill_images(db)
+            except Exception as e:
+                print(f"[tennis-news] pictures: {e}")
             return len(new)
         finally:
             db.close()
@@ -517,7 +584,11 @@ def article(db, news_id: int) -> dict | None:
             req = urllib.request.Request(r.link, headers={"User-Agent": "Mozilla/5.0 (compatible; Settle reader)"})
             with urllib.request.urlopen(req, timeout=20) as resp:
                 charset = resp.headers.get_content_charset() or "utf-8"
-                body = extract(resp.read().decode(charset, "replace"))
+                page = resp.read().decode(charset, "replace")
+                body = extract(page)
+            if not r.image and og_image(page):
+                r.image = og_image(page)
+                db.commit()
         except Exception as e:
             print(f"[tennis-news] article {r.id}: {e}")
             body = []
@@ -546,7 +617,8 @@ def latest(db, limit: int = 80, source: str | None = None, sports: list[str] | N
     also: dict[int, list] = {}
     if rows:
         for d in db.query(TennisNews).filter(TennisNews.story.in_([r.id for r in rows])).all():
-            also.setdefault(d.story, []).append({"source": d.source, "link": d.link})
+            also.setdefault(d.story, []).append({"source": d.source, "link": d.link, "image": d.image})
     return [{"id": r.id, "sport": r.sport, "title": r.title, "headline": headline(r.title), "link": r.link, "source": r.source,
              "published": r.published.isoformat() if r.published else None, "summary": r.summary,
-             "image": r.image, "also": also.get(r.id, [])} for r in rows]
+             "image": r.image or next((a["image"] for a in also.get(r.id, []) if a["image"]), None),
+             "also": [{"source": a["source"], "link": a["link"]} for a in also.get(r.id, [])]} for r in rows]
