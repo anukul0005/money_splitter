@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { badmintonLive, footballLive, hockeyLive, tennisLive } from '../api'
+import { badmintonLive, badmintonTournaments, footballLive, hockeyLive, tennisLive } from '../api'
 import { MyPicks, Patterns, Players as TennisPlayers, Results as TennisResults, Safe, SetStats, liveLink, matchLink } from './BettingAnalytics'
-import Badminton, { B_TABS, bMatchLink } from './Badminton'
+import Badminton, { B_TABS, ComingUp, bMatchLink } from './Badminton'
 import Hockey, { H_TABS } from './Hockey'
 import Football from './Football'
 import { fMatchLink } from './FootballMatch'
@@ -17,7 +17,7 @@ import { hasBetAccess, useUser } from '../UserContext'
 export const SPORTS = [
   ['tennis', '🎾', 'Tennis'], ['badminton', '🏸', 'Badminton'], ['hockey', '🏑', 'Hockey'], ['football', '⚽', 'Football'],
 ]
-const WITHIN = [['all', 'All'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [360, '6 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow']]
+const WITHIN = [['all', 'All'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [360, '6 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', '2+ days']]
 const B_EVENT = { MS: '', WS: 'Women', MD: 'Doubles', WD: 'Women. Doubles', XD: 'Mixed' }
 const F_COMP = { PL: 'Premier League', PD: 'LaLiga', SA: 'Serie A', BL1: 'Bundesliga', FL1: 'Ligue 1', CL: 'Champions League',
   ISL: 'Indian Super League', NT: 'Internationals', WC: 'World Cup', EC: 'Euro' }
@@ -89,6 +89,7 @@ export function fits(m, within, now) {
   if (within === 'all') return true
   if (within === 'today') return m.start.toDateString() === now.toDateString()
   if (within === 'tomorrow') return m.start.toDateString() === new Date(now.getTime() + 864e5).toDateString()
+  if (within === 'later') return mins > 2 * 24 * 60
   return mins <= within
 }
 
@@ -224,6 +225,12 @@ export default function Sports() {
     return { k, icon, label, loading: raw === undefined, error: raw === 'error', rows: shown }
   }), [data, mode, within, now, fav])
   const showing = bySport.filter((s) => s.k === sport)
+  // Badminton's tournaments still to start - in Pre-match under All and 2+ days
+  const [bComing, setBComing] = useState(null)
+  const showComing = sport === 'badminton' && mode === 'pre' && (within === 'all' || within === 'later')
+  useEffect(() => {
+    if (showComing && bComing == null) badmintonTournaments(0).then((r) => setBComing(r.data.upcoming || [])).catch(() => setBComing([]))
+  }, [showComing, bComing])
   const loading = bySport.some((s) => s.loading)
 
   return (
@@ -276,7 +283,7 @@ export default function Sports() {
         {mode !== 'stats' && showing.filter((s) => s.rows.length || sport === s.k).map((s) => (
           <section key={s.k}>
             <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1"><span className="text-base">{s.icon}</span>{s.label}</p>
-            {!s.rows.length && (
+            {!s.rows.length && !(showComing && bComing?.length) && (
               <p className="card text-xs text-gray-400">{s.loading ? 'Loading…' : mode === 'live' ? 'Nothing being played right now.' : 'Nothing starts in that time.'}</p>
             )}
             {s.rows.length > 0 && <div className="card py-0">
@@ -284,6 +291,7 @@ export default function Sports() {
                 <Competition key={r.key} row={r} fav={fav.has(r.key)} onFav={() => toggleFav(r.key)} live={mode === 'live'} mode={mode} within={within} />
               ))}
             </div>}
+            {showComing && <div className={s.rows.length ? 'mt-3' : ''}><ComingUp list={bComing} /></div>}
           </section>
         ))}
         {mode !== 'stats' && loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.loading).map((s) => s.label).join(', ')}…</p>}

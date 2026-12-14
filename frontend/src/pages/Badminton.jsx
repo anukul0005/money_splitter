@@ -283,8 +283,8 @@ function Tournament({ id, onBack, onPlayer, event }) {
   )
 }
 
-/** Tournaments still to start, soonest first. */
-function ComingUp({ list }) {
+/** Tournaments still to start, soonest first (shown in Championships' Pre-match). */
+export function ComingUp({ list }) {
   if (!list?.length) return null
   const today = new Date(new Date().toDateString())
   const inDays = (iso) => Math.round((new Date(`${iso}T00:00:00`) - today) / 86400000)
@@ -377,7 +377,6 @@ function Results({ onPlayer, sum, event }) {
       <div className="space-y-3">
         {toggle}
         <ByDate onPlayer={onPlayer} onTournament={setOpen} event={event} />
-        <ComingUp list={d?.upcoming} />
       </div>
     )
   }

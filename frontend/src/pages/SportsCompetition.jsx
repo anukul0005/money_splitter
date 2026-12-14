@@ -34,7 +34,7 @@ export default function SportsCompetition() {
   const soon = (row?.matches || []).filter((m) => fits(m, within, now)).sort((a, b) => a.start - b.start)
   const later = (row?.matches || []).filter((m) => m.state === 'upcoming' && !soon.includes(m)).sort((a, b) => (a.start || 0) - (b.start || 0))
   const toggleFav = () => setFav((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); saveFav(n); return n })
-  const withinLabel = within === 'all' ? null : within === 'today' ? 'Today' : within === 'tomorrow' ? 'Tomorrow' : within < 60 ? `In ${within} minutes` : `In ${within / 60} hour${within === 60 ? '' : 's'}`
+  const withinLabel = within === 'all' ? null : within === 'today' ? 'Today' : within === 'tomorrow' ? 'Tomorrow' : within === 'later' ? 'In 2+ days' : within < 60 ? `In ${within} minutes` : `In ${within / 60} hour${within === 60 ? '' : 's'}`
 
   const list = (title, ms) => ms.length > 0 && (
     <section>
