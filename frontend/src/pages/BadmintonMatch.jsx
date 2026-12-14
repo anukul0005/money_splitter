@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { badmintonGame, badmintonLive, badmintonModel } from '../api'
-import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
-import { CardHead, Detail, EVENT, Match, ROUND, Side, Tile, fmtDate } from './Badminton'
+import { badmintonGame, badmintonLive, badmintonModel, sportPick } from '../api'
+import { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
+import { Crest, TeamFlag } from '../components/Flags'
+import { Detail, EVENT, Match, ROUND, fmtDate } from './Badminton'
 
 /**
  * /betting/badminton-match - one badminton match on a page of its own, as
@@ -11,29 +12,197 @@ import { CardHead, Detail, EVENT, Match, ROUND, Side, Tile, fmtDate } from './Ba
  * (routers/badminton.py game).
  */
 const short = (side) => side.players.map((p) => p.name.split(' ').slice(-1)[0]).join('/')
+const TABS = [['details', 'Details'], ['stats', 'Statistics'], ['h2h', 'H2H'], ['odds', 'Odds']]
+const startOf = (m) => (m.time_utc ? new Date(`${m.time_utc.replace(' ', 'T')}Z`) : m.day ? new Date(`${m.day}T00:00:00`) : null)
 
-function Form({ f, side }) {
+/** One side on the dark header: the flag in a square, then the player(s). */
+function HeadSide({ side, dim, onPlayer }) {
   return (
-    <div className="card py-2">
-      <div className="flex items-center gap-2 mb-1">
-        <p className="flex-1 text-xs font-black text-gray-800 truncate">{short(side)} - last {f.results.length}</p>
-        <span className="text-xs font-bold tabular-nums">{f.w}–{f.l}</span>
-      </div>
-      <div className="flex gap-0.5 mb-1">
-        {f.results.map((r, i) => (
-          <span key={i} className={`w-5 h-5 rounded-sm text-[10px] font-black flex items-center justify-center ${r === 'W' ? 'bg-green-100 text-green-700' : 'bg-red-50 text-red-600'}`}>{r}</span>
+    <div className="flex-1 min-w-0 flex flex-col items-center gap-2 text-center">
+      <Crest code={side.country} />
+      <div className={`text-[13px] font-black leading-tight ${dim ? 'text-white/50' : 'text-white'}`}>
+        {side.players.map((p, i) => (
+          <button key={i} onClick={() => p.id && onPlayer(p.id)} className="block w-full truncate">{p.name}</button>
         ))}
+        {side.seed && <span className="block text-[10px] font-bold text-white/50">seed {side.seed}</span>}
       </div>
-      {f.matches.map((m) => <Match key={m.id} m={m} showWhen showEvent />)}
-      {f.matches.length === 0 && <p className="text-xs text-gray-400 py-1">Nothing on file before this.</p>}
+    </div>
+  )
+}
+
+function Header({ m, tm, onBack, onPlayer }) {
+  const st = startOf(m)
+  const won = [0, 0]
+  ;(m.games || []).forEach(([a, b], k) => { if (m.state !== 'live' || k < m.games.length - 1) { if (a > b) won[0] += 1; else if (b > a) won[1] += 1 } })
+  const pill = st ? st.toLocaleString('en-IN', m.time_utc ? { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }
+    : { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+  return (
+    <div className="bg-field-950 text-white px-5 pt-10 md:pt-6 pb-5">
+      <button onClick={onBack} className="text-xs font-bold text-white/60 mb-3">← Back</button>
+      {pill && <p className="mx-auto w-fit text-[11px] font-bold text-white/80 bg-white/10 rounded-full px-3 py-1 mb-3">{pill}</p>}
+      <div className="flex items-center gap-3">
+        <HeadSide side={m.side1} dim={m.state === 'finished' && m.winner === 2} onPlayer={onPlayer} />
+        <div className="w-24 shrink-0 text-center">
+          {m.state === 'upcoming' ? (
+            <p className="text-xl font-black text-white/80">vs</p>
+          ) : (
+            <>
+              <p className="text-4xl font-black tabular-nums leading-none">{won[0]} – {won[1]}</p>
+              <p className={`text-[11px] font-black mt-1.5 ${m.state === 'live' ? 'text-red-400' : 'text-white/60'}`}>
+                {m.state === 'live' ? '● LIVE' : 'Finished'}
+              </p>
+            </>
+          )}
+        </div>
+        <HeadSide side={m.side2} dim={m.state === 'finished' && m.winner === 1} onPlayer={onPlayer} />
+      </div>
+      <p className="text-[10px] text-white/50 text-center mt-3">
+        {tm?.name || m.tournament}{m.event ? ` · ${EVENT[m.event] || m.event}` : ''}{m.round ? ` · ${ROUND[m.round] || m.round}` : ''}
+      </p>
+    </div>
+  )
+}
+
+/** The games, set by set, as a small table. */
+function Games({ m }) {
+  if (!m.games?.length) return null
+  const cols = Math.max(3, m.games.length)
+  return (
+    <div className="card">
+      <div className="grid text-center text-[11px] font-bold text-gray-400 border-b border-gray-100 pb-1.5" style={{ gridTemplateColumns: `minmax(0,1.4fr) repeat(${cols}, minmax(0,1fr))` }}>
+        <span />
+        {Array.from({ length: cols }, (_, k) => <span key={k}>{['1st', '2nd', '3rd', '4th', '5th'][k]}</span>)}
+      </div>
+      {[m.side1, m.side2].map((s, i) => (
+        <div key={i} className="grid items-center text-center py-1.5" style={{ gridTemplateColumns: `minmax(0,1.4fr) repeat(${cols}, minmax(0,1fr))` }}>
+          <span className="flex items-center gap-1.5 text-left text-[11px] font-bold text-gray-700 truncate"><TeamFlag code={s.country} />{short(s)}</span>
+          {Array.from({ length: cols }, (_, k) => {
+            const g = m.games[k]
+            if (!g) return <span key={k} />
+            const mine = g[i], theirs = g[1 - i]
+            const now = m.state === 'live' && k === m.games.length - 1
+            return <span key={k} className={`text-base tabular-nums ${now ? 'text-red-600 font-black' : mine > theirs ? 'font-black text-gray-900' : 'text-gray-400'}`}>{mine}</span>
+          })}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Who will win: two big buttons - the same pick as on Championships' lists. */
+function WhoWins({ m, mkey, pick, onSaved }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const st = startOf(m)
+  const open = m.state === 'upcoming' && !!m.time_utc && st > new Date()
+  if (!open && !pick) return null
+  const save = (side) => {
+    setBusy(true); setErr('')
+    sportPick({ sport: 'badminton', key: mkey, side }).then((r) => onSaved(r.data))
+      .catch((e) => setErr(e?.response?.data?.detail || "Couldn't save"))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="card space-y-3">
+      <div>
+        <p className="text-sm font-black text-gray-900">Who will win?</p>
+        <p className="text-[11px] text-gray-400">{open ? 'Your pick goes to My picks' : 'Picks closed at the start'}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {[m.side1, m.side2].map((s, i) => {
+          const mine = pick?.side === i + 1
+          return (
+            <button key={i} disabled={!open || busy} onClick={() => save(i + 1)}
+              className={`h-11 border-2 text-[13px] font-black truncate px-2 flex items-center justify-center gap-1.5 ${mine ? 'bg-brand-400 border-brand-400 text-white' : 'bg-white border-amber-300 text-gray-800'} disabled:opacity-80`}>
+              {mine ? '✓ ' : <TeamFlag code={s.country} />}{short(s)}
+            </button>
+          )
+        })}
+      </div>
+      {err && <p className="text-[11px] text-red-600">{err}</p>}
+    </div>
+  )
+}
+
+/** The head-to-head: wins each, then the meetings as chips (or the full list). */
+function H2H({ m, h2h, full, onPlayer }) {
+  const singles = m.side1.players.length === 1
+  if (full) {
+    return (
+      <div className="card py-2">
+        <p className="text-xs font-black text-gray-800 mb-1">Head-to-head{singles ? '' : ' (as these pairs)'}</p>
+        {h2h.matches.map((x) => <Match key={x.id} m={x} onPlayer={onPlayer} showWhen showEvent />)}
+        {h2h.matches.length === 0 && <p className="text-xs text-gray-400 py-1">They haven't met in BWF matches since 2018.</p>}
+      </div>
+    )
+  }
+  const sideOf = (x) => (x.side1.players.some((p) => p.id && p.id === m.side1.players[0]?.id) ? 1 : 2)
+  return (
+    <div className="card space-y-3">
+      <p className="text-sm font-black text-gray-900 text-center">Pre-game H2H</p>
+      <div className="flex items-center justify-center gap-4">
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500"><TeamFlag code={m.side1.country} />{short(m.side1)}</span>
+        <span className="text-2xl font-black tabular-nums">{h2h.wins[0]}</span>
+        <span className="text-gray-300">|</span>
+        <span className="text-2xl font-black tabular-nums">{h2h.wins[1]}</span>
+        <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500">{short(m.side2)}<TeamFlag code={m.side2.country} /></span>
+      </div>
+      {h2h.matches.length === 0 && <p className="text-[11px] text-gray-400 text-center">They haven't met in BWF matches since 2018.</p>}
+      {h2h.matches.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+          {h2h.matches.slice(0, 8).map((x) => {
+            const flip = sideOf(x) === 2                   // shown from this match's side 1 first
+            const g = (x.games || []).map(([a, b]) => (flip ? [b, a] : [a, b]))
+            const w = x.winner ? (flip ? 3 - x.winner : x.winner) : 0
+            return (
+              <div key={x.id} className="shrink-0 bg-amber-50 border border-amber-100 px-3 py-2 text-center">
+                <p className="text-[12px] font-black tabular-nums whitespace-nowrap">
+                  <span className={w === 1 ? 'text-gray-900' : 'text-gray-400'}>{short(m.side1)}</span>
+                  {' '}{g.filter(([a, b]) => a > b).length}–{g.filter(([a, b]) => b > a).length}{' '}
+                  <span className={w === 2 ? 'text-gray-900' : 'text-gray-400'}>{short(m.side2)}</span>
+                </p>
+                <p className="text-[9px] text-gray-400 whitespace-nowrap">{fmtDate(x.day)}{x.tournament ? ` · ${x.tournament}` : ''}</p>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Both sides' last results going in, side by side. */
+function FormCard({ m, form }) {
+  return (
+    <div className="card space-y-3">
+      <p className="text-sm font-black text-gray-900 text-center">Form</p>
+      <div className="flex gap-4">
+        {form.map((f, i) => {
+          const s = i ? m.side2 : m.side1
+          return (
+            <div key={i} className="flex-1 min-w-0 space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-black text-gray-700 truncate"><TeamFlag code={s.country} />{short(s)} · {f.w}–{f.l}</p>
+              <div className="flex flex-wrap gap-0.5">
+                {f.results.map((r, k) => (
+                  <span key={k} className={`w-5 h-5 text-[10px] font-black flex items-center justify-center text-white ${r === 'W' ? 'bg-green-600' : 'bg-red-600'}`}>{r}</span>
+                ))}
+              </div>
+              {f.results.length === 0 && <p className="text-[10px] text-gray-400">Nothing on file before this.</p>}
+            </div>
+          )
+        })}
+      </div>
+      <p className="text-[10px] text-gray-400">Last matches going in, newest first.</p>
     </div>
   )
 }
 
 export default function BadmintonMatch() {
   const nav = useNavigate()
-  const [q] = useSearchParams()
+  const [q, setQ] = useSearchParams()
   const t = q.get('t'), code = q.get('code')
+  const tab = q.get('tab') || 'details'
+  const setTab = (v) => setQ((p) => { const x = new URLSearchParams(p); x.set('tab', v); return x }, { replace: true })
   const [d, setD] = useState(null)
   const [live, setLive] = useState(null)
   useEffect(() => {
@@ -57,66 +226,79 @@ export default function BadmintonMatch() {
   // My pick of the winner - the same one as on Championships' lists (by the live feed's match id)
   const [picks, setPick] = useSportPicks('badminton', !!on)
   const onPlayer = (pid) => nav(`/betting?sport=badminton&btab=players&bp=${pid}`)
-  if (!d) return <p className="text-xs text-gray-400 text-center py-16">Loading…</p>
-  if (d.error) {
+  const back = () => (window.history.length > 1 ? nav(-1) : nav('/sports'))
+  if (!d || d.error) {
     return (
-      <div className="px-5 pt-10">
-        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
-        <p className="text-sm text-red-600 text-center py-10">Couldn't find this match.</p>
+      <div className="pb-28">
+        <div className="bg-field-950 px-5 pt-10 pb-5"><button onClick={back} className="text-xs font-bold text-white/60">← Back</button></div>
+        <p className={`text-sm text-center py-10 ${d?.error ? 'text-red-600' : 'text-gray-400'}`}>{d?.error ? "Couldn't find this match." : 'Loading…'}</p>
       </div>
     )
   }
   const m = live ? { ...d.match, ...live, tournament: d.match.tournament } : d.match
   const tm = d.tournament
-  const singles = m.side1.players.length === 1
   return (
     <div className="pb-28 md:pb-10">
-      <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
-        <div className="flex items-center gap-2">
-          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-field-950 text-white tracking-wider">{m.event}</span>
-          <h1 className="text-lg font-black tracking-tight flex-1 min-w-0 truncate">{tm?.name || m.tournament || 'Match'}</h1>
-        </div>
-        <p className="text-[11px] text-gray-400 mt-0.5">
-          {EVENT[m.event] || m.event} · {ROUND[m.round] || m.round || ''}{m.day ? ` · ${fmtDate(m.day)}` : ''}
-        </p>
+      <Header m={m} tm={tm} onBack={back} onPlayer={onPlayer} />
+      <div className="grid grid-cols-4 bg-field-950 border-t border-white/10">
+        {TABS.map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className={`py-2.5 text-[12px] font-black border-b-2 ${tab === k ? 'text-white border-brand-400' : 'text-white/50 border-transparent'}`}>{l}</button>
+        ))}
       </div>
-
-      <div className="px-5 pt-4 space-y-3">
-        <div className="card p-0 overflow-hidden">
-          <CardHead title={m.state === 'live' ? 'Live' : m.state === 'upcoming' ? 'Coming up' : 'Result'}
-            sub={tm?.category?.replace('HSBC BWF World Tour ', '')} logo={tm?.logo} />
-          <div className="px-4 py-3 space-y-1" onClick={(e) => e.stopPropagation()}>
-            <Side side={m.side1} no={1} m={m} onPlayer={onPlayer} />
-            <Side side={m.side2} no={2} m={m} onPlayer={onPlayer} />
-            {m.state !== 'upcoming' && <Detail m={m} />}
-          </div>
-          {live && picks && m.side1.players[0]?.name !== 'TBD' && m.side2.players[0]?.name !== 'TBD' && (
-            <div className="px-4 pb-3 -ml-9 border-t border-amber-100 pt-2">
-              <SportPick sport="badminton" mkey={String(live.id)} pick={picks[String(live.id)]} onSaved={setPick} model={m.model?.odds}
-                upcoming={m.state === 'upcoming' && !!m.time_utc && new Date(`${m.time_utc.replace(' ', 'T')}Z`) > new Date()}
-                names={[m.side1, m.side2].map((x) => x.players.map((p) => p.name).join(' / '))} />
+      <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-3">
+        {tab === 'details' && (
+          <>
+            <div className="card flex items-center gap-2 text-[12px]">
+              {tm?.logo ? <img src={tm.logo} alt="" className="w-7 h-7 object-contain" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : <span className="text-base">🏸</span>}
+              <span className="flex-1 min-w-0">
+                <span className="block font-bold text-gray-800 truncate">{tm?.name || m.tournament}</span>
+                <span className="block text-[10px] text-gray-400 truncate">
+                  {[EVENT[m.event] || m.event, ROUND[m.round] || m.round, tm?.category?.replace(/^(HSBC )?BWF (World )?Tour (?=Super)/, '')].filter(Boolean).join(' · ')}
+                </span>
+              </span>
             </div>
-          )}
-        </div>
-
-        {m.model && <OurOdds m={m} />}
-
-        <div className="flex flex-wrap gap-2">
-          <Tile label="Head-to-head" value={`${d.h2h.wins[0]}–${d.h2h.wins[1]}`} sub={`${short(m.side1)} first`} />
-          {d.form.map((f, i) => (
-            <Tile key={i} label={`${short(i ? m.side2 : m.side1)} last ${f.results.length}`} value={`${f.w}–${f.l}`}
-              sub={f.w + f.l ? `${Math.round((100 * f.w) / (f.w + f.l))}% won` : null} />
-          ))}
-        </div>
-
-        <div className="card py-2">
-          <p className="text-xs font-black text-gray-800 mb-1">Head-to-head{singles ? '' : ' (as these pairs)'}</p>
-          {d.h2h.matches.map((x) => <Match key={x.id} m={x} onPlayer={onPlayer} showWhen showEvent />)}
-          {d.h2h.matches.length === 0 && <p className="text-xs text-gray-400 py-1">They haven't met in BWF matches since 2018.</p>}
-        </div>
-
-        {d.form.map((f, i) => <Form key={i} f={f} side={i ? m.side2 : m.side1} />)}
+            <Games m={m} />
+            {m.model && (
+              <div className="card space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <p className="text-sm font-black text-gray-900">{m.state === 'finished' ? 'Our odds before the match' : 'Full-time'}</p>
+                  <button onClick={() => setTab('odds')} className="text-[10px] font-bold text-brand-600">more ›</button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[m.side1, m.side2].map((s, i) => (
+                    <div key={i} className="border border-amber-200 px-3 py-2 flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 truncate"><TeamFlag code={s.country} />{short(s)}</span>
+                      <span className="text-base font-black tabular-nums text-gray-900">{m.model.odds[i].toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {live && picks && m.side1.players[0]?.name !== 'TBD' && m.side2.players[0]?.name !== 'TBD' && (
+              <WhoWins m={m} mkey={String(live.id)} pick={picks[String(live.id)]} onSaved={setPick} />
+            )}
+            <H2H m={m} h2h={d.h2h} onPlayer={onPlayer} />
+            <FormCard m={m} form={d.form} />
+          </>
+        )}
+        {tab === 'stats' && (
+          m.state === 'upcoming' ? <p className="card text-[11px] text-gray-400">The numbers come in once it starts.</p>
+            : <div className="card py-2"><Detail m={m} /></div>
+        )}
+        {tab === 'h2h' && (
+          <>
+            <H2H m={m} h2h={d.h2h} full onPlayer={onPlayer} />
+            {d.form.map((f, i) => (
+              <div key={i} className="card py-2">
+                <p className="flex items-center gap-1.5 text-xs font-black text-gray-800 mb-1"><TeamFlag code={(i ? m.side2 : m.side1).country} />{short(i ? m.side2 : m.side1)} - last {f.results.length}</p>
+                {f.matches.map((x) => <Match key={x.id} m={x} showWhen showEvent />)}
+                {f.matches.length === 0 && <p className="text-xs text-gray-400 py-1">Nothing on file before this.</p>}
+              </div>
+            ))}
+          </>
+        )}
+        {tab === 'odds' && (m.model ? <OurOdds m={m} /> : <p className="card text-[11px] text-gray-400">No model price for this match.</p>)}
       </div>
     </div>
   )

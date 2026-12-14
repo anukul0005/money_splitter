@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import RankingList, { RankingSwitch } from '../components/RankingList'
 import DatePicker from '../components/DatePicker'
+import { TeamFlag } from '../components/Flags'
 import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { SuggestTag, useSuggestions } from '../components/Suggest'
 import {
@@ -33,7 +34,11 @@ const fmtUtc = (s) => {
     : { weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
 }
 function Flag({ ioc }) {
-  return <span className="inline-block w-8 text-[9px] font-bold text-gray-400 tracking-wider">{ioc || ''}</span>
+  return (
+    <span className="w-12 shrink-0 flex items-center gap-1 text-[9px] font-bold text-gray-400 tracking-wider">
+      <TeamFlag code={ioc} className="w-4 h-3" />{ioc || ''}
+    </span>
+  )
 }
 const names = (side) => side.players.map((p) => p.name).join(' / ')
 const pct = (w, l) => (w + l ? Math.round((100 * w) / (w + l)) : null)

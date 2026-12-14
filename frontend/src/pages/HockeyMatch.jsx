@@ -4,7 +4,7 @@ import { hockeyMatch, sportPick } from '../api'
 import { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { Table } from './Hockey'
 import { fmtDate } from './Badminton'
-import { flagUrl } from '../utils/flags'
+import { Crest, TeamFlag } from '../components/Flags'
 
 /**
  * /hockey/match?s=<series>&m=<match> - one field-hockey match on a page of its
@@ -26,33 +26,13 @@ const kickoff = (iso) => {
   return [d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }), day]
 }
 
-/** A team's badge: its country's flag in a circle - or its code, when there's no flag. */
-function Crest({ t, size = 'w-14 h-14 text-sm' }) {
-  const [bad, setBad] = useState(false)
-  const url = flagUrl(t?.code, t?.name)
-  return (
-    <span className={`${size} rounded-full bg-white/10 border-2 border-white/30 flex items-center justify-center font-black tracking-wider shrink-0 overflow-hidden`}>
-      {url && !bad ? <img src={url} alt={t?.code || ''} className="w-full h-full object-cover" onError={() => setBad(true)} />
-        : t?.code || (t?.name || '?').slice(0, 3).toUpperCase()}
-    </span>
-  )
-}
-
-/** A small flag beside a code or name, in the cards. */
-export function TeamFlag({ code, name, className = 'w-5 h-3.5' }) {
-  const [bad, setBad] = useState(false)
-  const url = flagUrl(code, name)
-  if (!url || bad) return null
-  return <img src={url} alt="" className={`${className} object-cover inline-block shrink-0 border border-gray-200`} onError={() => setBad(true)} />
-}
-
 function Header({ m, event, onBack }) {
   const [time, day] = kickoff(m.start)
   const live = m.state === 'live'
   const done = m.state === 'finished'
   const side = (t, no) => (
     <div className="flex-1 min-w-0 flex flex-col items-center gap-2 text-center">
-      <Crest t={t} />
+      <Crest code={t.code} name={t.name} />
       <p className={`text-[13px] font-black leading-tight ${done && m.winner && m.winner !== no ? 'text-white/50' : 'text-white'}`}>{t.name}</p>
     </div>
   )
