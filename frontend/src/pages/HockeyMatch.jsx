@@ -4,6 +4,7 @@ import { hockeyMatch, sportPick } from '../api'
 import { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { Table } from './Hockey'
 import { fmtDate } from './Badminton'
+import { flagUrl } from '../utils/flags'
 
 /**
  * /hockey/match?s=<series>&m=<match> - one field-hockey match on a page of its
@@ -25,13 +26,24 @@ const kickoff = (iso) => {
   return [d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }), day]
 }
 
-/** A team's badge: its three-letter code in a circle. */
+/** A team's badge: its country's flag in a circle - or its code, when there's no flag. */
 function Crest({ t, size = 'w-14 h-14 text-sm' }) {
+  const [bad, setBad] = useState(false)
+  const url = flagUrl(t?.code, t?.name)
   return (
-    <span className={`${size} rounded-full bg-white/10 border-2 border-white/30 flex items-center justify-center font-black tracking-wider shrink-0`}>
-      {t?.code || (t?.name || '?').slice(0, 3).toUpperCase()}
+    <span className={`${size} rounded-full bg-white/10 border-2 border-white/30 flex items-center justify-center font-black tracking-wider shrink-0 overflow-hidden`}>
+      {url && !bad ? <img src={url} alt={t?.code || ''} className="w-full h-full object-cover" onError={() => setBad(true)} />
+        : t?.code || (t?.name || '?').slice(0, 3).toUpperCase()}
     </span>
   )
+}
+
+/** A small flag beside a code or name, in the cards. */
+export function TeamFlag({ code, name, className = 'w-5 h-3.5' }) {
+  const [bad, setBad] = useState(false)
+  const url = flagUrl(code, name)
+  if (!url || bad) return null
+  return <img src={url} alt="" className={`${className} object-cover inline-block shrink-0 border border-gray-200`} onError={() => setBad(true)} />
 }
 
 function Header({ m, event, onBack }) {
@@ -119,7 +131,7 @@ function Prices({ m, model, books, setBook, full }) {
         <div className="grid grid-cols-2 gap-2">
           {[m.home, m.away].map((t, i) => (
             <div key={i} className="border border-amber-200 px-3 py-2 flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-500 truncate">{t.code || t.name}</span>
+              <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500 truncate"><TeamFlag code={t.code} name={t.name} />{t.code || t.name}</span>
               <span className="text-base font-black tabular-nums text-gray-900">{model.odds[i].toFixed(2)}</span>
             </div>
           ))}
@@ -162,11 +174,11 @@ function H2HCard({ m, h2h, full }) {
       <p className="text-sm font-black text-gray-900 text-center">{full ? 'Head-to-head' : 'Pre-game H2H'}</p>
       {ha && hb && (
         <div className="flex items-center justify-center gap-4">
-          <span className="text-[11px] font-bold text-gray-500">{m.home.code}</span>
+          <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500"><TeamFlag code={m.home.code} name={m.home.name} />{m.home.code}</span>
           <span className="text-2xl font-black tabular-nums">{ha.won}</span>
           <span className="text-[10px] text-gray-400 text-center leading-tight">{ha.drawn}<br />drawn</span>
           <span className="text-2xl font-black tabular-nums">{hb.won}</span>
-          <span className="text-[11px] font-bold text-gray-500">{m.away.code}</span>
+          <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500">{m.away.code}<TeamFlag code={m.away.code} name={m.away.name} /></span>
         </div>
       )}
       {list.length > 0 && (
@@ -200,14 +212,14 @@ function Form({ m, form }) {
   if (!form[0].length && !form[1].length) return null
   const col = (rows, t) => (
     <div className="flex-1 min-w-0 space-y-1.5">
-      <p className="text-[11px] font-black text-gray-700 truncate">{t.name}</p>
+      <p className="flex items-center gap-1.5 text-[11px] font-black text-gray-700 truncate"><TeamFlag code={t.code} name={t.name} />{t.name}</p>
       {rows.length === 0 && <p className="text-[10px] text-gray-400">No recent results.</p>}
       {rows.map((r) => (
         <div key={r.id} className="flex items-center gap-1.5">
           <span className={`${RES[r.res]} text-white text-[11px] font-black tabular-nums px-1.5 py-0.5 min-w-[3.25rem] text-center`}>
             {r.gf}–{r.ga}{r.so ? ` (${r.so[0]}–${r.so[1]})` : ''}
           </span>
-          <span className="text-[10px] text-gray-500 truncate">v {r.opp_code || r.opp}</span>
+          <span className="flex items-center gap-1 text-[10px] text-gray-500 truncate">v <TeamFlag code={r.opp_code} name={r.opp} className="w-4 h-3" />{r.opp_code || r.opp}</span>
         </div>
       ))}
     </div>

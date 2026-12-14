@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import RankingList, { RankingSwitch } from '../components/RankingList'
 import { CardHead, Tile, fmtDate } from './Badminton'
-import { hMatchLink } from './HockeyMatch'
+import { TeamFlag, hMatchLink } from './HockeyMatch'
 import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { SuggestTag, useSuggestions } from '../components/Suggest'
 import { peek, hockeyEvent, hockeyEvents, hockeyLive, hockeyRankings, hockeyStats } from '../api'
@@ -44,6 +44,7 @@ function Team({ t, no, m }) {
   const live = m.state === 'live'
   return (
     <div className={`flex items-center gap-1.5 ${lost ? 'text-gray-400' : 'text-gray-900'}`}>
+      <span className="w-5 shrink-0 flex"><TeamFlag code={t.code} name={t.name} /></span>
       <span className="inline-block w-8 text-[9px] font-bold text-gray-400 tracking-wider">{t.code || ''}</span>
       <span className={`flex-1 min-w-0 truncate text-[13px] ${won || live || !m.winner ? 'font-bold' : 'font-medium'}`}>{t.name}</span>
       <span className="w-3.5 text-center text-[10px] text-green-600 font-black">{won ? '✓' : ''}</span>
