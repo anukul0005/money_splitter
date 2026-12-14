@@ -249,7 +249,29 @@ export default function MasterSettleUp({ master, me }) {
     .filter((t) => !same(t.from, me) && !same(t.to, me))
   const others = (master.names || []).filter((n) => n.toLowerCase() !== lower)
 
-  const payments = data.flatMap(({ g, s }) => (s.payments || []).map((p) => ({ ...p, groupName: g.name, groupId: g.id })))
+  // One payment as it was given: a transfer recorded once but spread over
+  // many groups (pieces sharing settlement_ref, some netting debts the other
+  // way) shows once, at the amount actually paid and in its real direction
+  const pieces = data.flatMap(({ g, s }) => (s.payments || []).map((p) => ({ ...p, groupName: g.name, groupId: g.id })))
+  const byRef = new Map()
+  const single = []
+  for (const p of pieces) {
+    if (!p.settlement_ref) { single.push(p); continue }
+    if (!byRef.has(p.settlement_ref)) byRef.set(p.settlement_ref, [])
+    byRef.get(p.settlement_ref).push(p)
+  }
+  const merged = [...byRef.values()].map((list) => {
+    const main = list.find((p) => p.settlement_amount != null)
+    const groupsN = new Set(list.map((p) => p.groupId)).size
+    const spread = `spread over ${groupsN} group${groupsN === 1 ? '' : 's'}`
+    if (main) return { ...main, amount: main.settlement_amount, groupName: groupsN > 1 ? spread : main.groupName }
+    // only netting pieces here: the transfer is named in their note
+    const m = /Netted in (.+)'s ₹([\d,]+) payment to (.+)$/.exec(list[0].note || '')
+    return m
+      ? { ...list[0], from_member: m[1], to_member: m[3], amount: Number(m[2].replace(/,/g, '')), note: null, groupName: spread }
+      : { ...list[0], amount: list.reduce((t, p) => t + p.amount, 0), groupName: spread }
+  })
+  const payments = [...single, ...merged]
     .map((p) => ({ ...p, when: p.date || (p.created_at || '').slice(0, 10) }))
     .sort((a, b) => (a.when < b.when ? 1 : a.when > b.when ? -1 : b.id - a.id))
   const totalPaid = payments.reduce((n, p) => n + p.amount, 0)

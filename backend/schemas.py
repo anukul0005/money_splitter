@@ -349,6 +349,10 @@ class PaymentOut(BaseModel):
     date: Optional[str] = None
     note: Optional[str] = None
     created_at: Optional[datetime] = None
+    # One transfer spread over several groups (settle_up.settle): its pieces
+    # share settlement_ref; the payer's pieces carry the whole transfer
+    settlement_ref: Optional[str] = None
+    settlement_amount: Optional[float] = None
     model_config = {"from_attributes": True}
 
 
