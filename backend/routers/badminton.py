@@ -54,7 +54,8 @@ def _p(people, pid) -> dict | None:
     if not pid:
         return None
     p = people.get(pid)
-    return {"id": pid, "name": p.name if p else "?", "country": p.country if p else None}
+    return {"id": pid, "name": p.name if p else "?", "country": p.country if p else None,
+            "avatar": p.avatar if p else None}
 
 
 def _match(r: BadmintonResult, people, tournaments=None) -> dict:

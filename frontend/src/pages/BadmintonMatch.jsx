@@ -15,11 +15,27 @@ const short = (side) => side.players.map((p) => p.name.split(' ').slice(-1)[0]).
 const TABS = [['details', 'Details'], ['stats', 'Statistics'], ['h2h', 'H2H'], ['odds', 'Odds']]
 const startOf = (m) => (m.time_utc ? new Date(`${m.time_utc.replace(' ', 'T')}Z`) : m.day ? new Date(`${m.day}T00:00:00`) : null)
 
-/** One side on the dark header: the flag in a square, then the player(s). */
-function HeadSide({ side, dim, onPlayer }) {
+/** A player's photo in a circle - their initials when BWF has none. */
+function Photo({ p, size = 'w-16 h-16' }) {
+  const [bad, setBad] = useState(false)
+  const initials = (p.name || '?').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   return (
-    <div className="flex-1 min-w-0 flex flex-col items-center gap-2 text-center">
-      <Crest code={side.country} />
+    <span className={`${size} rounded-full bg-white/10 border-2 border-white/40 overflow-hidden flex items-center justify-center text-sm font-black text-white/80 shrink-0`}>
+      {p.avatar && !bad ? <img src={p.avatar} alt="" className="w-full h-full object-cover object-top" onError={() => setBad(true)} /> : initials}
+    </span>
+  )
+}
+
+/** One side on the dark header: the player's photo (a pair side by side),
+ *  their country's flag in a small square below, then the name(s). */
+function HeadSide({ side, dim, onPlayer }) {
+  const pair = side.players.length > 1
+  return (
+    <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 text-center">
+      <div className={`flex ${pair ? '-space-x-3' : ''}`}>
+        {side.players.map((p, i) => <Photo key={i} p={p} size={pair ? 'w-14 h-14' : 'w-16 h-16'} />)}
+      </div>
+      <Crest code={side.country} size="w-7 h-5 text-[8px] border" />
       <div className={`text-[13px] font-black leading-tight ${dim ? 'text-white/50' : 'text-white'}`}>
         {side.players.map((p, i) => (
           <button key={i} onClick={() => p.id && onPlayer(p.id)} className="block w-full truncate">{p.name}</button>
@@ -235,7 +251,11 @@ export default function BadmintonMatch() {
       </div>
     )
   }
-  const m = live ? { ...d.match, ...live, tournament: d.match.tournament } : d.match
+  // the live feed has no photos - keep the stored ones by player id
+  const pics = Object.fromEntries([d.match.side1, d.match.side2].flatMap((s) => s.players).map((p) => [p.id, p.avatar]))
+  const withPics = (s) => ({ ...s, players: s.players.map((p) => ({ ...p, avatar: p.avatar || pics[p.id] })) })
+  const m0 = live ? { ...d.match, ...live, tournament: d.match.tournament } : d.match
+  const m = { ...m0, side1: withPics(m0.side1), side2: withPics(m0.side2) }
   const tm = d.tournament
   return (
     <div className="pb-28 md:pb-10">
