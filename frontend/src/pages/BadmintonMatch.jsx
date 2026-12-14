@@ -15,12 +15,12 @@ const short = (side) => side.players.map((p) => p.name.split(' ').slice(-1)[0]).
 const TABS = [['details', 'Details'], ['stats', 'Statistics'], ['h2h', 'H2H'], ['odds', 'Odds']]
 const startOf = (m) => (m.time_utc ? new Date(`${m.time_utc.replace(' ', 'T')}Z`) : m.day ? new Date(`${m.day}T00:00:00`) : null)
 
-/** A player's photo in a circle - their initials when BWF has none. */
+/** A player's photo in a square - their initials when BWF has none. */
 function Photo({ p, size = 'w-16 h-16' }) {
   const [bad, setBad] = useState(false)
   const initials = (p.name || '?').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
   return (
-    <span className={`${size} rounded-full bg-white/10 border-2 border-white/40 overflow-hidden flex items-center justify-center text-sm font-black text-white/80 shrink-0`}>
+    <span className={`${size} rounded-md bg-white/10 border-2 border-white/40 overflow-hidden flex items-center justify-center text-sm font-black text-white/80 shrink-0`}>
       {p.avatar && !bad ? <img src={p.avatar} alt="" className="w-full h-full object-cover object-top" onError={() => setBad(true)} /> : initials}
     </span>
   )
@@ -32,7 +32,7 @@ function HeadSide({ side, dim, onPlayer }) {
   const pair = side.players.length > 1
   return (
     <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 text-center">
-      <div className={`flex ${pair ? '-space-x-3' : ''}`}>
+      <div className={`flex ${pair ? 'gap-1.5' : ''}`}>
         {side.players.map((p, i) => <Photo key={i} p={p} size={pair ? 'w-14 h-14' : 'w-16 h-16'} />)}
       </div>
       <Crest code={side.country} size="w-7 h-5 text-[8px] border" />
