@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { onBackInView, tennisEarlyBreak, tennisFanVote, tennisFans, tennisLive, tennisOdds, tennisOddsLive, tennisLiveFeed, tennisMatchup } from '../api'
-import { LiveRow, MatchRow, ROUND_NAME, SURFACE, Safe, ScoreText, fmtShort, matchLink, startTime, useLivePoints, withPoints } from './BettingAnalytics'
+import { LiveRow, MatchRow, ROUND_NAME, SURFACE, Safe, ScoreText, fmtShort, matchLink, parseScore, startTime, useLivePoints, withPoints } from './BettingAnalytics'
+import { Crest } from '../components/Flags'
 
 /**
  * /betting/match - one match: the result (or the live score, refreshed),
@@ -567,10 +568,58 @@ function FanVote({ tour, names, date, espn, open, winner, tournament, inPlay }) 
   )
 }
 
+const headshot = (espnId) => (espnId && /^\d+$/.test(String(espnId)) ? `https://a.espncdn.com/i/headshots/tennis/players/full/${espnId}.png` : null)
+
+/** A player's photo in a square (ESPN's headshot) - their initials when there's none. */
+function Photo({ name, espnId }) {
+  const [bad, setBad] = useState(false)
+  const url = headshot(espnId)
+  const initials = (name || '?').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+  return (
+    <span className="w-16 h-16 rounded-md bg-white/10 border-2 border-white/40 overflow-hidden flex items-center justify-center text-sm font-black text-white/80 shrink-0">
+      {url && !bad ? <img src={url} alt="" className="w-full h-full object-cover object-top" onError={() => setBad(true)} /> : initials}
+    </span>
+  )
+}
+
+/** One player on the dark header: photo, a small square flag below, name and ranking. */
+function HeadSide({ p, dim, onOpen }) {
+  return (
+    <div className="flex-1 min-w-0 flex flex-col items-center gap-1.5 text-center">
+      <Photo name={p.name} espnId={p.espn} />
+      <Crest code={p.ioc} size="w-7 h-5 text-[8px] border" />
+      <button onClick={onOpen} disabled={!onOpen} className={`text-[13px] font-black leading-tight w-full truncate ${dim ? 'text-white/50' : 'text-white'}`}>{p.name}</button>
+      {(p.rank || p.seed) && <span className="text-[10px] font-bold text-white/50">{p.rank ? `#${p.rank}` : ''}{p.rank && p.seed ? ' · ' : ''}{p.seed ? `seed ${p.seed}` : ''}</span>}
+    </div>
+  )
+}
+
+/** Sets won from a final score, winner first. */
+const setsWon = (score) => {
+  const { sets, end } = parseScore(score)
+  const w = sets.filter((s) => s.w > s.l).length, l = sets.filter((s) => s.l > s.w).length
+  return { w, l, end }
+}
+/** Sets won so far live: a set counts once a side has 6+ and leads by 2, or won a tie-break (7-6). */
+const liveSets = (ps) => {
+  const g = ps.map((p) => p.games || [])
+  const n = Math.max(g[0].length, g[1].length)
+  const won = [0, 0]
+  for (let k = 0; k < n; k++) {
+    const a = g[0][k] ?? 0, b = g[1][k] ?? 0
+    if ((a >= 6 && a - b >= 2) || (a === 7 && b === 6)) won[0] += 1
+    else if ((b >= 6 && b - a >= 2) || (b === 7 && a === 6)) won[1] += 1
+  }
+  return won
+}
+const TABS = [['details', 'Details'], ['stats', 'Stats'], ['h2h', 'H2H']]
+
 export default function TennisMatch() {
   const nav = useNavigate()
-  const [q] = useSearchParams()
+  const [q, setQ] = useSearchParams()
   const id = q.get('id'), espn = q.get('espn')
+  const tab = q.get('tab') || 'details'
+  const setTab = (v) => setQ((p) => { const x = new URLSearchParams(p); x.set('tab', v); return x }, { replace: true })
   const [d, setD] = useState(null)
   const [live, setLive] = useState(null)          // the live / upcoming match from ESPN, refreshed
   useEffect(() => {
@@ -604,27 +653,60 @@ export default function TennisMatch() {
   const sAll = (p) => p?.sets_12_months
   const openPlayer = (tour, pid) => nav(`/betting?tab=players&player=${tour}:${pid}`)
   const tour = m?.tour || d?.tour || q.get('tour')
+  const onLive = !m && live && !live.gone
+  const lp = onLive ? live.players : null
+  const sides = [0, 1].map((i) => {
+    const P = i ? B : A
+    const x = m ? (i ? m.loser : m.winner) : lp?.[i]
+    return { name: (m ? x?.name : lp?.[i]?.name) || (i ? nameB : nameA), ioc: x?.ioc || P?.info?.ioc,
+             espn: (lp?.[i]?.espn_id) || P?.info?.espn_id, rank: P?.rank, seed: lp?.[i]?.seed }
+  })
+  let result = null
+  if (m) {
+    const r = setsWon(m.score)
+    result = { sets: [r.w, r.l], loser: 1, label: r.end || 'Finished' }
+  } else if (onLive && live.state !== 'upcoming') {
+    const w = liveSets(lp)
+    const fin = live.state === 'finished' || lp.some((p) => p.winner)
+    result = { sets: w, live: !fin, loser: fin ? (lp[0].winner ? 1 : lp[1].winner ? 0 : null) : null, label: fin ? 'Finished' : '● LIVE' }
+  }
+  const when = m ? fmtShort(m.date) : onLive && live.start ? startTime(live.start) : ''
 
   return (
     <div className="pb-28 md:pb-10">
-      <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
-        <div className="flex items-center gap-2">
-          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-field-950 text-white tracking-wider">{tour}</span>
-          <h1 className="text-lg font-black tracking-tight flex-1 min-w-0 truncate">{title || 'Match'}</h1>
-          {surface && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${SURFACE[surface] || 'bg-gray-100 text-gray-700'}`}>{surface}</span>}
+      <div className="bg-field-950 text-white px-5 pt-10 md:pt-6 pb-5">
+        <button onClick={() => (window.history.length > 1 ? nav(-1) : nav('/sports'))} className="text-xs font-bold text-white/60 mb-3">← Back</button>
+        {when && <p className="mx-auto w-fit text-[11px] font-bold text-white/80 bg-white/10 rounded-full px-3 py-1 mb-3">{when}</p>}
+        <div className="flex items-center gap-3">
+          <HeadSide p={sides[0]} dim={result?.loser === 0} onOpen={A ? () => openPlayer(tour, A.info.player_id) : null} />
+          <div className="w-24 shrink-0 text-center">
+            {result ? (
+              <>
+                <p className="text-4xl font-black tabular-nums leading-none">{result.sets[0]} – {result.sets[1]}</p>
+                <p className={`text-[11px] font-black mt-1.5 ${result.live ? 'text-red-400' : 'text-white/60'}`}>{result.label}</p>
+              </>
+            ) : <p className="text-xl font-black text-white/80">vs</p>}
+          </div>
+          <HeadSide p={sides[1]} dim={result?.loser === 1} onOpen={B ? () => openPlayer(tour, B.info.player_id) : null} />
         </div>
-        <p className="text-[11px] text-gray-400 mt-0.5">
-          {ROUND_NAME[round] || round || ''}
-          {m ? ` · ${fmtShort(m.date)}` : live?.state === 'upcoming' ? ` · ${startTime(live.start)}` : ''}
+        <p className="text-[10px] text-white/50 text-center mt-3">
+          {[tour, title, ROUND_NAME[round] || round, surface].filter(Boolean).join(' · ')}
         </p>
       </div>
+      <div className="grid grid-cols-3 bg-field-950 border-t border-white/10">
+        {TABS.map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className={`py-2.5 text-[12px] font-black border-b-2 ${tab === k ? 'text-white border-brand-400' : 'text-white/50 border-transparent'}`}>{l}</button>
+        ))}
+      </div>
 
-      <div className="px-5 mt-4 max-w-2xl space-y-3">
+      <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-3">
         {!d && <p className="text-xs text-gray-400 text-center py-8">Loading…</p>}
         {d?.error && <p className="text-sm text-red-600 text-center py-8">Couldn't load this match.</p>}
         {d && !d.error && (
           <Safe what="this match">
+            {tab === 'details' && (
+              <>
             {/* the match: final score, or live / upcoming from ESPN */}
             <div className="card">
               {m && <MatchRow m={m} onPlayer={openPlayer} />}
@@ -652,33 +734,24 @@ export default function TennisMatch() {
               </Safe>
             )}
 
-            <Safe what="the pressure pattern">
-              <PressureCard players={[A, B]} live={!m && live && !live.gone ? withPoints(live, pts) : null}
-                names={!m && live?.players ? live.players.map((p) => p.name) : [nameA, nameB]} />
-            </Safe>
-
             {!m && live && !live.gone && live.state === 'live' && (
               <Commentary espn={espn} tour={live.tour} names={live.players.map((p) => p.name)} />
             )}
 
-            {/* head to head */}
-            {d.h2h && (
-              <div className="card">
-                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Head to head</p>
-                <div className="flex items-center justify-between mt-1">
-                  <span className="text-sm font-bold flex-1 min-w-0 truncate">{nameA}<Rank r={A?.rank} /></span>
-                  <span className="text-2xl font-black text-brand-600 px-3 tabular-nums">{d.h2h.a_wins} – {d.h2h.b_wins}</span>
-                  <span className="text-sm font-bold flex-1 min-w-0 truncate text-right">{nameB}<Rank r={B?.rank} /></span>
-                </div>
-                {d.h2h.matches.length === 0 && <p className="text-[11px] text-gray-400 mt-1">They haven't met at tour level.</p>}
-                {d.h2h.matches.filter((x) => x.id !== m?.id).map((x) => (
-                  <div key={x.id}>
-                    <p className="text-[10px] text-gray-400 mt-2">{fmtShort(x.date)} · {x.tournament} · {ROUND_NAME[x.round] || x.round}{x.surface ? ` · ${x.surface}` : ''}</p>
-                    <MatchRow m={x} onPlayer={openPlayer} onOpen={(y) => nav(matchLink(y))} />
-                  </div>
-                ))}
-              </div>
+            {!A && !B && !m && (
+              <p className="text-[11px] text-gray-500 bg-gray-100 rounded-md px-3 py-2">
+                Neither player is in the results yet (a qualifier or a newcomer), so there's no form or head-to-head to show.
+              </p>
             )}
+
+              </>
+            )}
+            {tab === 'stats' && (
+              <>
+            <Safe what="the pressure pattern">
+              <PressureCard players={[A, B]} live={!m && live && !live.gone ? withPoints(live, pts) : null}
+                names={!m && live?.players ? live.players.map((p) => p.name) : [nameA, nameB]} />
+            </Safe>
 
             {/* side by side */}
             {(A || B) && (
@@ -714,14 +787,33 @@ export default function TennisMatch() {
                 so their numbers here rest on very few matches.
               </p>
             ))}
-            {!A && !B && !m && (
-              <p className="text-[11px] text-gray-500 bg-gray-100 rounded-md px-3 py-2">
-                Neither player is in the results yet (a qualifier or a newcomer), so there's no form or head-to-head to show.
-              </p>
+              </>
+            )}
+            {tab === 'h2h' && (
+              <>
+            {/* head to head */}
+            {d.h2h && (
+              <div className="card">
+                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Head to head</p>
+                <div className="flex items-center justify-between mt-1">
+                  <span className="text-sm font-bold flex-1 min-w-0 truncate">{nameA}<Rank r={A?.rank} /></span>
+                  <span className="text-2xl font-black text-brand-600 px-3 tabular-nums">{d.h2h.a_wins} – {d.h2h.b_wins}</span>
+                  <span className="text-sm font-bold flex-1 min-w-0 truncate text-right">{nameB}<Rank r={B?.rank} /></span>
+                </div>
+                {d.h2h.matches.length === 0 && <p className="text-[11px] text-gray-400 mt-1">They haven't met at tour level.</p>}
+                {d.h2h.matches.filter((x) => x.id !== m?.id).map((x) => (
+                  <div key={x.id}>
+                    <p className="text-[10px] text-gray-400 mt-2">{fmtShort(x.date)} · {x.tournament} · {ROUND_NAME[x.round] || x.round}{x.surface ? ` · ${x.surface}` : ''}</p>
+                    <MatchRow m={x} onPlayer={openPlayer} onOpen={(y) => nav(matchLink(y))} />
+                  </div>
+                ))}
+              </div>
             )}
 
             <Form p={A} name={nameA} nav={nav} />
             <Form p={B} name={nameB} nav={nav} />
+              </>
+            )}
           </Safe>
         )}
       </div>

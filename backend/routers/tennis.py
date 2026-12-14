@@ -323,7 +323,7 @@ def matchup(tour: str, a: int | None = None, b: int | None = None, surface: str 
     for key, pid in (("a", a), ("b", b)):
         if not pid:
             continue
-        p = db.execute(text("SELECT player_id, name, hand, dob, ioc, height FROM tennis_players WHERE tour = :t AND player_id = :p"),
+        p = db.execute(text("SELECT player_id, name, hand, dob, ioc, height, espn_id FROM tennis_players WHERE tour = :t AND player_id = :p"),
                        {"t": tour, "p": pid}).mappings().first()
         rows = db.execute(text(f"SELECT {COLS} FROM tennis_matches WHERE tour = :t AND (winner_id = :p OR loser_id = :p) "
                                f"ORDER BY play_date DESC, match_id DESC"), {"t": tour, "p": pid}).mappings().all()
