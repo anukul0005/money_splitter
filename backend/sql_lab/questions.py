@@ -9,6 +9,7 @@ so any correct query passes, not just the one written here.
 from __future__ import annotations
 
 from .questions_hard import add_hard
+from .questions_more import add_more
 
 LEVELS = [
     (1, "First queries", "SELECT, WHERE, AND / OR, comparisons - one table at a time."),
@@ -66,31 +67,31 @@ level(1)
 q("Show every column of the levels table.", "SELECT * FROM levels")
 q("List each round's code and name from the rounds table.", "SELECT code, name FROM rounds")
 q("List every country's name and continent.", "SELECT name, continent FROM countries")
-for c, nm in [("ESP", "Spain"), ("FRA", "France"), ("USA", "the United States"), ("ARG", "Argentina"), ("SUI", "Switzerland")]:
+for c, nm in [("ESP", "Spain")]:
     q(f"Full name and height of every player from {nm} (country_code '{c}').",
       f"SELECT full_name, height_cm FROM players WHERE country_code = '{c}'")
 q("Full names of all left-handed players (hand = 'L').", "SELECT full_name FROM players WHERE hand = 'L'")
 q("Full names of the players listed as playing with both hands (hand = 'A').", "SELECT full_name FROM players WHERE hand = 'A'")
-for h in (200, 205, 208):
+for h in (200,):
     q(f"Players taller than {h} cm: full name and height.",
       f"SELECT full_name, height_cm FROM players WHERE height_cm > {h}")
-for d in ("2003-01-01", "2005-01-01"):
+for d in ("2003-01-01",):
     q(f"Players born on or after {d}: full name and birth date.",
       f"SELECT full_name, birth_date FROM players WHERE birth_date >= '{d}'")
-for y in (2001, 2012, 2024):
+for y in (2001,):
     q(f"Every tournament of {y}: name, level, surface and start date.",
       f"SELECT name, level, surface, start_date FROM tournaments WHERE year = {y}")
-for y in (2010, 2020):
+for y in (2010,):
     q(f"Names of the clay-court Masters tournaments (level 'M', surface 'Clay') of {y}.",
       f"SELECT name FROM tournaments WHERE level = 'M' AND surface = 'Clay' AND year = {y}")
-for m in (300, 330):
+for m in (300,):
     q(f"Matches that lasted more than {m} minutes: match_id, score and minutes.",
       f"SELECT match_id, score, minutes FROM matches WHERE minutes > {m}")
-for p, y in [("Roger Federer", 2006), ("Rafael Nadal", 2010), ("Novak Djokovic", 2015), ("Carlos Alcaraz", 2023), ("Jannik Sinner", 2024)]:
+for p, y in [("Carlos Alcaraz", 2023)]:
     q(f"Using the v_matches view: every match {p} won in {y} - tournament name, round, loser's name and score.",
       f"SELECT tourney_name, round, loser_name, score FROM v_matches WHERE winner_name = '{p}' AND year = {y}",
       hint="v_matches already has the names - filter on winner_name and year.")
-for s in SLAMS:
+for s in SLAMS[:1]:
     q(f"Every {s} final in v_matches: year, winner, loser and score.",
       f"SELECT year, winner_name, loser_name, score FROM v_matches WHERE tourney_name = '{s}' AND round = 'F'")
 q("Matches where a player ranked worse than 100 beat a top-10 player (from the matches table): match_id, winner_rank, loser_rank.",
@@ -105,7 +106,7 @@ q("Best-of-five matches that took less than 90 minutes: match_id, score, minutes
 q("Players whose last name is 'Murray': full name and country.", "SELECT full_name, country_code FROM players WHERE last_name = 'Murray'")
 q("First-round matches (round 'R128') won by the No. 1 seed: match_id and tourney_id.",
   "SELECT match_id, tourney_id FROM matches WHERE winner_seed = 1 AND round = 'R128'")
-for n in (40, 50):
+for n in (40,):
     q(f"From match_stats: matches where the winner hit at least {n} aces - match_id and w_ace.",
       f"SELECT match_id, w_ace FROM match_stats WHERE w_ace >= {n}")
 q("From match_stats: matches where the loser hit at least 20 more aces than the winner - match_id, l_ace, w_ace.",
@@ -128,12 +129,8 @@ q("From match_stats: matches where the winner served 20 or more double faults - 
 level(2)
 q("The 10 tallest players: full name and height, tallest first (ties by name A-Z).",
   "SELECT full_name, height_cm FROM players WHERE height_cm IS NOT NULL ORDER BY height_cm DESC, full_name LIMIT 10", True)
-q("The 10 shortest players whose height is known: full name and height, shortest first (ties by name).",
-  "SELECT full_name, height_cm FROM players WHERE height_cm IS NOT NULL ORDER BY height_cm, full_name LIMIT 10", True)
 q("The 10 youngest players (latest birth date first): full name and birth date (ties by name).",
   "SELECT full_name, birth_date FROM players WHERE birth_date IS NOT NULL ORDER BY birth_date DESC, full_name LIMIT 10", True)
-q("The 5 oldest players by birth date (earliest first), ignoring unknown birth dates.",
-  "SELECT full_name, birth_date FROM players WHERE birth_date IS NOT NULL ORDER BY birth_date, full_name LIMIT 5", True)
 q("The distinct surfaces tournaments are played on (leave out NULL).", "SELECT DISTINCT surface FROM tournaments WHERE surface IS NOT NULL")
 q("The distinct values of winner_entry in matches (including NULL).", "SELECT DISTINCT winner_entry FROM matches")
 q("The distinct continents in countries, A-Z.", "SELECT DISTINCT continent FROM countries ORDER BY continent", True)
@@ -158,7 +155,7 @@ q("Grand Slam matches of 2015 with no recorded length (minutes): tournament, rou
   "SELECT tourney_name, round, winner_name, loser_name FROM v_matches WHERE level = 'G' AND year = 2015 AND minutes IS NULL")
 q("The 10 longest matches: year, tournament, winner, loser and minutes, longest first (ties by match_id).",
   "SELECT year, tourney_name, winner_name, loser_name, minutes FROM v_matches WHERE minutes IS NOT NULL ORDER BY minutes DESC, match_id LIMIT 10", True)
-for s in ("Wimbledon", "Roland Garros"):
+for s in ("Wimbledon",):
     q(f"The 5 longest matches at {s}: year, winner, loser, minutes, longest first (ties by match_id).",
       f"SELECT year, winner_name, loser_name, minutes FROM v_matches WHERE tourney_name = '{s}' AND minutes IS NOT NULL ORDER BY minutes DESC, match_id LIMIT 5", True)
 q("The 5 shortest best-of-five matches that were completed (score not containing 'RET', 'W/O' or 'DEF'): year, tournament, winner, loser, score, minutes - shortest first, ties by match_id.",
@@ -214,9 +211,6 @@ q("Matches of 2024 where the winner had no ranking (winner_rank unknown): tourna
   "SELECT tourney_name, round, winner_name, loser_name FROM v_matches WHERE year = 2024 AND winner_rank IS NULL")
 q("The last carpet tournament in the data: name and start date.",
   "SELECT name, start_date FROM tournaments WHERE surface = 'Carpet' ORDER BY start_date DESC LIMIT 1")
-for c, nm in [("USA", "American"), ("CRO", "Croatian"), ("FRA", "French")]:
-    q(f"The 5 tallest {nm} players ('{c}'): full name and height, tallest first, ties by name.",
-      f"SELECT full_name, height_cm FROM players WHERE country_code = '{c}' AND height_cm IS NOT NULL ORDER BY height_cm DESC, full_name LIMIT 5", True)
 
 # ───────────────────────────── Level 3 ─────────────────────────────
 level(3)
@@ -234,7 +228,7 @@ q("The 10 countries with the most players: country code and count, most first (t
 q("Countries with at least 50 players: code and count.", "SELECT country_code, COUNT(*) FROM players GROUP BY country_code HAVING COUNT(*) >= 50",
   hint="WHERE filters rows before grouping; HAVING filters the groups.")
 q("Number of players per hand value (NULL included).", "SELECT hand, COUNT(*) FROM players GROUP BY hand")
-for y in (2006, 2015, 2023):
+for y in (2006,):
     q(f"The 10 players with the most wins in {y}: name and wins, most first (ties by name).",
       f"SELECT winner_name, COUNT(*) AS wins FROM v_matches WHERE year = {y} GROUP BY winner_name ORDER BY wins DESC, winner_name LIMIT 10", True)
 q(f"The 10 players with the most titles (see glossary): name and titles, most first (ties by name).",
@@ -258,9 +252,9 @@ q("Number of different match winners each year, oldest first.",
   "SELECT year, COUNT(DISTINCT winner_name) FROM v_matches GROUP BY year ORDER BY year", True)
 q("Number of different title winners each year, oldest first.",
   f"SELECT year, COUNT(DISTINCT winner_name) FROM v_matches WHERE {TITLE} GROUP BY year ORDER BY year", True)
-for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic", "Andy Murray", "Carlos Alcaraz"):
+for p in ("Roger Federer",):
     q(f"{p}'s wins per surface: surface and wins.", f"SELECT surface, COUNT(*) FROM v_matches WHERE winner_name = '{p}' GROUP BY surface")
-for p in ("Roger Federer", "Rafael Nadal"):
+for p in ("Rafael Nadal",):
     q(f"{p}'s losses per year, oldest first.", f"SELECT year, COUNT(*) FROM v_matches WHERE loser_name = '{p}' GROUP BY year ORDER BY year", True)
 q("In Grand Slam finals: the average winner rank and the average loser rank (1 decimal each).",
   "SELECT ROUND(AVG(winner_rank), 1), ROUND(AVG(loser_rank), 1) FROM v_matches WHERE level = 'G' AND round = 'F'")
@@ -268,8 +262,6 @@ q("Tournament editions with at least 127 matches: tournament name and year.",
   "SELECT tourney_name, year FROM v_matches GROUP BY tourney_name, year HAVING COUNT(*) >= 127")
 q("The 5 most common scores in finals (all levels): score and count, most first (ties by score).",
   "SELECT score, COUNT(*) AS n FROM v_matches WHERE round = 'F' GROUP BY score ORDER BY n DESC, score LIMIT 5", True)
-q("The 10 most common scores overall: score and count, most first (ties by score).",
-  "SELECT score, COUNT(*) AS n FROM v_matches GROUP BY score ORDER BY n DESC, score LIMIT 10", True)
 q("Players with at least 500 wins: name and wins, most first.",
   "SELECT winner_name, COUNT(*) AS wins FROM v_matches GROUP BY winner_name HAVING COUNT(*) >= 500 ORDER BY wins DESC", True)
 q("Players with at least 30 titles: name and titles.",
@@ -279,7 +271,7 @@ q("Countries with at least 10 players of known height: code and average height (
   "SELECT country_code, ROUND(AVG(height_cm), 1) AS avg_h FROM players GROUP BY country_code HAVING COUNT(height_cm) >= 10 ORDER BY avg_h DESC, country_code LIMIT 10", True)
 q("Total minutes played at Wimbledon 2019.", "SELECT SUM(minutes) FROM v_matches WHERE tourney_name = 'Wimbledon' AND year = 2019")
 q("Total minutes played at each Grand Slam in 2019.", "SELECT tourney_name, SUM(minutes) FROM v_matches WHERE level = 'G' AND year = 2019 GROUP BY tourney_name")
-for s in SLAMS:
+for s in SLAMS[:1]:
     q(f"How many different players have won {s}?",
       f"SELECT COUNT(DISTINCT winner_name) FROM v_matches WHERE tourney_name = '{s}' AND round = 'F'")
 q("Matches per round at Masters events (level 'M'): round and count.", "SELECT round, COUNT(*) FROM v_matches WHERE level = 'M' GROUP BY round")
@@ -289,3 +281,4 @@ q("From matches: number of wins per winner_entry value (NULL included).", "SELEC
 q("From matches: number of matches per best_of value.", "SELECT best_of, COUNT(*) FROM matches GROUP BY best_of")
 
 add_hard(q, level, BIG, SLAMS, TITLE, PM)
+add_more(q, level, TITLE, PM)

@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { sqlLabQuestion, sqlLabRun, sqlLabSolution, sqlLabOutput } from '../api'
 import { loadOverview, DataTab } from './SqlLab'
 
-const draftKey = (qid) => `sqllab.draft.${qid}`
+// v2: question ids moved when the repeated questions were replaced - older drafts belong to other questions
+const draftKey = (qid) => `sqllab.draft.v2.${qid}`
 const readDraft = (qid) => { try { return localStorage.getItem(draftKey(qid)) } catch { return null } }
 const writeDraft = (qid, v) => { try { localStorage.setItem(draftKey(qid), v) } catch { /* private mode */ } }
 const dropDraft = (qid) => { try { localStorage.removeItem(draftKey(qid)) } catch { /* private mode */ } }

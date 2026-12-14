@@ -17,6 +17,7 @@ It's one person's practice, so only LAB_USERS see it (404 for anyone else).
 from __future__ import annotations
 
 import gzip
+import json
 import shutil
 import sqlite3
 import threading
@@ -30,7 +31,7 @@ from sqlalchemy.orm import Session
 
 from auth import current_user
 from database import get_db
-from models import SqlLabProgress, User
+from models import JobRun, SqlLabProgress, User
 from sql_lab.questions import GLOSSARY, LEVELS, QS
 
 router = APIRouter(prefix="/sql-lab", tags=["sql-lab"])
@@ -56,9 +57,35 @@ _expected: dict[str, list] = {}
 _schema: list | None = None
 
 
-def lab_user(caller: User = Depends(current_user)) -> User:
+REMAP = "sql_lab_v2"      # job_runs marker: progress moved to the de-duplicated question list
+_remapped = False
+
+
+def _remap(db: Session) -> None:
+    """Once: the question list lost its repeats (the same question about another
+    player or year), so ids shifted. Move each progress row to its question's new
+    id; a row for a question that's gone is kept as 'x<old id>' and not shown."""
+    global _remapped
+    if _remapped:
+        return
+    if not db.get(JobRun, REMAP):
+        moves = json.loads((DIR / "remap_v2.json").read_text())
+        rows = db.query(SqlLabProgress).filter(SqlLabProgress.qid.in_(list(moves))).all()
+        for p in rows:                      # via a temporary id, so two rows never share one
+            p.qid = "t" + p.qid
+        db.flush()
+        for p in rows:
+            old = p.qid[1:]
+            p.qid = moves[old] or "x" + old
+        db.add(JobRun(name=REMAP, last_date=datetime.now(timezone.utc).date().isoformat(), result=json.dumps({"moved": len(rows)})))
+        db.commit()
+    _remapped = True
+
+
+def lab_user(caller: User = Depends(current_user), db: Session = Depends(get_db)) -> User:
     if (caller.name or "").lower() not in LAB_USERS:
         raise HTTPException(404, "Not found")
+    _remap(db)
     return caller
 
 
@@ -307,5 +334,6 @@ def run(body: RunIn, caller: User = Depends(lab_user), db: Session = Depends(get
 @router.get("/me", response_model=dict)
 def me(caller: User = Depends(lab_user), db: Session = Depends(get_db)):
     """Cheap: is the lab open to me, and how far I've got (for the link to it)."""
-    solved = db.query(SqlLabProgress).filter(SqlLabProgress.user_id == caller.id, SqlLabProgress.solved_at.isnot(None)).count()
+    solved = db.query(SqlLabProgress).filter(SqlLabProgress.user_id == caller.id, SqlLabProgress.solved_at.isnot(None),
+                                             SqlLabProgress.qid.in_(ORDER)).count()
     return {"total": len(QS), "solved": solved}

@@ -42,7 +42,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q("For each year: matches with a recorded length and matches without one (two columns, using SUM(CASE ...)), oldest first.",
       "SELECT year, SUM(CASE WHEN minutes IS NULL THEN 0 ELSE 1 END), SUM(CASE WHEN minutes IS NULL THEN 1 ELSE 0 END) "
       "FROM v_matches GROUP BY year ORDER BY year", True)
-    for p in BIG:
+    for p in ("Jannik Sinner",):
         q(f"{p}'s career in one row: wins, losses and win % (1 decimal).",
           f"SELECT SUM(winner_name = '{p}'), SUM(loser_name = '{p}'), ROUND(100.0 * SUM(winner_name = '{p}') / COUNT(*), 1) "
           f"FROM v_matches WHERE '{p}' IN (winner_name, loser_name)",
@@ -110,10 +110,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q("Per year: % of matches (both ranks known) won by the better-ranked player (1 decimal), oldest first.",
       "SELECT year, ROUND(100.0 * SUM(winner_rank < loser_rank) / COUNT(*), 1) FROM v_matches "
       "WHERE winner_rank IS NOT NULL AND loser_rank IS NOT NULL GROUP BY year ORDER BY year", True)
-    q("Per surface: % of matches (both ranks known) won by the better-ranked player (1 decimal).",
-      "SELECT surface, ROUND(100.0 * SUM(winner_rank < loser_rank) / COUNT(*), 1) FROM v_matches "
-      "WHERE winner_rank IS NOT NULL AND loser_rank IS NOT NULL GROUP BY surface")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic"):
+    for p in ("Novak Djokovic",):
         q(f"{p} per level: wins and losses.",
           f"SELECT level, SUM(winner_name = '{p}'), SUM(loser_name = '{p}') FROM v_matches WHERE '{p}' IN (winner_name, loser_name) GROUP BY level")
     q("Per year: matches ended by retirement (score contains 'RET') and walkovers (score = 'W/O') as two columns, oldest first.",
@@ -155,7 +152,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "JOIN players w ON w.player_id = m.winner_id JOIN players l ON l.player_id = m.loser_id "
       "WHERE t.name = 'Wimbledon' AND t.year = 2008 AND m.round = 'F'",
       hint="players appears twice, under two aliases: one for the winner, one for the loser.")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic"):
+    for p in ("Rafael Nadal",):
         q(f"Without v_matches: {p}'s wins per surface (his player_id is {BIG[p]}).",
           f"SELECT t.surface, COUNT(*) FROM {MT} WHERE m.winner_id = {BIG[p]} GROUP BY t.surface")
     q("Titles per surface for Federer, Nadal and Djokovic: name, surface, titles (from the base tables).",
@@ -169,7 +166,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "GROUP BY p.player_id ORDER BY aces DESC, p.full_name LIMIT 10", True)
     q("Average aces per match (both players together, 1 decimal) by surface.",
       "SELECT t.surface, ROUND(AVG(s.w_ace + s.l_ace), 1) FROM match_stats s JOIN matches m USING (match_id) JOIN tournaments t USING (tourney_id) GROUP BY t.surface")
-    for p in ("Roger Federer", "Novak Djokovic"):
+    for p in ("Novak Djokovic",):
         q(f"{p}'s first-serve-in % (sum of w_1st_in * 100 / sum of w_svpt, 1 decimal) in the matches he won, by surface.",
           f"SELECT t.surface, ROUND(100.0 * SUM(s.w_1st_in) / SUM(s.w_svpt), 1) FROM match_stats s JOIN matches m USING (match_id) "
           f"JOIN tournaments t USING (tourney_id) WHERE m.winner_id = {BIG[p]} GROUP BY t.surface")
@@ -191,10 +188,6 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q("When both heights are known and different: % of matches won by the taller player (1 decimal).",
       "SELECT ROUND(100.0 * SUM(w.height_cm > l.height_cm) / COUNT(*), 1) FROM matches m JOIN players w ON w.player_id = m.winner_id "
       "JOIN players l ON l.player_id = m.loser_id WHERE w.height_cm IS NOT NULL AND l.height_cm IS NOT NULL AND w.height_cm <> l.height_cm")
-    q("The same, per surface: % of matches won by the taller player (1 decimal).",
-      "SELECT t.surface, ROUND(100.0 * SUM(w.height_cm > l.height_cm) / COUNT(*), 1) FROM matches m JOIN tournaments t USING (tourney_id) "
-      "JOIN players w ON w.player_id = m.winner_id JOIN players l ON l.player_id = m.loser_id "
-      "WHERE w.height_cm IS NOT NULL AND l.height_cm IS NOT NULL AND w.height_cm <> l.height_cm GROUP BY t.surface")
     q("Per year: % of matches that have a match_stats row (1 decimal), oldest first.",
       "SELECT t.year, ROUND(100.0 * COUNT(s.match_id) / COUNT(*), 1) FROM matches m JOIN tournaments t USING (tourney_id) "
       "LEFT JOIN match_stats s USING (match_id) GROUP BY t.year ORDER BY t.year", True,
@@ -212,15 +205,14 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q("Average minutes per round at Grand Slams, showing the round's name, in draw order (rounds.stage).",
       "SELECT r.name, ROUND(AVG(m.minutes), 1) FROM matches m JOIN tournaments t USING (tourney_id) JOIN rounds r ON r.code = m.round "
       "WHERE t.level = 'G' GROUP BY r.code ORDER BY r.stage", True)
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic", "Andy Murray"):
+    for p in ("Andy Murray",):
         pid = BIG[p]
         q(f"Every Grand Slam final {p} played, in date order: year, tournament, opponent, and 'won' or 'lost'.",
           f"SELECT t.year, t.name, CASE WHEN m.winner_id = {pid} THEN l.full_name ELSE w.full_name END, "
           f"CASE WHEN m.winner_id = {pid} THEN 'won' ELSE 'lost' END FROM {MT} "
           f"JOIN players w ON w.player_id = m.winner_id JOIN players l ON l.player_id = m.loser_id "
           f"WHERE t.level = 'G' AND m.round = 'F' AND {pid} IN (m.winner_id, m.loser_id) ORDER BY t.start_date", True)
-    for a, b in [("Roger Federer", "Rafael Nadal"), ("Novak Djokovic", "Rafael Nadal"), ("Novak Djokovic", "Roger Federer"),
-                 ("Carlos Alcaraz", "Jannik Sinner")]:
+    for a, b in [("Roger Federer", "Rafael Nadal")]:
         q(f"Every {a} v {b} match in date order (ties by match_id): year, tournament, round, winner's name.",
           f"SELECT t.year, t.name, m.round, w.full_name FROM {MT} JOIN players w ON w.player_id = m.winner_id "
           f"WHERE (m.winner_id = {BIG[a]} AND m.loser_id = {BIG[b]}) OR (m.winner_id = {BIG[b]} AND m.loser_id = {BIG[a]}) "
@@ -240,7 +232,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "WHERE t.level = 'G' AND m.round = 'F'")
     q("The 2023 Masters champions: tournament and champion.",
       f"SELECT t.name, p.full_name FROM {MT} JOIN players p ON p.player_id = m.winner_id WHERE t.year = 2023 AND t.level = 'M' AND m.round = 'F'")
-    for y in (2008, 2016, 2024):
+    for y in (2008,):
         q(f"Champions of {y} at Grand Slam, Masters and Tour Finals level: tournament, level, champion.",
           f"SELECT t.name, t.level, p.full_name FROM {MT} JOIN players p ON p.player_id = m.winner_id "
           f"WHERE t.year = {y} AND t.level IN ('G', 'M', 'F') AND m.round = 'F'")
@@ -322,22 +314,22 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q(f"Federer, Nadal, Djokovic and Murray: name, wins, and their share of all match wins in the data (%, 2 decimals) using a scalar subquery.",
       f"SELECT p.full_name, COUNT(*), ROUND(100.0 * COUNT(*) / (SELECT COUNT(*) FROM matches), 2) FROM matches m "
       f"JOIN players p ON p.player_id = m.winner_id WHERE p.full_name IN {big4} GROUP BY p.full_name")
-    for p in ("Andy Murray", "Andy Roddick", "Lleyton Hewitt"):
+    for p in ("Andy Murray",):
         q(f"Players with more wins than {p}: name and wins.",
           f"SELECT winner_name, COUNT(*) FROM v_matches GROUP BY winner_name "
           f"HAVING COUNT(*) > (SELECT COUNT(*) FROM v_matches WHERE winner_name = '{p}')")
     q("2024 finals that lasted longer than the 2024 Wimbledon final: tournament and minutes.",
       "SELECT tourney_name, minutes FROM v_matches WHERE year = 2024 AND round = 'F' AND minutes > "
       "(SELECT minutes FROM v_matches WHERE tourney_name = 'Wimbledon' AND year = 2024 AND round = 'F')")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic"):
+    for p in ("Novak Djokovic",):
         pid = BIG[p]
         q(f"Opponents {p} beat at least 3 times and never lost to: name and wins over them.",
           f"SELECT l.full_name, COUNT(*) FROM matches m JOIN players l ON l.player_id = m.loser_id WHERE m.winner_id = {pid} "
           f"AND m.loser_id NOT IN (SELECT winner_id FROM matches WHERE loser_id = {pid}) GROUP BY m.loser_id HAVING COUNT(*) >= 3")
-    for p in ("Rafael Nadal", "Roger Federer", "Novak Djokovic"):
+    for p in ("Rafael Nadal",):
         q(f"Tournaments {p} won more than 5 times: name and titles.",
           f"SELECT tourney_name, COUNT(*) FROM v_matches WHERE winner_name = '{p}' AND {TITLE} GROUP BY tourney_name HAVING COUNT(*) > 5")
-    for y in (2010, 2018, 2023):
+    for y in (2010,):
         q(f"Players whose first title came in {y}: full name.",
           f"SELECT p.full_name FROM players p WHERE (SELECT MIN(t.year) FROM {MT} WHERE m.winner_id = p.player_id AND {MTITLE}) = {y}")
     q("Players whose first ever match win came at a Grand Slam: full name.",
@@ -395,7 +387,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "SELECT DISTINCT name FROM tournaments WHERE year = 2000 AND name NOT IN (SELECT name FROM tournaments WHERE year > 2010)")
     q("Tournament names first played in 2020 or later (they don't appear before 2020).",
       "SELECT DISTINCT name FROM tournaments WHERE year >= 2020 AND name NOT IN (SELECT name FROM tournaments WHERE year < 2020)")
-    for s in ("Wimbledon", "US Open"):
+    for s in ("Wimbledon",):
         q(f"Players who won {s} exactly once: name.",
           f"SELECT winner_name FROM v_matches WHERE tourney_name = '{s}' AND round = 'F' GROUP BY winner_name HAVING COUNT(*) = 1")
 
@@ -437,7 +429,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "WITH w AS (SELECT winner_id, COUNT(*) AS n FROM matches GROUP BY winner_id), "
       "b AS (SELECT CASE WHEN n < 10 THEN '1-9' WHEN n < 100 THEN '10-99' WHEN n < 500 THEN '100-499' ELSE '500+' END AS bucket FROM w) "
       "SELECT bucket, COUNT(*) FROM b GROUP BY bucket")
-    for p, pid in BIG.items():
+    for p, pid in [("Carlos Alcaraz", BIG["Carlos Alcaraz"])]:
         q(f"{p}'s season-by-season summary: year, wins, losses, titles - oldest first.",
           f"WITH {PM} SELECT year, SUM(won), COUNT(*) - SUM(won), SUM(won = 1 AND round = 'F' AND level <> 'D') FROM pm "
           f"WHERE player_id = {pid} GROUP BY year ORDER BY year", True)
@@ -456,7 +448,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
     q("The 10 players with the most double faults per service game (3 decimals), at least 1,000 service games - worst first (ties by name).",
       f"WITH {PS} SELECT p.full_name, ROUND(1.0 * SUM(df) / SUM(sv_gms), 3) AS r FROM ps JOIN players p USING (player_id) "
       f"GROUP BY ps.player_id HAVING SUM(sv_gms) >= 1000 ORDER BY r DESC, p.full_name LIMIT 10", True)
-    for p in ("Roger Federer", "Novak Djokovic"):
+    for p in ("Novak Djokovic",):
         q(f"{p}'s aces per 100 service points (1 decimal) by surface, wins and losses together.",
           f"WITH {PS} SELECT surface, ROUND(100.0 * SUM(ace) / SUM(svpt), 1) FROM ps WHERE player_id = {BIG[p]} GROUP BY surface")
     q("Grand Slam finals with both finalists' countries spelled out (a country missing from countries shows NULL): year, tournament, winner, winner's country, loser, loser's country.",
@@ -506,12 +498,12 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       f"WITH {PM}, c AS (SELECT player_id, surface, COUNT(*) AS n FROM pm GROUP BY player_id, surface) "
       f"SELECT p.full_name FROM c JOIN players p USING (player_id) WHERE c.surface IN ('Hard', 'Clay', 'Grass') AND c.n >= 100 "
       f"GROUP BY c.player_id HAVING COUNT(*) = 3")
-    for s, lo in (("Grass", "grass"), ("Clay", "clay")):
+    for s, lo in (("Grass", "grass"),):
         q(f"{s} specialists: players with at least 30 {lo} matches whose {lo} win % is at least 15 points above their overall win % - name, {lo} %, overall % (1 decimal each).",
           f"WITH {PM}, a AS (SELECT player_id, 100.0 * SUM(won) / COUNT(*) AS pct FROM pm GROUP BY player_id), "
           f"g AS (SELECT player_id, 100.0 * SUM(won) / COUNT(*) AS pct FROM pm WHERE surface = '{s}' GROUP BY player_id HAVING COUNT(*) >= 30) "
           f"SELECT p.full_name, ROUND(g.pct, 1), ROUND(a.pct, 1) FROM g JOIN a USING (player_id) JOIN players p USING (player_id) WHERE g.pct - a.pct >= 15")
-    for lo, hi, nm in ((2000, 2009, "2000s"), (2010, 2019, "2010s"), (2020, 2030, "2020s")):
+    for lo, hi, nm in ((2000, 2009, "2000s"),):
         q(f"The 10 players with the most wins in the {nm}: name and wins, most first (ties by name).",
           f"SELECT winner_name, COUNT(*) AS n FROM v_matches WHERE year BETWEEN {lo} AND {hi} GROUP BY winner_name ORDER BY n DESC, winner_name LIMIT 10", True)
     q("Players who beat a world No. 1 and also lost to a qualifier (INTERSECT of ids): full name.",
@@ -522,11 +514,11 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       f"SELECT * FROM (SELECT 'aces', p.full_name, a FROM tot JOIN players p USING (player_id) ORDER BY a DESC, p.full_name LIMIT 5) "
       f"UNION ALL SELECT * FROM (SELECT 'double faults', p.full_name, d FROM tot JOIN players p USING (player_id) ORDER BY d DESC, p.full_name LIMIT 5)",
       hint="ORDER BY / LIMIT inside a compound query need their own subquery.")
-    for s, n in (("Hard", 100), ("Clay", 100), ("Grass", 100), ("Carpet", 50)):
+    for s, n in (("Hard", 100),):
         q(f"The 10 best career win % on {s.lower()} (at least {n} {s.lower()} matches): name and win % (1 decimal), best first (ties by name).",
           f"WITH {PM} SELECT p.full_name, ROUND(100.0 * SUM(won) / COUNT(*), 1) AS pct FROM pm JOIN players p USING (player_id) "
           f"WHERE pm.surface = '{s}' GROUP BY pm.player_id HAVING COUNT(*) >= {n} ORDER BY pct DESC, p.full_name LIMIT 10", True)
-    for a, b in ((2005, 2015), (2008, 2018)):
+    for a, b in ((2005, 2015),):
         q(f"Players who won titles in both {a} and {b}: name.",
           f"SELECT winner_name FROM v_matches WHERE {TITLE} AND year = {a} INTERSECT SELECT winner_name FROM v_matches WHERE {TITLE} AND year = {b}")
     q("Players who won both an Olympic final (level 'O') and a Tour Finals title (level 'F'): name.",
@@ -553,14 +545,14 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "winner_name, COUNT(*) AS n FROM v_matches WHERE surface IS NOT NULL GROUP BY 1, 2, 3), "
       "r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY surface, decade ORDER BY n DESC, winner_name) AS rn FROM w) "
       "SELECT surface, decade, winner_name, n FROM r WHERE rn = 1")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic"):
+    for p in ("Rafael Nadal",):
         q(f"{p}'s titles in date order with a running count: date, tournament, titles so far.",
           f"SELECT tourney_date, tourney_name, COUNT(*) OVER (ORDER BY tourney_date, match_id) FROM v_matches "
           f"WHERE winner_name = '{p}' AND {TITLE}", hint="An aggregate with OVER (ORDER BY ...) is a running total.")
     q("Andy Murray's wins per year and his running career total, oldest first.",
       "SELECT year, COUNT(*), SUM(COUNT(*)) OVER (ORDER BY year) FROM v_matches WHERE winner_name = 'Andy Murray' GROUP BY year ORDER BY year", True,
       hint="Window functions run after GROUP BY, so SUM(COUNT(*)) OVER (...) works.")
-    for p in ("Novak Djokovic", "Rafael Nadal"):
+    for p in ("Novak Djokovic",):
         q(f"{p}'s wins per year and the change from the year before (LAG), oldest first.",
           f"SELECT year, COUNT(*), COUNT(*) - LAG(COUNT(*)) OVER (ORDER BY year) FROM v_matches WHERE winner_name = '{p}' "
           f"GROUP BY year ORDER BY year", True)
@@ -602,9 +594,6 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "WITH o AS (SELECT minutes, ROW_NUMBER() OVER (ORDER BY minutes) AS rn, COUNT(*) OVER () AS c FROM matches "
       "WHERE best_of = 5 AND minutes IS NOT NULL) SELECT AVG(minutes) FROM o WHERE rn IN ((c + 1) / 2, (c + 2) / 2)",
       hint="With c rows the middle is row (c+1)/2 - and for even c the average of rows c/2 and c/2+1.")
-    q("The median player height (known heights).",
-      "WITH o AS (SELECT height_cm, ROW_NUMBER() OVER (ORDER BY height_cm) AS rn, COUNT(*) OVER () AS c FROM players "
-      "WHERE height_cm IS NOT NULL) SELECT AVG(height_cm) FROM o WHERE rn IN ((c + 1) / 2, (c + 2) / 2)")
     q("The longest match at each 2024 Grand Slam (ties by match_id): tournament, winner, loser, minutes.",
       "WITH r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY tourney_name ORDER BY minutes DESC, match_id) AS rn FROM v_matches "
       "WHERE level = 'G' AND year = 2024 AND minutes IS NOT NULL) SELECT tourney_name, winner_name, loser_name, minutes FROM r WHERE rn = 1")
@@ -668,12 +657,12 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "WITH f AS (SELECT winner_name, tourney_date, tourney_name, ROW_NUMBER() OVER (PARTITION BY winner_name ORDER BY tourney_date) AS k "
       "FROM v_matches WHERE level = 'G' AND round = 'F') "
       "SELECT ROW_NUMBER() OVER (ORDER BY tourney_date, winner_name), winner_name, tourney_date, tourney_name FROM f WHERE k = 1")
-    for y in (2006, 2013, 2024):
+    for y in (2006,):
         q(f"The {y} wins table: the top 10 by wins with RANK and the gap to the leader - name, wins, rank, gap. By rank then name.",
           f"WITH w AS (SELECT winner_name, COUNT(*) AS n FROM v_matches WHERE year = {y} GROUP BY winner_name), "
           f"r AS (SELECT winner_name, n, RANK() OVER (ORDER BY n DESC) AS rk, MAX(n) OVER () - n AS gap FROM w) "
           f"SELECT * FROM r ORDER BY rk, winner_name LIMIT 10", True)
-    for s in SLAMS:
+    for s in SLAMS[:1]:
         q(f"{s} champions by year, with which {s} title it was for them (1st, 2nd ...): year, champion, title number - oldest first.",
           f"SELECT year, winner_name, COUNT(*) OVER (PARTITION BY winner_name ORDER BY tourney_date) FROM v_matches "
           f"WHERE tourney_name = '{s}' AND round = 'F' ORDER BY year", True)
@@ -723,7 +712,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       f"GROUP BY year, tourney_name ORDER BY year, tourney_name", True)
     q("Per surface: % of completed best-of-five matches that went to five sets (1 decimal).",
       f"SELECT surface, ROUND(100.0 * SUM({SETS} = 5) / COUNT(*), 1) FROM v_matches WHERE best_of = 5 AND {DONE} GROUP BY surface")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic"):
+    for p in ("Novak Djokovic",):
         q(f"{p}'s completed Grand Slam wins: how many, and % won in straight sets (3 sets, 1 decimal).",
           f"SELECT COUNT(*), ROUND(100.0 * SUM({SETS} = 3) / COUNT(*), 1) FROM v_matches WHERE winner_name = '{p}' "
           f"AND level = 'G' AND best_of = 5 AND {DONE}")
@@ -736,9 +725,6 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       "ORDER BY n DESC, winner_name LIMIT 10", True)
     q("Per surface: matches in which the winner won a set 6-1.",
       "SELECT surface, COUNT(*) FROM v_matches WHERE score LIKE '6-1%' OR score LIKE '% 6-1%' GROUP BY surface")
-    q("Retirements (score contains 'RET') per year, oldest first.",
-      "SELECT year, COUNT(*) FROM v_matches WHERE score LIKE '%RET%' GROUP BY year ORDER BY year", True)
-    q("Walkovers (score 'W/O') per year, oldest first.", "SELECT year, COUNT(*) FROM v_matches WHERE score = 'W/O' GROUP BY year ORDER BY year", True)
     q("The 10 most common first-set scores (the text before the first space): set score and matches, most first (ties by score). Leave out walkovers.",
       "SELECT substr(score, 1, instr(score || ' ', ' ') - 1) AS s1, COUNT(*) AS n FROM v_matches WHERE score <> 'W/O' GROUP BY s1 "
       "ORDER BY n DESC, s1 LIMIT 10", True, hint="Adding ' ' to the score makes instr work when there is only one set.")
@@ -806,7 +792,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       f"SELECT p.full_name, julianday(t.d) - julianday(f.d) AS days FROM t JOIN f USING (player_id) JOIN players p USING (player_id) ORDER BY days, p.full_name", True)
     q("First names that are also some player's last name: the distinct first names, A-Z.",
       "SELECT DISTINCT first_name FROM players WHERE first_name IN (SELECT last_name FROM players) ORDER BY first_name", True)
-    for s in SLAMS:
+    for s in SLAMS[:1]:
         q(f"{s} finals since 2010: year, score and number of sets played - oldest first.",
           f"SELECT year, score, {SETS} FROM v_matches WHERE tourney_name = '{s}' AND round = 'F' AND year >= 2010 ORDER BY year", True)
 
@@ -820,7 +806,7 @@ def add_hard(q, level, BIG, SLAMS, TITLE, PM):
       STREAK.format(where="") + "SELECT p.full_name, MAX(len) AS best FROM s JOIN players p USING (player_id) WHERE won = 1 "
       "GROUP BY s.player_id ORDER BY best DESC, p.full_name LIMIT 10", True,
       hint="Row number over all matches minus row number over just the wins is constant along a streak - group by it.")
-    for p in ("Roger Federer", "Rafael Nadal", "Novak Djokovic", "Carlos Alcaraz", "Jannik Sinner"):
+    for p in ("Carlos Alcaraz",):
         q(f"{p}'s longest winning streak: length, and the start dates of the first and last tournaments in it (the earliest streak if tied).",
           STREAK.format(where=f" WHERE player_id = {BIG[p]}") + "SELECT len, f, l FROM s WHERE won = 1 ORDER BY len DESC, f LIMIT 1")
     q("Rafael Nadal's longest winning streak on clay (counting only his clay matches): length and first / last tournament dates.",
