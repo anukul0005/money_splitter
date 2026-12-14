@@ -47,6 +47,20 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
       v: iPay ? due : -due, go: () => nav(`?tab=bills&bill=${b.id}`) })
   }
   const net = rows.reduce((t, x) => t + x.v, 0)
+  // Set-offs done so far with them (paid-off loans too): each loan repayment
+  // that was no cash - against a loan the other way, or against the groups
+  const history = []
+  for (const l of loans?.loans || []) {
+    const iOwe = same(l.borrower, me)
+    if (!same(iOwe ? l.lender : l.borrower, person)) continue
+    for (const p of l.payments || []) {
+      if (!p.set_off && !p.netted) continue
+      history.push({ key: `${l.id}-${p.id}`, date: p.date, amount: p.amount, loanId: l.id,
+        what: `${l.note || 'Loan'} · ${iOwe ? 'borrowed' : 'lent'} ${INR2(l.principal)}`,
+        how: p.set_off ? 'against the loan the other way' : 'against the groups' })
+    }
+  }
+  history.sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   // Set off: loans count as repaid by what runs the other way - loans in
   // both directions against each other, then each loan (oldest first)
   // against the groups. No money moves; whatever's left is the Net.
@@ -74,11 +88,37 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
   }
   const signed = (v) => `${v > 0 ? '+' : '−'}${INR2(Math.abs(v))}`
   const th = 'px-2 py-1.5 text-[10px] font-black text-gray-500 uppercase tracking-wider'
+  const historyTable = history.length > 0 && (
+    <div className="mt-3 border-t border-amber-200">
+      <p className="px-3 pt-2.5 pb-1.5 text-[10px] font-black text-gray-500 uppercase tracking-widest">Set-off history</p>
+      <table className="w-full text-xs">
+        <thead className="bg-amber-50 border-y border-amber-200">
+          <tr>
+            <th className={`${th} text-left`}>Date</th>
+            <th className={`${th} text-left`}>Set off</th>
+            <th className={`${th} text-right`}>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {history.map((h) => (
+            <tr key={h.key} onClick={() => nav(`?tab=loans&loan=${h.loanId}`)} className="border-b border-amber-100 last:border-0 cursor-pointer hover:bg-amber-50/60 align-top">
+              <td className="px-2 py-1.5 whitespace-nowrap text-gray-600">{day(h.date)}</td>
+              <td className="px-2 py-1.5">
+                <span className="block font-bold text-gray-800">{h.what}</span>
+                <span className="block text-[10px] text-gray-400">{h.how}</span>
+              </td>
+              <td className="px-2 py-1.5 text-right font-bold tabular-nums whitespace-nowrap text-gray-700">{INR2(h.amount)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
   return (
-    <div className="card p-0 overflow-hidden">
+    <div className="card p-0 overflow-hidden pb-3">
       <p className="px-3 pt-3 pb-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Statement with {dn(person)}</p>
       {rows.length === 0 ? (
-        <p className="px-3 pb-3 text-sm font-bold text-green-700">Nothing open ✓</p>
+        <p className="px-3 text-sm font-bold text-green-700">Nothing open ✓</p>
       ) : (<>
         <table className="w-full text-xs">
           <thead className="bg-amber-50 border-y border-amber-200">
@@ -121,8 +161,9 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
           </button>
         </div>
         {msg && <p className="px-3 pt-1.5 text-[11px] font-bold text-gray-600">{msg}</p>}
-        <p className="px-3 py-2 text-[10px] text-gray-400">+ {dn(person)} owes you · − you owe {dn(person)}</p>
+        <p className="px-3 pt-2 text-[10px] text-gray-400">+ {dn(person)} owes you · − you owe {dn(person)}</p>
       </>)}
+      {historyTable}
     </div>
   )
 }
