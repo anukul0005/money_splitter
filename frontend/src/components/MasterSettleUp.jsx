@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getSettlement, getGroup, getLoans, getFriends } from '../api'
+import { getSettlement, getGroup, getLoans, getFriends, setOffLoans, setOffLoanGroups } from '../api'
 import RecordPaymentModal from './RecordPaymentModal'
 import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
@@ -17,7 +17,9 @@ const INR2 = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDig
 
 /** One person's statement, as a table: every open group, loan and recurring
  *  bill with them - each in the column of who owes - and the totals. */
-function Statement({ person, me, friends, loans, nav }) {
+function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
   const rows = []
   // Every group with them, not only this page's (the same per-person
   // balances Home's total uses - /stats/friends live_groups, > 0 they owe you)
@@ -32,7 +34,7 @@ function Statement({ person, me, friends, loans, nav }) {
     const detail = [`${iOwe ? 'Borrowed' : 'Lent'} ${INR2(l.principal)}${l.start_date ? ` on ${day(l.start_date)}` : ''}`,
       l.emi ? `last EMI ${day(l.due_date)}` : `due ${day(l.due_date)}`,
       l.interest > 0 ? `incl. ${INR2(l.interest)} interest` : ''].filter(Boolean).join(' · ')
-    rows.push({ key: `l${l.id}`, what: l.note || 'Loan', detail, v: iOwe ? -l.total_due : l.total_due, go: () => nav(`?tab=loans&loan=${l.id}`) })
+    rows.push({ key: `l${l.id}`, loan: l, what: l.note || 'Loan', detail, v: iOwe ? -l.total_due : l.total_due, go: () => nav(`?tab=loans&loan=${l.id}`) })
   }
   for (const b of loans?.bills || []) {
     const iPay = same(b.payer, me)
@@ -45,6 +47,31 @@ function Statement({ person, me, friends, loans, nav }) {
       v: iPay ? due : -due, go: () => nav(`?tab=bills&bill=${b.id}`) })
   }
   const net = rows.reduce((t, x) => t + x.v, 0)
+  // Set off: loans count as repaid by what runs the other way - loans in
+  // both directions against each other, then each loan (oldest first)
+  // against the groups. No money moves; whatever's left is the Net.
+  const loanRows = rows.filter((x) => x.loan)
+  const groupRows = rows.filter((x) => x.key.startsWith('g'))
+  const canSetOff = loanRows.some((x) => groupRows.some((g) => Math.sign(g.v) !== Math.sign(x.v)))
+    || (loanRows.some((x) => x.v > 0) && loanRows.some((x) => x.v < 0))
+  const setOff = async () => {
+    if (!window.confirm(`Set off the loans with ${dn(person)} against what runs the other way (other loans, then groups)? `
+      + 'They count as repaid by that much and the groups record it as paid - no money moves. Whatever is left stays owed.')) return
+    setBusy(true); setMsg('')
+    let done = 0
+    try {
+      if (loanRows.some((x) => x.v > 0) && loanRows.some((x) => x.v < 0)) { await setOffLoans(person); done++ }
+      const oldest = [...loanRows].sort((a, b) => (a.loan.start_date || a.loan.due_date || '').localeCompare(b.loan.start_date || b.loan.due_date || ''))
+      for (const x of oldest) {
+        try { const r = await setOffLoanGroups(x.loan.id); if (r.data?.amount) done++ } catch { /* nothing to set off for this one */ }
+      }
+      setMsg(done ? 'Set off ✓' : 'Nothing to set off.')
+    } catch (e) {
+      setMsg(e.response?.data?.detail || "Couldn't set off.")
+    }
+    setBusy(false)
+    onChanged()
+  }
   const signed = (v) => `${v > 0 ? '+' : '−'}${INR2(Math.abs(v))}`
   const th = 'px-2 py-1.5 text-[10px] font-black text-gray-500 uppercase tracking-wider'
   return (
@@ -80,6 +107,20 @@ function Statement({ person, me, friends, loans, nav }) {
             </tr>
           </tfoot>
         </table>
+        <div className="flex gap-2 px-3 pt-2">
+          {canSetOff && (
+            <button onClick={setOff} disabled={busy}
+              className="flex-1 py-2 text-xs font-bold rounded-md border border-amber-300 bg-amber-100 text-amber-800 disabled:opacity-50">
+              {busy ? 'Setting off…' : 'Set off loans'}
+            </button>
+          )}
+          <button onClick={() => onRecord(Math.abs(net) < 0.5 ? null
+              : net > 0 ? { from: person, to: me, amount: net } : { from: me, to: person, amount: -net })}
+            className="flex-1 py-2 text-xs font-bold rounded-md bg-brand-400 text-white">
+            Record payment
+          </button>
+        </div>
+        {msg && <p className="px-3 pt-1.5 text-[11px] font-bold text-gray-600">{msg}</p>}
         <p className="px-3 py-2 text-[10px] text-gray-400">+ {dn(person)} owes you · − you owe {dn(person)}</p>
       </>)}
     </div>
@@ -161,7 +202,10 @@ export default function MasterSettleUp({ master, me }) {
   for (const { g, s, exps } of data) {
     if (s.balances.some((b) => !isSettled(b.net))) perGroup.push({ g, tx: s.transactions, sum: summary(exps) })
   }
+  // Pairs between the others only - yours with each of them is the
+  // statement above (every group, loans and bills together)
   const plan = pairwise(data.map(({ s }) => s.transactions || []))
+    .filter((t) => !same(t.from, me) && !same(t.to, me))
   const others = (master.names || []).filter((n) => n.toLowerCase() !== lower)
 
   const payments = data.flatMap(({ g, s }) => (s.payments || []).map((p) => ({ ...p, groupName: g.name, groupId: g.id })))
@@ -179,40 +223,23 @@ export default function MasterSettleUp({ master, me }) {
   return (
     <div className="px-5 mt-4 space-y-4">
       {/* per person: groups, loans and recurring bills as one table */}
-      {others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav} />)}
+      {others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav}
+        onRecord={(prefill) => setRecord({ friend: p, prefill: prefill || undefined })} onChanged={reload} />)}
 
-      {/* where things stand, all groups together */}
-      <div className="card">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Combined balance · {master.groups.length} groups</p>
-        {plan.length === 0 ? (
-          <p className="text-sm font-bold text-green-700 mt-2">All settled up ✓</p>
-        ) : (
+      {/* on a page with several people: what they owe each other */}
+      {plan.length > 0 && (
+        <div className="card">
+          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Between the others · {master.groups.length} groups</p>
           <div className="mt-2 space-y-2">
-            {plan.map((t) => {
-              const mine = t.from.toLowerCase() === lower || t.to.toLowerCase() === lower
-              const friend = t.from.toLowerCase() === lower ? t.to : t.from
-              return (
-                <div key={`${t.from}>${t.to}`} className="flex items-center gap-2">
-                  <p className="flex-1 min-w-0 text-sm">
-                    <b>{t.from.toLowerCase() === lower ? 'You' : dn(t.from)}</b>
-                    <span className="text-gray-400"> pay{t.from.toLowerCase() === lower ? '' : 's'} </span>
-                    <b>{t.to.toLowerCase() === lower ? 'you' : dn(t.to)}</b>
-                  </p>
-                  <span className={`text-base font-black tabular-nums ${t.from.toLowerCase() === lower ? 'text-red-600' : t.to.toLowerCase() === lower ? 'text-green-700' : 'text-gray-800'}`}>{INR(t.amount)}</span>
-                  {mine && (
-                    <button onClick={() => setRecord({ friend, prefill: { from: t.from, to: t.to, amount: t.amount } })}
-                      className="px-2.5 py-1 rounded-md bg-brand-400 text-white text-[11px] font-bold active:scale-95">Record</button>
-                  )}
-                </div>
-              )
-            })}
+            {plan.map((t) => (
+              <div key={`${t.from}>${t.to}`} className="flex items-center gap-2">
+                <p className="flex-1 min-w-0 text-sm"><b>{dn(t.from)}</b><span className="text-gray-400"> pays </span><b>{dn(t.to)}</b></p>
+                <span className="text-base font-black tabular-nums text-gray-800">{INR(t.amount)}</span>
+              </div>
+            ))}
           </div>
-        )}
-        {plan.length === 0 && others.length > 0 && (
-          <button onClick={() => setRecord({ friend: others.length === 1 ? others[0] : '' })}
-            className="mt-2 text-[11px] font-bold text-brand-600">Record a payment anyway ›</button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* every payment, newest first, by month */}
       <div>
