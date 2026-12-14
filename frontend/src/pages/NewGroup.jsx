@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { createExpense, createGroup, deleteExpense, deleteGroup, getGroup, getGroups, listUsersBasic, scanReceipt, understandExpense, updateExpense } from '../api'
+import { createBill, createExpense, createGroup, deleteExpense, deleteGroup, getGroup, getGroups, listUsersBasic, scanReceipt, understandExpense, updateExpense } from '../api'
 import ExpenseChat from '../components/ExpenseChat'
 import { useUser } from '../UserContext'
 import { buildMasterGroups, pairKey } from '../utils/masterGroups'
@@ -64,6 +64,20 @@ export default function NewGroup() {
   const [whose, setWhose]         = useState('me')      // me (monthly) | split
   const [picked, setPicked]       = useState('')        // a previous group with these people, chosen to add to ('' = today's)
   const [payMode, setPayMode]     = useState(() => { try { return localStorage.getItem(PAYMENT_KEY) || 'upi' } catch { return 'upi' } })
+  // Repeat every month: a recurring bill (routers/loans) instead of a one-off
+  // expense - you pay, everyone shares equally, billed on the same day each
+  // month. It shows under Recurring on the "With X" page.
+  const [recurring, setRecurring] = useState(false)
+  const [billDay, setBillDay]     = useState(() => String(Math.min(new Date().getDate(), 28)))
+  const [dueDay, setDueDay]       = useState('')
+  // From a "With X" page's Recurring tab: ?recurring=1&people=Divyank
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('recurring') !== '1') return
+    const ppl = (q.get('people') || '').split(',').map((x) => x.trim()).filter(Boolean)
+    setWhose('split'); setRecurring(true)
+    if (ppl.length) setMembers(ppl)
+  }, [])
   const statement = useStatementUpload(null, { panelClassName: 'mt-2' })
   // Back from connecting Gmail for the sync: start it straight away
   useEffect(() => {
@@ -387,7 +401,7 @@ export default function NewGroup() {
 
   const clearForm = () => {
     setAmount(''); setTitle(''); setNotes(''); setReceipt(null); setScan({ busy: false, error: '', note: '' })
-    setMembers([]); setLeft([]); setSplitMode('equal'); setWhose('me'); setPaidBy(me); setPicked('')
+    setMembers([]); setLeft([]); setSplitMode('equal'); setWhose('me'); setPaidBy(me); setPicked(''); setRecurring(false)
     setDate(new Date().toISOString().split('T')[0]); setError('')
   }
 
@@ -397,9 +411,28 @@ export default function NewGroup() {
     setChatKey((k) => k + 1)
   }
 
+  const saveRecurring = async () => {
+    if (!(amt > 0)) return setError('Enter the amount.')
+    if (!title.trim()) return setError('Give it a name, e.g. Netflix.')
+    const day = parseInt(billDay, 10)
+    if (!(day >= 1 && day <= 28)) return setError('Bill on a day from 1 to 28.')
+    const due = dueDay === '' ? null : parseInt(dueDay, 10)
+    if (due !== null && !(due >= 1 && due <= 28)) return setError('Due by a day from 1 to 28, or leave it blank.')
+    setSubmitting(true)
+    try {
+      await createBill({ title: title.trim(), amount: amt, members, day_of_month: day, due_day: due })
+      const names = [me, ...members]
+      nav(`/master/${encodeURIComponent(pairKey(names))}?tab=bills`, { state: { names } })
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Something went wrong')
+      setSubmitting(false)
+    }
+  }
+
   const save = async () => {
     setError('')
     if (whose === 'split' && !members.length) return setError('Add at least one person to split it with.')
+    if (whose === 'split' && recurring) return saveRecurring()
     const withExpense = whose === 'me' || amount !== ''
     if (withExpense) {
       if (!(amt > 0)) return setError(whose === 'me' ? 'Enter the amount.' : 'Enter a valid amount.')
@@ -652,8 +685,39 @@ export default function NewGroup() {
           )}
         </div>
 
-        {/* Where it goes - worked out from the people */}
+        {/* Repeat every month - a recurring bill instead of a one-off */}
         {members.length > 0 && (
+          <div className={`border rounded-md px-3 py-2.5 ${recurring ? 'bg-brand-400/10 border-brand-400/40' : 'bg-white border-amber-200'}`}>
+            <label className="flex items-center gap-2 text-sm font-bold text-gray-800">
+              <input type="checkbox" checked={recurring} onChange={(e) => setRecurring(e.target.checked)} />
+              Repeat every month
+            </label>
+            {recurring && (
+              <>
+                <div className="grid grid-cols-2 gap-3 mt-2.5">
+                  <div>
+                    <label className="label">Bill on day</label>
+                    <input className="input" type="number" inputMode="numeric" min="1" max="28" value={billDay}
+                      onChange={(e) => setBillDay(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="label">Due by day</label>
+                    <input className="input" type="number" inputMode="numeric" min="1" max="28" placeholder="optional" value={dueDay}
+                      onChange={(e) => setDueDay(e.target.value)} />
+                  </div>
+                </div>
+                <p className="text-[11px] text-gray-500 mt-2">
+                  You pay it; it's split equally between you and {members.map(label).join(', ')}
+                  {amt > 0 && <> - <b className="text-brand-600">{inr(amt / (members.length + 1))}</b> each</>}, billed every month.
+                  It shows under <b>Recurring</b> on your page with {members.length === 1 ? label(members[0]) : 'them'}.
+                </p>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Where it goes - worked out from the people */}
+        {members.length > 0 && !recurring && (
           <div className="text-[12px] text-gray-700 bg-white border border-amber-200 rounded-md px-3 py-2.5">
             <span className="block text-[9px] font-black text-gray-400 uppercase tracking-widest mb-0.5">Goes to</span>
             {existing ? (
@@ -670,7 +734,7 @@ export default function NewGroup() {
           </div>
         )}
 
-        {members.length > 0 && (
+        {members.length > 0 && !recurring && (
           <>
             <div>
               <label className="label">Paid by</label>
@@ -753,6 +817,8 @@ export default function NewGroup() {
             ? 'Saving…'
             : saved
               ? `Done - open ${saved.name}`
+            : whose === 'split' && recurring && members.length
+              ? `Start ${amt > 0 ? inr(amt) : 'it'} every month`
             : whose === 'me'
               ? `Save ${amt > 0 ? inr(amt) : 'expense'} to ${monthLabel(date)}`
               : members.length === 0

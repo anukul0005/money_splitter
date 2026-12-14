@@ -15,6 +15,7 @@ import CreditCards from '../components/CreditCards'
 import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 import { combinedBalances } from '../utils/balances'
+import { pairKey } from '../utils/masterGroups'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -23,39 +24,99 @@ const r2 = (n) => Math.round(n * 100) / 100
 const ord = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
 
 
+// The "With X" page for the people a loan or bill is with - where both now live
+export const personPage = (me, other) => `/master/${encodeURIComponent(pairKey([me, other].filter(Boolean)))}`
+
 /**
- * /loans — money lent and borrowed outside any group, and shared bills
- * (Netflix, rent...) billed to everyone on the same day every month.
- * Interest, when a loan has it, only ever appears once it's overdue.
+ * /loans - only a redirect now. Loans and recurring bills live on each
+ * person's "With X" page (MasterGroupDetail's Loans / Recurring tabs) and
+ * credit cards on /cards. A link to one loan or bill (?loan=3 / ?bill=7)
+ * opens the page of the person it's with, scrolled to it.
  */
 export default function Loans() {
   const nav  = useNavigate()
   const user = useUser()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
+  useEffect(() => {
+    const tab = params.get('tab'), loanId = params.get('loan'), billId = params.get('bill')
+    if (tab === 'cards') return nav(`/cards${window.location.search}`, { replace: true })
+    if (!loanId && !billId) return nav('/', { replace: true })
+    const me = user?.name
+    getLoans().then((r) => {
+      let other = null
+      if (loanId) {
+        const l = r.data.loans.find((x) => String(x.id) === loanId)
+        if (l) other = same(l.borrower, me) ? l.lender : l.borrower
+      } else {
+        const b = r.data.bills.find((x) => String(x.id) === billId)
+        if (b) other = same(b.payer, me) ? b.members.find((m) => !same(m, me)) : b.payer
+      }
+      if (!other) return nav('/', { replace: true })
+      nav(`${personPage(me, other)}?tab=${loanId ? 'loans' : 'bills'}&${loanId ? `loan=${loanId}` : `bill=${billId}`}`,
+        { replace: true, state: { names: [me, other] } })
+    }).catch(() => nav('/', { replace: true }))
+  }, [])
+  return <LoadingSpinner />
+}
 
-  const [data, setData]       = useState(null)
+/** /cards - credit cards (Gmail bills), and the way to "On me". */
+export function CardsPage() {
+  const nav = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [msg] = useState(params.get('gmail') === 'connected' ? 'Gmail connected.'
+    : params.get('gmail') === 'error' ? `Couldn't connect Gmail (${params.get('reason') || 'unknown error'}).` : '')
+  // Clearing the query keeps a later refresh from re-showing "Gmail connected."
+  useEffect(() => { if (params.get('gmail')) setParams({}, { replace: true }) }, [])
+  return (
+    <div className="pb-24 md:pb-8">
+      <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
+        <div className="flex items-start justify-between gap-2">
+          <button onClick={() => nav('/')} className="text-xs font-bold text-gray-400 mb-2">← Home</button>
+          {/* Spends you bear yourself, with a running total - /on-me */}
+          <button onClick={() => nav('/on-me')} className="text-[11px] font-bold text-brand-600 border border-brand-300 px-2 py-1 bg-white">On me →</button>
+        </div>
+        <h1 className="text-xl font-black tracking-tight">Credit cards</h1>
+      </div>
+      <div className="px-5 mt-4 space-y-3 max-w-2xl">
+        <CreditCards initialMsg={msg} />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Loans (tab 'loans') or recurring bills (tab 'bills') with the given
+ * people - a tab of their "With X" page. Loans are money lent and borrowed
+ * outside any group; interest, when a loan has it, only appears once it's
+ * overdue. Bills (Netflix, rent...) bill everyone on the same day every
+ * month; new ones are made from New expense ("Repeat every month").
+ */
+export function LoansBills({ tab, others }) {
+  const nav  = useNavigate()
+  const user = useUser()
+  const [params] = useSearchParams()
+
+  const [all, setData]        = useState(null)
   const [people, setPeople]   = useState([])
-  const [tab, setTab]         = useState(['cards', 'bills'].includes(params.get('tab')) ? params.get('tab') : 'loans')
   // Arriving from a balance breakdown's loan or bill row (?bill=7 / ?loan=3):
   // that one is scrolled to and briefly highlighted.
   const focus = params.get('bill') ? `bill-${params.get('bill')}` : params.get('loan') ? `loan-${params.get('loan')}` : null
   const [flash, setFlash] = useState(focus)
   useEffect(() => {
-    if (!data || !focus) return
+    if (!all || !focus) return
     const el = document.getElementById(focus)
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
     const t = setTimeout(() => setFlash(null), 2500)
     return () => clearTimeout(t)
-  }, [data])   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all])   // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError]     = useState('')
   const [showForm, setShowForm] = useState(false)
 
-  const blankLoan = { role: 'lent', other: '', amount: '', start_date: '', due_date: '', interest: false, note: '',
+  const blankLoan = { role: 'lent', other: others.length === 1 ? others[0] : '', amount: '', start_date: '', due_date: '', interest: false, note: '',
                       emi: false, emiCount: 3, emiFirst: '', emiRows: [] }
   const [loan, setLoan] = useState(blankLoan)
   const [setOff, setSetOff] = useState(null)   // loan id whose set-off-against-groups panel is open
   const [editing, setEditing] = useState(null) // { id, amount } - the loan whose amount is being changed
-  const [bill, setBill] = useState({ title: '', amount: '', members: [], day_of_month: 1 })
 
   const load = () => getLoans().then((r) => setData(r.data)).catch(() => setError('Could not load.'))
   // Group balances per person (/stats/friends): a loan's card shows what's
@@ -67,10 +128,6 @@ export default function Loans() {
   useEffect(() => {
     load()
     loadFriends()
-    // The query string only matters for the one redirect back from Google -
-    // clearing it keeps a later manual refresh from re-showing "Gmail
-    // connected." as if it had just happened again.
-    if (params.get('gmail')) setParams({ tab: 'cards' }, { replace: true })
   }, [])
 
   useEffect(() => {
@@ -122,17 +179,6 @@ export default function Loans() {
         emi: loan.emi ? loan.emiRows.map((r) => ({ pct: parseFloat(r.pct), date: r.date })) : null,
       })
       setLoan(blankLoan)
-      setShowForm(false)
-    })
-  }
-
-  const submitBill = (e) => {
-    e.preventDefault()
-    if (!bill.title || !bill.amount || bill.members.length === 0) return setError('Title, amount and at least one person are required.')
-    run(async () => {
-      await createBill({ ...bill, amount: parseFloat(bill.amount), day_of_month: Number(bill.day_of_month) || 1,
-                         due_day: Number(bill.due_day) || null })
-      setBill({ title: '', amount: '', members: [], day_of_month: 1 })
       setShowForm(false)
     })
   }
@@ -201,10 +247,18 @@ export default function Loans() {
     run(() => updateBillDay(bill.id, { due_day: day }))
   }
 
-  if (!data) return <LoadingSpinner />
+  if (!all) return <LoadingSpinner />
 
   const me = user?.name
-  const t = data.totals
+  // Only what's with these people: loans with one of them, bills they share
+  // (and on a bill you pay, only their cards)
+  const inv = (n) => others.some((o) => same(o, n))
+  const data = {
+    ...all,
+    loans: all.loans.filter((l) => inv(same(l.borrower, me) ? l.lender : l.borrower)),
+    bills: all.bills.filter((b) => [b.payer, ...b.members].some((n) => !same(n, me) && inv(n))),
+    both_ways: (all.both_ways || []).filter((b) => inv(b.person)),
+  }
   // name -> { net (> 0 they owe you), group (the groups' part of it) }
   const overall = {}
   if (friends) {
@@ -215,33 +269,19 @@ export default function Loans() {
   }
 
   return (
-    <div className="pb-24 md:pb-8">
-      <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <div className="flex items-start justify-between gap-2">
-          <button onClick={() => nav('/')} className="text-xs font-bold text-gray-400 mb-2">← Home</button>
-          {/* Spends you bear yourself, with a running total - /on-me */}
-          <button onClick={() => nav('/on-me')} className="text-[11px] font-bold text-brand-600 border border-brand-300 px-2 py-1 bg-white">On me →</button>
-        </div>
-        <h1 className="text-xl font-black tracking-tight">Loans & bills</h1>
-        <p className="text-xs text-gray-400 mt-1">
-          You owe {INR(t.owe)} · You're owed {INR(t.owed)}
-        </p>
-        <div className="flex gap-1 mt-3">
-          {[['loans', 'Loans'], ['bills', 'Recurring bills'], ['cards', 'Credit Cards']].map(([v, l]) => (
-            <button key={v} onClick={() => { setTab(v); setShowForm(false) }}
-              className={`flex-1 py-2 text-xs font-bold border ${tab === v ? 'bg-brand-400 text-white border-brand-400' : 'text-gray-500 border-transparent hover:bg-amber-50'}`}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-
+    <div>
       <div className="px-5 mt-4 space-y-3 max-w-2xl">
         {error && <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2">{error}</p>}
 
-        {tab !== 'cards' && (
+        {tab === 'loans' ? (
           <button onClick={() => setShowForm((v) => !v)} className="btn-primary py-2.5 text-xs w-full">
-            {showForm ? 'Cancel' : tab === 'loans' ? '+ New loan' : '+ New recurring bill'}
+            {showForm ? 'Cancel' : '+ New loan'}
+          </button>
+        ) : (
+          // New recurring bills are made in New expense ("Repeat every month")
+          <button onClick={() => nav(`/groups/new?recurring=1&people=${encodeURIComponent(others.join(','))}`)}
+            className="btn-primary py-2.5 text-xs w-full">
+            + New recurring expense
           </button>
         )}
 
@@ -279,7 +319,7 @@ export default function Loans() {
               {/* Single pick: choosing again replaces the previous one.
                   allowNew - the person needn't be in any group yet. */}
               <PeoplePicker
-                options={people.filter((n) => !same(n, me))}
+                options={others.length ? others : people.filter((n) => !same(n, me))}
                 selected={loan.other ? [loan.other] : []}
                 onChange={(list) => setLoan((f) => ({ ...f, other: list.length ? list[list.length - 1] : '' }))}
                 placeholder="Type a name"
@@ -360,54 +400,6 @@ export default function Loans() {
               <input className="input" value={loan.note} onChange={(e) => setLoan((f) => ({ ...f, note: e.target.value }))} />
             </div>
             <button type="submit" className="btn-primary py-2.5 text-xs w-full">Save loan</button>
-          </form>
-        )}
-
-        {/* ── New bill ── */}
-        {showForm && tab === 'bills' && (
-          <form onSubmit={submitBill} className="card space-y-3">
-            <p className="text-xs text-gray-500">
-              You pay this bill; everyone you pick below is billed an equal share
-              (including you) automatically, every month.
-            </p>
-            <div>
-              <label className="label">Bill *</label>
-              <input className="input" placeholder="e.g. Netflix" value={bill.title}
-                onChange={(e) => setBill((f) => ({ ...f, title: e.target.value }))} />
-            </div>
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <label className="label">Total (₹) *</label>
-                <input className="input" type="number" min="1" step="0.01" value={bill.amount}
-                  onChange={(e) => setBill((f) => ({ ...f, amount: e.target.value }))} />
-              </div>
-              <div className="w-24">
-                <label className="label">Bill on day</label>
-                <input className="input" type="number" min="1" max="28" value={bill.day_of_month}
-                  onChange={(e) => setBill((f) => ({ ...f, day_of_month: e.target.value }))} />
-              </div>
-              <div className="w-24">
-                <label className="label">Due by day</label>
-                <input className="input" type="number" min="1" max="28" placeholder="—" value={bill.due_day || ''}
-                  onChange={(e) => setBill((f) => ({ ...f, due_day: e.target.value }))} />
-              </div>
-            </div>
-            <div>
-              <label className="label">Shared with *</label>
-              <PeoplePicker
-                options={people.filter((n) => !same(n, me))}
-                selected={bill.members}
-                onChange={(list) => setBill((f) => ({ ...f, members: list }))}
-                placeholder="Type a name"
-                allowNew
-              />
-              {bill.amount && bill.members.length > 0 && (
-                <p className="text-xs text-gray-500 mt-2">
-                  Each of {bill.members.length + 1} pays {INR(parseFloat(bill.amount) / (bill.members.length + 1))}
-                </p>
-              )}
-            </div>
-            <button type="submit" className="btn-primary py-2.5 text-xs w-full">Start billing monthly</button>
           </form>
         )}
 
@@ -560,7 +552,7 @@ export default function Loans() {
             // other member gets a card even before their first charge
             // exists (e.g. a bill day that hasn't come around yet).
             const debtors = iPay
-              ? [...new Set([...b.members.filter((m) => !same(m, me)), ...b.charges.map((c) => c.member)])]
+              ? [...new Set([...b.members.filter((m) => !same(m, me)), ...b.charges.map((c) => c.member)])].filter(inv)
               : [me]
             return (
               <div key={b.id} id={`bill-${b.id}`}
@@ -646,14 +638,6 @@ export default function Loans() {
           })
         )}
 
-        {/* ── Credit Cards ── */}
-        {tab === 'cards' && (
-          <CreditCards initialMsg={
-            params.get('gmail') === 'connected' ? 'Gmail connected.'
-              : params.get('gmail') === 'error' ? `Couldn't connect Gmail (${params.get('reason') || 'unknown error'}).`
-              : ''
-          } />
-        )}
       </div>
     </div>
   )

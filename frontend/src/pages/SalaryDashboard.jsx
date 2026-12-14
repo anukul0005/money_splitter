@@ -31,7 +31,7 @@ const TICK_FONT = { size: 10, family: "Num, 'IBM Plex Sans', system-ui, sans-ser
 const SOURCES = [
   { key: 'monthly',    label: 'Monthly expenses',    note: 'your own spending', to: '/groups/monthly', color: '#f97316' },
   { key: 'groups',     label: 'Groups',              note: 'your share',        to: '/history',        color: '#3b82f6' },
-  { key: 'cards',      label: 'Credit cards',        note: 'not already in the app', to: '/loans?tab=cards', color: '#a855f7' },
+  { key: 'cards',      label: 'Credit cards',        note: 'not already in the app', to: '/cards', color: '#a855f7' },
   { key: 'recurring',  label: 'Recurring bills',     note: 'your share',        to: '/loans',          color: '#0ea5e9' },
   { key: 'repayments', label: 'Loan repayments',     note: 'you paid back',     to: '/loans',          color: '#64748b' },
 ]

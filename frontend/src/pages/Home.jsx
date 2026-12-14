@@ -297,9 +297,9 @@ export default function Home() {
           </button>
             <button
               className="bg-amber-100 border border-amber-300 rounded-md text-amber-800 hover:bg-amber-200 active:scale-95 font-bold px-3 py-2.5 transition-all duration-150 w-full text-center text-xs"
-              onClick={() => nav('/loans')}
+              onClick={() => nav('/cards')}
             >
-              Loans
+              Cards
             </button>
         </div>
 

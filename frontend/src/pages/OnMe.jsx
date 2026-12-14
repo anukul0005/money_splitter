@@ -44,7 +44,7 @@ export default function OnMe() {
   return (
     <div className="pb-24 md:pb-8">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream border-b border-amber-100/60">
-        <button onClick={() => nav('/loans')} className="text-xs font-bold text-gray-400 mb-2">← Loans & bills</button>
+        <button onClick={() => nav('/cards')} className="text-xs font-bold text-gray-400 mb-2">← Credit cards</button>
         <h1 className="text-xl font-black tracking-tight">On me</h1>
         <p className="text-xs text-gray-400 mt-1">Spends you bear yourself - from card bills or added here</p>
       </div>

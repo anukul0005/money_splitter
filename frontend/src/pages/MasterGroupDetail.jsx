@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useParams, useLocation, useNavigate } from 'react-router-dom'
+import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { getGroups, getAggregateStats, createGroup } from '../api'
 import { useUser } from '../UserContext'
 import GroupCard from '../components/GroupCard'
 import LoadingSpinner from '../components/LoadingSpinner'
 import StatsPanel from '../components/StatsPanel'
 import MasterSettleUp from '../components/MasterSettleUp'
-import { buildMasterGroups } from '../utils/masterGroups'
+import { buildMasterGroups, masterName } from '../utils/masterGroups'
+import { LoansBills } from './Loans'
 import Dropdown from '../components/Dropdown'
 import { MailSyncButton, StatementUploadButton, useStatementUpload } from '../components/StatementUpload'
 
@@ -92,6 +93,19 @@ export default function MasterGroupDetail() {
   const [customName, setCustomName] = useState('')
   const [customCat, setCustomCat] = useState('')
   const user = useUser()
+  // Groups | Loans | Recurring - the tab is kept in the URL (?tab=loans|bills)
+  const [params, setParams] = useSearchParams()
+  const tab = ['loans', 'bills'].includes(params.get('tab')) ? params.get('tab') : 'groups'
+  const setTab = (t) => {
+    setShowSettle(false); setShowStats(false)
+    setParams(t === 'groups' ? {} : { tab: t }, { replace: true })
+  }
+  // No group with exactly these people yet (a loan or bill with someone you
+  // haven't split with): still their page, with no groups
+  const stub = () => {
+    const names = location.state?.names ?? decodeURIComponent(key).split('|')
+    return { key: decodeURIComponent(key), names, groups: [], name: masterName(names, user?.name), totalAmount: 0 }
+  }
 
   // "+ Add" makes today's group with no form: the members are this
   // master's own and the name is the date, so the only choice left is the
@@ -137,7 +151,7 @@ export default function MasterGroupDetail() {
   // creating new months as needed, so the list is re-read once it's in.
   const reloadMaster = () => getGroups().then((r) => {
     const { masters } = buildMasterGroups(r.data, 1, user?.name)
-    setMaster(masters.find((m) => m.key === decodeURIComponent(key)) ?? null)
+    setMaster(masters.find((m) => m.key === decodeURIComponent(key)) ?? stub())
     setStats(null)
   })
   const upload = useStatementUpload(reloadMaster)
@@ -161,7 +175,7 @@ export default function MasterGroupDetail() {
         // minGroups=1 so a direct link still resolves even if this member
         // set currently has only one group.
         const { masters } = buildMasterGroups(r.data, 1, user?.name)
-        setMaster(masters.find((m) => m.key === decodeURIComponent(key)) ?? null)
+        setMaster(masters.find((m) => m.key === decodeURIComponent(key)) ?? stub())
       })
       .finally(() => setLoading(false))
   }, [key])
@@ -178,13 +192,16 @@ export default function MasterGroupDetail() {
 
   const monthly = master.groups.filter((g) => monthKey(g.name) !== null)
   const others  = master.groups.filter((g) => monthKey(g.name) === null)
+  const me = (user?.name ?? '').trim().toLowerCase()
+  const people = (master.names ?? []).filter((n) => n.trim().toLowerCase() !== me)
+  const hasTabs = !isMonthly && people.length > 0
 
   return (
     <div className="pb-24 md:pb-8">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
         <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
         <h1 className="text-xl font-black tracking-tight leading-tight" style={{ wordBreak: 'break-word' }}>{master.name}</h1>
-        <p className="text-xs text-gray-400 mt-1">{master.groups.length} groups · {INR(master.totalAmount)} total</p>
+        <p className="text-xs text-gray-400 mt-1">{master.groups.length} group{master.groups.length === 1 ? '' : 's'} · {INR(master.totalAmount)} total</p>
         {/* Actions: their own full-width row under the name */}
         <div className="mt-3 flex items-stretch gap-2">
           {/* Monthly: "Upload" imports a payment-app statement into the
@@ -334,6 +351,16 @@ export default function MasterGroupDetail() {
           </div>
         )}
         {addError && <p className="text-xs text-red-600 mt-1">{addError}</p>}
+        {hasTabs && (
+          <div className="grid grid-cols-3 gap-1 mt-3">
+            {[['groups', 'Groups'], ['loans', 'Loans'], ['bills', 'Recurring']].map(([v, l]) => (
+              <button key={v} onClick={() => setTab(v)}
+                className={`py-2 text-xs font-bold border ${tab === v && !showSettle && !showStats ? 'bg-brand-400 text-white border-brand-400' : 'text-gray-500 border-amber-200 bg-white hover:bg-amber-50'}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {upload.input}
       {upload.panel}
@@ -348,8 +375,13 @@ export default function MasterGroupDetail() {
             isSolo={(master.names ?? []).length === 1}
           />
         )
+      ) : hasTabs && tab !== 'groups' ? (
+        <LoansBills key={tab} tab={tab} others={people} />
       ) : (
         <>
+          {master.groups.length === 0 && (
+            <p className="text-sm text-gray-400 text-center py-8">No groups with {people.join(', ')} yet</p>
+          )}
           {monthly.length > 0 && <MonthlyGroups groups={monthly} />}
           {others.length > 0 && (
             <div className="px-5 mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">

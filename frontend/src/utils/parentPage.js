@@ -7,7 +7,7 @@ const RULES = [
   [/^\/groups\/[^/]+$/, () => '/groups'],
   [/^\/master\//, () => '/groups'],
   [/^\/(discuss|notes)\/[^/]+$/, () => '/discuss'],
-  [/^\/credit-cards\/card\//, () => '/loans?tab=cards'],
+  [/^\/credit-cards\/card\//, () => '/cards'],
   [/^\/1x$/, () => '/my-bets'],
   [/^\/my-bets$/, () => '/betting'],
   [/^\/(betting|football)\/[^/]+/, () => '/betting'],

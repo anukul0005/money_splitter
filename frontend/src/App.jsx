@@ -48,7 +48,7 @@ import Login       from './pages/Login'
 import ResetPassword from './pages/ResetPassword'
 import AdminRecovery from './pages/AdminRecovery'
 import AdminCodes    from './pages/AdminCodes'
-import Loans from './pages/Loans'
+import Loans, { CardsPage } from './pages/Loans'
 import OnMe from './pages/OnMe'
 import SqlLab, { SqlLevel } from './pages/SqlLab'
 import SqlQuestion from './pages/SqlQuestion'
@@ -185,6 +185,7 @@ export default function App() {
                 <Route path="/account" element={<Account />} />
                 <Route path="/lessons/:slug" element={<Lesson />} />
                 <Route path="/loans" element={<Loans />} />
+                <Route path="/cards" element={<CardsPage />} />
                 <Route path="/on-me" element={<OnMe />} />
                 <Route path="/sql-lab" element={<SqlLab />} />
                 <Route path="/sql-lab/level/:n" element={<SqlLevel />} />
