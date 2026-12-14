@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getSettlement, getGroup } from '../api'
+import { getSettlement, getGroup, getLoans } from '../api'
 import RecordPaymentModal from './RecordPaymentModal'
 import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
@@ -12,6 +12,89 @@ const day = (iso) => {
   const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
+const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
+const INR2 = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
+
+/** One person's statement, as a table: every open group, loan and recurring
+ *  bill with them - each in the column of who owes - and the totals. */
+function Statement({ person, me, groups, loans, nav }) {
+  const rows = []
+  for (const { g, s } of groups) {
+    let v = 0
+    for (const t of s.transactions || []) {
+      if (same(t.from_member, person) && same(t.to_member, me)) v += t.amount
+      if (same(t.from_member, me) && same(t.to_member, person)) v -= t.amount
+    }
+    if (Math.abs(v) >= 1) rows.push({ key: `g${g.id}`, what: g.name, detail: 'Group', v, go: () => nav(`/groups/${g.id}`) })
+  }
+  for (const l of loans?.loans || []) {
+    if (l.paid) continue
+    const iOwe = same(l.borrower, me)
+    if (!same(iOwe ? l.lender : l.borrower, person)) continue
+    const detail = [`${iOwe ? 'Borrowed' : 'Lent'} ${INR2(l.principal)}${l.start_date ? ` on ${day(l.start_date)}` : ''}`,
+      l.emi ? `last EMI ${day(l.due_date)}` : `due ${day(l.due_date)}`,
+      l.interest > 0 ? `incl. ${INR2(l.interest)} interest` : ''].filter(Boolean).join(' · ')
+    rows.push({ key: `l${l.id}`, what: l.note || 'Loan', detail, v: iOwe ? -l.total_due : l.total_due, go: () => nav(`?tab=loans&loan=${l.id}`) })
+  }
+  for (const b of loans?.bills || []) {
+    const iPay = same(b.payer, me)
+    const who = iPay ? person : me
+    if (!iPay && !same(b.payer, person)) continue
+    const open = b.charges.filter((c) => same(c.member, who) && !c.paid)
+    const due = open.reduce((t, c) => t + (c.due ?? c.share), 0)
+    if (due < 0.5) continue
+    rows.push({ key: `b${b.id}`, what: b.title, detail: `Recurring · ${open.map((c) => c.period).join(', ')}`,
+      v: iPay ? due : -due, go: () => nav(`?tab=bills&bill=${b.id}`) })
+  }
+  const owed = rows.filter((x) => x.v > 0).reduce((t, x) => t + x.v, 0)
+  const owe = rows.filter((x) => x.v < 0).reduce((t, x) => t - x.v, 0)
+  const net = owed - owe
+  const th = 'px-2 py-1.5 text-[10px] font-black text-gray-500 uppercase tracking-wider'
+  return (
+    <div className="card p-0 overflow-hidden">
+      <p className="px-3 pt-3 pb-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Statement with {dn(person)}</p>
+      {rows.length === 0 ? (
+        <p className="px-3 pb-3 text-sm font-bold text-green-700">Nothing open ✓</p>
+      ) : (
+        <table className="w-full text-xs">
+          <thead className="bg-amber-50 border-y border-amber-200">
+            <tr>
+              <th className={`${th} text-left`}>Item</th>
+              <th className={`${th} text-right`}>Owes you</th>
+              <th className={`${th} text-right`}>You owe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((x) => (
+              <tr key={x.key} onClick={x.go} className="border-b border-amber-100 cursor-pointer hover:bg-amber-50/60 align-top">
+                <td className="px-2 py-1.5">
+                  <span className="block font-bold text-gray-800">{x.what}</span>
+                  <span className="block text-[10px] text-gray-400">{x.detail}</span>
+                </td>
+                <td className="px-2 py-1.5 text-right font-bold tabular-nums text-green-700 whitespace-nowrap">{x.v > 0 ? INR2(x.v) : ''}</td>
+                <td className="px-2 py-1.5 text-right font-bold tabular-nums text-red-600 whitespace-nowrap">{x.v < 0 ? INR2(-x.v) : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="bg-amber-50 border-b border-amber-200">
+              <td className="px-2 py-1.5 font-black text-gray-700">Total</td>
+              <td className="px-2 py-1.5 text-right font-black tabular-nums text-green-700 whitespace-nowrap">{owed ? INR2(owed) : '–'}</td>
+              <td className="px-2 py-1.5 text-right font-black tabular-nums text-red-600 whitespace-nowrap">{owe ? INR2(owe) : '–'}</td>
+            </tr>
+            <tr>
+              <td className="px-2 py-2 font-black text-gray-900">Net, if everything were set off</td>
+              <td colSpan={2} className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${Math.abs(net) < 0.5 ? 'text-gray-500' : net > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                {Math.abs(net) < 0.5 ? 'Even' : net > 0 ? `${dn(person)} owes you ${INR2(net)}` : `You owe ${INR2(-net)}`}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
+    </div>
+  )
+}
+
 const monthOf = (iso) => {
   const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso)
   return Number.isNaN(d.getTime()) ? 'Undated' : d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -46,6 +129,7 @@ export default function MasterSettleUp({ master, me }) {
   const nav = useNavigate()
   const [data, setData] = useState(null)
   const [err, setErr] = useState('')
+  const [loans, setLoans] = useState(null)       // /loans/ - loans and recurring bills, for the statement
   const [record, setRecord] = useState(null)      // { friend } - the Record form open
   const [editing, setEditing] = useState(null)    // a payment being corrected
   const load = () => {
@@ -56,6 +140,7 @@ export default function MasterSettleUp({ master, me }) {
       .catch(() => setErr("Couldn't load the balances."))
   }
   useEffect(() => { setData(null); load() }, [master.key])
+  useEffect(() => { getLoans().then((r) => setLoans(r.data)).catch(() => setLoans({ loans: [], bills: [] })) }, [master.key])
 
   if (err) return <p className="text-xs text-red-600 px-5 mt-4">{err}</p>
   if (!data) return <LoadingSpinner />
@@ -97,6 +182,9 @@ export default function MasterSettleUp({ master, me }) {
 
   return (
     <div className="px-5 mt-4 space-y-4">
+      {/* per person: groups, loans and recurring bills as one table */}
+      {others.map((p) => <Statement key={p} person={p} me={me} groups={data} loans={loans} nav={nav} />)}
+
       {/* where things stand, all groups together */}
       <div className="card">
         <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Combined balance · {master.groups.length} groups</p>
