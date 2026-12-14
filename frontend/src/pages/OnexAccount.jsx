@@ -203,6 +203,101 @@ function Expected({ list, current }) {
   )
 }
 
+const PJ_KEY = 'onex.projector'
+const PJ_MONTHS = [1, 3, 6, 9, 12, 24]
+const num = (s) => (s === '' || s === '-' || s == null || Number.isNaN(Number(s)) ? null : Number(s))
+
+/** Projector: a what-if of your own - any starting amount, growing by a ₹
+ *  amount or a % every month (a % compounds) - and where that leads. Kept on
+ *  this device only; it never touches the real balance or targets. */
+function Projector({ current }) {
+  const saved = (() => { try { return JSON.parse(localStorage.getItem(PJ_KEY)) || {} } catch { return {} } })()
+  const [start, setStart] = useState(saved.start ?? (current != null ? String(Math.round(current)) : ''))
+  const [grow, setGrow] = useState(saved.grow ?? '10')
+  const [unit, setUnit] = useState(saved.unit ?? 'pct')
+  useEffect(() => {
+    try { localStorage.setItem(PJ_KEY, JSON.stringify({ start, grow, unit })) } catch { /* private mode */ }
+  }, [start, grow, unit])
+
+  const s = num(start)
+  const g = num(grow)
+  const at = (m) => (unit === 'pct' ? s * (1 + g / 100) ** m : s + g * m)
+  const ok = s != null && g != null
+  const clean = (v) => v.replace(/[^\d.-]/g, '').replace(/(?!^)-/g, '')
+  const curve = ok ? Array.from({ length: 25 }, (_, m) => Math.round(at(m))) : []
+
+  return (
+    <div className="card space-y-2">
+      <div>
+        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Projector</p>
+        <p className="text-[10px] text-gray-400">Try your own numbers - nothing here changes your balance or targets</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="space-y-1">
+          <span className="block text-[10px] font-bold text-gray-500">Start with (₹)</span>
+          <input className="input text-sm w-full" inputMode="decimal" value={start} placeholder="e.g. 500"
+            onChange={(e) => setStart(clean(e.target.value))} />
+        </label>
+        <label className="space-y-1">
+          <span className="block text-[10px] font-bold text-gray-500">Grow every month by</span>
+          <span className="flex gap-1.5">
+            <input className="input text-sm flex-1 min-w-0" inputMode="decimal" value={grow} placeholder={unit === 'pct' ? '10' : '200'}
+              onChange={(e) => setGrow(clean(e.target.value))} />
+            <Unit value={unit} onChange={setUnit} />
+          </span>
+        </label>
+      </div>
+      {current != null && num(start) !== Math.round(current) && (
+        <button type="button" className="text-[10px] font-bold text-brand-500" onClick={() => setStart(String(Math.round(current)))}>
+          Use my balance now ({INR(current)})
+        </button>
+      )}
+      {ok ? (
+        <>
+          <p className="text-[10px] text-gray-400">
+            {INR(s)} {unit === 'pct' ? `growing ${g}% a month, compounding` : `${g >= 0 ? '+' : '−'} ${INR(Math.abs(g))} a month`}
+          </p>
+          {PJ_MONTHS.map((m) => {
+            const v = at(m)
+            const pct = s ? (v - s) / Math.abs(s) * 100 : null
+            return (
+              <div key={m} className="flex items-center gap-2 py-1.5 text-[11px] border-b border-amber-50 last:border-0">
+                <span className="flex-1 font-semibold text-gray-700">In {m === 12 ? '1 year' : m === 24 ? '2 years' : `${m} month${m === 1 ? '' : 's'}`}</span>
+                <span className={`w-24 text-right font-bold tabular-nums ${pct == null || pct >= 0 ? 'text-green-600' : 'text-red-600'}`}>{pctTxt(pct)}</span>
+                <span className="w-28 text-right font-black text-gray-900 tabular-nums">{INR(v)}</span>
+              </div>
+            )
+          })}
+          <div className="relative h-40 pt-1">
+            <Line
+              data={{
+                labels: curve.map((_, m) => (m === 0 ? 'Now' : `M${m}`)),
+                datasets: [{ label: 'Projected', data: curve, borderColor: '#f97316', borderWidth: 2, tension: 0.2,
+                  backgroundColor: 'rgba(249,115,22,0.08)', fill: true, pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: '#f97316' }],
+              }}
+              options={{
+                responsive: true, maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                  legend: { display: false },
+                  tooltip: { callbacks: { title: (c) => (c[0].dataIndex === 0 ? 'Now' : `In ${c[0].dataIndex} month${c[0].dataIndex === 1 ? '' : 's'}`),
+                    label: (c) => ` ${INR(c.raw)}` } },
+                },
+                scales: {
+                  x: { grid: { display: false }, ticks: { font: TICK_FONT, maxTicksLimit: 7, maxRotation: 0 } },
+                  y: { grid: { color: '#f1f5f9' }, border: { display: false }, ticks: { font: TICK_FONT, maxTicksLimit: 5, callback: (v) => kInr(v) } },
+                },
+              }}
+            />
+          </div>
+        </>
+      ) : (
+        <p className="text-[11px] text-gray-400">Enter a starting amount and a monthly growth to see the projection.</p>
+      )}
+    </div>
+  )
+}
+
 /**
  * /1x - the 1xbet account: write the balance as it is now, set how much it
  * should grow each day and each month (₹ or % of where the period started),
@@ -412,6 +507,8 @@ export default function OnexAccount() {
                 ))}
               </div>
             )}
+
+            <Projector current={d.current} />
 
             <BalanceChart days={d.days} targets={t} />
 
