@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getSettlement, getGroup, getLoans } from '../api'
+import { getSettlement, getGroup, getLoans, getFriends } from '../api'
 import RecordPaymentModal from './RecordPaymentModal'
 import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
@@ -17,15 +17,13 @@ const INR2 = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDig
 
 /** One person's statement, as a table: every open group, loan and recurring
  *  bill with them - each in the column of who owes - and the totals. */
-function Statement({ person, me, groups, loans, nav }) {
+function Statement({ person, me, friends, loans, nav }) {
   const rows = []
-  for (const { g, s } of groups) {
-    let v = 0
-    for (const t of s.transactions || []) {
-      if (same(t.from_member, person) && same(t.to_member, me)) v += t.amount
-      if (same(t.from_member, me) && same(t.to_member, person)) v -= t.amount
-    }
-    if (Math.abs(v) >= 1) rows.push({ key: `g${g.id}`, what: g.name, detail: 'Group', v, go: () => nav(`/groups/${g.id}`) })
+  // Every group with them, not only this page's (the same per-person
+  // balances Home's total uses - /stats/friends live_groups, > 0 they owe you)
+  const f = (friends || []).find((x) => same(x.name, person))
+  for (const g of f?.live_groups || []) {
+    if (Math.abs(g.net) >= 0.5) rows.push({ key: `g${g.group_id}`, what: g.name, detail: 'Group', v: g.net, go: () => nav(`/groups/${g.group_id}`) })
   }
   for (const l of loans?.loans || []) {
     if (l.paid) continue
@@ -46,22 +44,20 @@ function Statement({ person, me, groups, loans, nav }) {
     rows.push({ key: `b${b.id}`, what: b.title, detail: `Recurring · ${open.map((c) => c.period).join(', ')}`,
       v: iPay ? due : -due, go: () => nav(`?tab=bills&bill=${b.id}`) })
   }
-  const owed = rows.filter((x) => x.v > 0).reduce((t, x) => t + x.v, 0)
-  const owe = rows.filter((x) => x.v < 0).reduce((t, x) => t - x.v, 0)
-  const net = owed - owe
+  const net = rows.reduce((t, x) => t + x.v, 0)
+  const signed = (v) => `${v > 0 ? '+' : '−'}${INR2(Math.abs(v))}`
   const th = 'px-2 py-1.5 text-[10px] font-black text-gray-500 uppercase tracking-wider'
   return (
     <div className="card p-0 overflow-hidden">
       <p className="px-3 pt-3 pb-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Statement with {dn(person)}</p>
       {rows.length === 0 ? (
         <p className="px-3 pb-3 text-sm font-bold text-green-700">Nothing open ✓</p>
-      ) : (
+      ) : (<>
         <table className="w-full text-xs">
           <thead className="bg-amber-50 border-y border-amber-200">
             <tr>
               <th className={`${th} text-left`}>Item</th>
-              <th className={`${th} text-right`}>Owes you</th>
-              <th className={`${th} text-right`}>You owe</th>
+              <th className={`${th} text-right`}>Amount</th>
             </tr>
           </thead>
           <tbody>
@@ -71,26 +67,21 @@ function Statement({ person, me, groups, loans, nav }) {
                   <span className="block font-bold text-gray-800">{x.what}</span>
                   <span className="block text-[10px] text-gray-400">{x.detail}</span>
                 </td>
-                <td className="px-2 py-1.5 text-right font-bold tabular-nums text-green-700 whitespace-nowrap">{x.v > 0 ? INR2(x.v) : ''}</td>
-                <td className="px-2 py-1.5 text-right font-bold tabular-nums text-red-600 whitespace-nowrap">{x.v < 0 ? INR2(-x.v) : ''}</td>
+                <td className={`px-2 py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${x.v > 0 ? 'text-green-700' : 'text-red-600'}`}>{signed(x.v)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr className="bg-amber-50 border-b border-amber-200">
-              <td className="px-2 py-1.5 font-black text-gray-700">Total</td>
-              <td className="px-2 py-1.5 text-right font-black tabular-nums text-green-700 whitespace-nowrap">{owed ? INR2(owed) : '–'}</td>
-              <td className="px-2 py-1.5 text-right font-black tabular-nums text-red-600 whitespace-nowrap">{owe ? INR2(owe) : '–'}</td>
-            </tr>
-            <tr>
-              <td className="px-2 py-2 font-black text-gray-900">Net, if everything were set off</td>
-              <td colSpan={2} className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${Math.abs(net) < 0.5 ? 'text-gray-500' : net > 0 ? 'text-green-700' : 'text-red-600'}`}>
-                {Math.abs(net) < 0.5 ? 'Even' : net > 0 ? `${dn(person)} owes you ${INR2(net)}` : `You owe ${INR2(-net)}`}
+            <tr className="bg-amber-50">
+              <td className="px-2 py-2 font-black text-gray-900">Net</td>
+              <td className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${Math.abs(net) < 0.5 ? 'text-gray-500' : net > 0 ? 'text-green-700' : 'text-red-600'}`}>
+                {Math.abs(net) < 0.5 ? '₹0' : signed(net)}
               </td>
             </tr>
           </tfoot>
         </table>
-      )}
+        <p className="px-3 py-2 text-[10px] text-gray-400">+ {dn(person)} owes you · − you owe {dn(person)}</p>
+      </>)}
     </div>
   )
 }
@@ -140,7 +131,12 @@ export default function MasterSettleUp({ master, me }) {
       .catch(() => setErr("Couldn't load the balances."))
   }
   useEffect(() => { setData(null); load() }, [master.key])
-  useEffect(() => { getLoans().then((r) => setLoans(r.data)).catch(() => setLoans({ loans: [], bills: [] })) }, [master.key])
+  const [friends, setFriends] = useState(null)   // /stats/friends - each person's open groups
+  const loadStatement = () => {
+    getLoans().then((r) => setLoans(r.data)).catch(() => setLoans({ loans: [], bills: [] }))
+    getFriends().then((r) => setFriends(r.data)).catch(() => setFriends([]))
+  }
+  useEffect(loadStatement, [master.key])
 
   if (err) return <p className="text-xs text-red-600 px-5 mt-4">{err}</p>
   if (!data) return <LoadingSpinner />
@@ -178,12 +174,12 @@ export default function MasterSettleUp({ master, me }) {
     if (!months.length || months[months.length - 1].m !== m) months.push({ m, list: [] })
     months[months.length - 1].list.push(p)
   }
-  const reload = () => { setData(null); load() }
+  const reload = () => { setData(null); load(); loadStatement() }
 
   return (
     <div className="px-5 mt-4 space-y-4">
       {/* per person: groups, loans and recurring bills as one table */}
-      {others.map((p) => <Statement key={p} person={p} me={me} groups={data} loans={loans} nav={nav} />)}
+      {others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav} />)}
 
       {/* where things stand, all groups together */}
       <div className="card">
@@ -217,27 +213,6 @@ export default function MasterSettleUp({ master, me }) {
             className="mt-2 text-[11px] font-bold text-brand-600">Record a payment anyway ›</button>
         )}
       </div>
-
-      {/* which groups still hold an open balance */}
-      {perGroup.length > 0 && (
-        <div className="card py-2">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1">Open in {perGroup.length} group{perGroup.length > 1 ? 's' : ''}</p>
-          {perGroup.map(({ g, tx, sum }) => (
-            <button key={g.id} onClick={() => nav(`/groups/${g.id}`)} className="w-full flex items-start gap-2 py-1.5 border-b border-amber-100 last:border-0 text-left">
-              <span className="flex-1 min-w-0">
-                <span className="block text-[13px] font-bold text-gray-800 truncate">{g.name}</span>
-                <span className="block text-[11px] text-gray-600">{sum.line1}</span>
-                {sum.line2 && <span className="block text-[10px] text-gray-400 truncate">{sum.line2}</span>}
-                {sum.line3 && <span className="block text-[10px] text-gray-400 truncate">{sum.line3}</span>}
-                <span className="block text-[11px] text-gray-500 mt-0.5">
-                  {tx.map((t) => `${dn(t.from_member)} → ${dn(t.to_member)} ${INR(t.amount)}`).join(' · ')}
-                </span>
-              </span>
-              <span className="text-brand-600 font-bold text-xs">›</span>
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* every payment, newest first, by month */}
       <div>
