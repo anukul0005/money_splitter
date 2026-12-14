@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import RankingList, { RankingSwitch } from '../components/RankingList'
 import { CardHead, Tile, fmtDate } from './Badminton'
+import { hMatchLink } from './HockeyMatch'
 import SportPick, { BookOdds, useBookOdds, useSportPicks } from '../components/SportPick'
 import { SuggestTag, useSuggestions } from '../components/Suggest'
-import { peek, hockeyEvent, hockeyEvents, hockeyH2H, hockeyLive, hockeyRankings, hockeyStats } from '../api'
+import { peek, hockeyEvent, hockeyEvents, hockeyLive, hockeyRankings, hockeyStats } from '../api'
 
 /**
  * Field hockey in the sports section (Betting analytics' 🏑 switch): FIH live
@@ -54,53 +55,13 @@ function Team({ t, no, m }) {
   )
 }
 
-/** The two teams' record against each other and their last meetings. */
-function H2H({ m }) {
-  const [d, setD] = useState(null)
-  useEffect(() => { hockeyH2H(m.id).then((r) => setD(r.data)).catch(() => setD({ teams: [], matches: [] })) }, [m.id])
-  if (!d) return <p className="text-[11px] text-gray-400 py-2">Loading…</p>
-  if (!d.teams.length && !d.matches.length) return <p className="text-[11px] text-gray-400 py-2">FIH has no head-to-head for these two.</p>
-  const [a, b] = d.teams
-  return (
-    <div className="mt-2 mb-1 rounded-md bg-amber-50/60 border border-amber-100 p-3 space-y-2" onClick={(e) => e.stopPropagation()}>
-      {a && b && (
-        <>
-          <p className="text-xs font-black text-gray-800">Head-to-head · {a.played} matches</p>
-          <div className="flex text-[12px] font-bold tabular-nums">
-            <span className="flex-1">{a.code} {a.won}</span>
-            <span className="text-gray-400">{a.drawn} drawn</span>
-            <span className="flex-1 text-right">{b.won} {b.code}</span>
-          </div>
-          <div className="flex h-1.5 rounded overflow-hidden bg-gray-200">
-            <div className="bg-brand-400" style={{ width: `${(100 * a.won) / Math.max(1, a.played)}%` }} />
-            <div className="bg-gray-300" style={{ width: `${(100 * a.drawn) / Math.max(1, a.played)}%` }} />
-            <div className="bg-field-700" style={{ width: `${(100 * b.won) / Math.max(1, a.played)}%` }} />
-          </div>
-        </>
-      )}
-      {d.matches.length > 0 && <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest pt-1">Last meetings</p>}
-      {d.matches.map((x) => (
-        <div key={x.id} className="flex items-center gap-2 text-[11px]">
-          <span className="w-16 text-gray-400">{fmtDate(x.day)}</span>
-          <span className="flex-1 min-w-0 truncate">
-            <b className={x.winner === 1 ? 'text-gray-900' : 'text-gray-500'}>{x.home.code}</b>
-            <span className="tabular-nums font-bold mx-1">{x.home.goals}–{x.away.goals}</span>
-            <b className={x.winner === 2 ? 'text-gray-900' : 'text-gray-500'}>{x.away.code}</b>
-            <span className="text-gray-400"> · {x.series}</span>
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-/** A match: tap to see the head-to-head. */
+/** A match: tap to open its page (prices, pick, head-to-head, form). */
 function Match({ m, showWhen }) {
-  const [open, setOpen] = useState(false)
+  const nav = useNavigate()
   const live = m.state === 'live'
-  const known = m.home.id && m.away.id
+  const known = m.home.id && m.away.id && m.series_id
   return (
-    <div onClick={() => known && setOpen((o) => !o)}
+    <div onClick={() => known && nav(hMatchLink(m.series_id, m.id))}
       className="py-2 border-t border-gray-100 first:border-t-0 cursor-pointer hover:bg-amber-50/50 -mx-2 px-2 rounded">
       <div className="flex items-center gap-2 mb-0.5 text-[10px]">
         {live && <span className="font-black text-red-600 flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />LIVE</span>}
@@ -111,12 +72,11 @@ function Match({ m, showWhen }) {
         {live && m.status && <span className="text-red-500">{m.status}</span>}
         <span className="ml-auto flex items-center gap-2 text-gray-400">
           {m.home.so != null && <span className="font-bold text-amber-600">Shoot-out</span>}
-          {known && <span className="font-bold text-brand-600">{open ? '▴' : '▾'}</span>}
+          {known && <span className="font-bold text-brand-600">›</span>}
         </span>
       </div>
       <Team t={m.home} no={1} m={m} />
       <Team t={m.away} no={2} m={m} />
-      {open && <H2H m={m} />}
     </div>
   )
 }
@@ -213,7 +173,7 @@ function Live({ active, onOpen }) {
 
 // ── A tournament ────────────────────────────────────────────────────────────
 
-function Table({ groups }) {
+export function Table({ groups }) {
   if (!groups?.length) return <p className="text-sm text-gray-400 text-center py-8">No table for this tournament.</p>
   return (
     <div className="space-y-3">
@@ -230,7 +190,7 @@ function Table({ groups }) {
             </thead>
             <tbody>
               {g.teams.map((t) => (
-                <tr key={t.id} className="border-t border-gray-100">
+                <tr key={t.id} className={`border-t border-gray-100 ${t.mark ? 'bg-amber-50' : ''}`}>
                   <td className="py-1 font-black text-gray-800">{t.pos}</td>
                   <td className="py-1 font-semibold text-gray-800 truncate max-w-[9rem]">
                     {t.name}

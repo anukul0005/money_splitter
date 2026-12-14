@@ -24,6 +24,7 @@ import FootballMatch from './pages/FootballMatch'
 import FootballGrades from './pages/FootballGrades'
 import TennisMatch       from './pages/TennisMatch'
 import BadmintonMatch    from './pages/BadmintonMatch'
+import HockeyMatch from './pages/HockeyMatch'
 import TennisNews        from './pages/TennisNews'
 import TennisArticle     from './pages/TennisArticle'
 import NewGroup    from './pages/NewGroup'
@@ -207,6 +208,7 @@ export default function App() {
                     <Route path="/betting/pnl" element={<PnlDashboard />} />
                     <Route path="/football/teams" element={<FootballTeams />} />
                     <Route path="/football/match" element={<FootballMatch />} />
+                    <Route path="/hockey/match" element={<HockeyMatch />} />
                     <Route path="/football/grades" element={<FootballGrades />} />
                   </>
                 )}

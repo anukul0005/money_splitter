@@ -64,7 +64,7 @@ function badmintonRows(d) {
 function hockeyRows(d) {
   return (d?.tournaments || []).filter((t) => !t.hidden && t.matches?.length).map((t) => ({
     key: `hockey|${t.id || t.name}`, sport: 'hockey', name: `${t.name}${/wom/i.test(t.gender || '') && !/wom/i.test(t.name) ? '. Women' : ''}`, tag: 'FIH', level: 'FIH',
-    matches: t.matches.map((m) => ({ id: m.id, state: m.state, start: utc(m.start), a: m.home?.name, b: m.away?.name, link: '/betting?sport=hockey&htab=live' })),
+    matches: t.matches.map((m) => ({ id: m.id, state: m.state, start: utc(m.start), a: m.home?.name, b: m.away?.name, link: m.id ? `/hockey/match?s=${t.id}&m=${m.id}` : '/betting?sport=hockey&htab=live' })),
   }))
 }
 function footballRows(d) {

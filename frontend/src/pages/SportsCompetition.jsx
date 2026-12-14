@@ -39,10 +39,10 @@ export default function SportsCompetition() {
   const list = (title, ms) => ms.length > 0 && (
     <section>
       <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-2 px-1">{title} · {ms.length}</p>
-      <div className="card py-0">
+      <div className="space-y-2">
         {ms.map((m) => (
           <button key={m.id} onClick={() => nav(m.link)}
-            className="w-full flex items-center gap-3 py-3 border-t border-amber-100 first:border-0 text-left">
+            className="card w-full flex items-center gap-3 py-3 text-left border-2 border-amber-200 hover:border-brand-400 active:bg-amber-50">
             <span className={`w-20 shrink-0 text-[11px] font-bold leading-tight ${m.state === 'live' ? 'text-red-600' : 'text-gray-500'}`}>
               {m.state === 'live' ? '● LIVE' : when(m.start)}
             </span>

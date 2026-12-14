@@ -401,6 +401,7 @@ export const hockeyEvents   = (status, page)     => remembered('/hockey/events',
 export const hockeyEvent    = (id)               => remembered(`/hockey/event/${id}`, null, 30_000)
 export const hockeyStats    = (id)               => remembered(`/hockey/stats/${id}`, null, 5 * MIN)
 export const hockeyH2H      = (matchId)          => remembered(`/hockey/h2h/${matchId}`, null, 60 * MIN)
+export const hockeyMatch    = (seriesId, matchId) => remembered(`/hockey/match/${seriesId}/${matchId}`, null, 20_000)
 export const hockeyRankings = (gender)           => remembered('/hockey/rankings', { gender }, 60 * MIN)
 export const tennisNews     = (source, sport)    => api.get('/tennis/news', { params: { source, sport } })
 export const tennisArticle  = (id)               => remembered(`/tennis/news/${id}`, null, 30 * MIN)
