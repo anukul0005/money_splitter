@@ -122,7 +122,7 @@ export function LoansBills({ tab, others }) {
   const [showForm, setShowForm] = useState(false)
 
   const blankLoan = { role: 'lent', other: others.length === 1 ? others[0] : '', amount: '', start_date: '', due_date: '', interest: false, note: '',
-                      emi: false, emiCount: 3, emiFirst: '', emiRows: [] }
+                      emi: false, emiCount: 3, emiFirst: '', emiRows: [], emiAmt: '' }
   const [loan, setLoan] = useState(blankLoan)
   const [setOff, setSetOff] = useState(null)   // loan id whose set-off-against-groups panel is open
   const [editing, setEditing] = useState(null) // { id, amount } - the loan whose amount is being changed
@@ -340,7 +340,8 @@ export function LoansBills({ tab, others }) {
               <div className="flex-1">
                 <label className="label">Amount (₹) *</label>
                 <input className="input" type="number" min="1" step="0.01" value={loan.amount}
-                  onChange={(e) => setLoan((f) => ({ ...f, amount: e.target.value }))} />
+                  onChange={(e) => setLoan((f) => ({ ...f, amount: e.target.value, emiAmt: '' }))} />
+                {loan.emi && loan.emiAmt && <p className="text-[10px] text-gray-400 mt-1">{loan.emiCount} × {INR(loan.emiAmt)} EMI</p>}
               </div>
               <div className="flex-1">
                 <label className="label">Loan taken on (optional)</label>
@@ -369,13 +370,26 @@ export function LoansBills({ tab, others }) {
                   <div className="w-24">
                     <label className="label">No. of EMIs</label>
                     <input className="input" type="number" min="1" max="60" value={loan.emiCount}
-                      onChange={(e) => setLoan((f) => ({ ...f, emiCount: e.target.value, emiRows: buildRows(e.target.value, f.emiFirst || f.emiRows[0]?.date) }))} />
+                      onChange={(e) => setLoan((f) => ({ ...f, emiCount: e.target.value, emiRows: buildRows(e.target.value, f.emiFirst || f.emiRows[0]?.date),
+                        ...(f.emiAmt ? { amount: String(r2(parseFloat(f.emiAmt) * (Number(e.target.value) || 0))) } : {}) }))} />
                   </div>
                   <div className="flex-1">
                     <label className="label">First EMI date</label>
                     <DatePicker value={loan.emiFirst}
                       onChange={(v) => setLoan((f) => ({ ...f, emiFirst: v, emiRows: buildRows(f.emiCount, v) }))} />
                   </div>
+                </div>
+                {/* Or give the EMI itself: the total is EMIs x EMI amount, split equally */}
+                <div>
+                  <label className="label">EMI amount (₹) - optional</label>
+                  <input className="input" type="number" inputMode="decimal" min="1" step="0.01" placeholder="fills the total for you" value={loan.emiAmt}
+                    onChange={(e) => setLoan((f) => {
+                      const v = e.target.value, n = Number(f.emiCount) || 0
+                      if (!v) return { ...f, emiAmt: '' }
+                      return { ...f, emiAmt: v, amount: String(r2(parseFloat(v) * n)),
+                               emiRows: buildRows(n, f.emiFirst || f.emiRows[0]?.date).map((x, j) => ({ ...x, date: f.emiRows[j]?.date || x.date, manual: f.emiRows[j]?.manual })) }
+                    })} />
+                  {loan.emiAmt && <p className="text-[11px] text-gray-600 mt-1">Total: {loan.emiCount} × {INR(loan.emiAmt)} = <b>{INR(parseFloat(loan.amount) || 0)}</b></p>}
                 </div>
                 <p className="text-[11px] text-gray-500">Pick the first EMI date - the rest follow monthly on the same day. Change any date below to set it yourself.</p>
                 {loan.emiRows.map((r, i) => (
@@ -388,6 +402,9 @@ export function LoansBills({ tab, others }) {
                     </div>
                     <DatePicker className="flex-1" value={r.date}
                       onChange={(v) => setEmiDate(i, v)} />
+                    {parseFloat(loan.amount) > 0 && (
+                      <span className="text-[11px] font-bold text-gray-600 tabular-nums w-16 text-right">{INR(r2(parseFloat(loan.amount) * (parseFloat(r.pct) || 0) / 100))}</span>
+                    )}
                   </div>
                 ))}
                 <p className={`text-xs font-bold ${Math.abs(emiSum - 100) <= 0.01 ? 'text-green-700' : 'text-red-600'}`}>
