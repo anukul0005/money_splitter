@@ -101,7 +101,7 @@ export default function MasterGroupDetail() {
     setParams(t === 'groups' ? {} : { tab: t }, { replace: true })
   }
   // A statement row in Settle up links to ?tab=loans&loan=3 - open that tab
-  useEffect(() => { if (tab !== 'groups') { setShowSettle(false); setShowStats(false) } }, [params])
+  useEffect(() => { if (tab0 !== 'groups') { setShowSettle(false); setShowStats(false) } }, [params])
   // No group with exactly these people yet (a loan or bill with someone you
   // haven't split with): still their page, with no groups
   const stub = () => {
