@@ -95,7 +95,7 @@ export default function MasterGroupDetail() {
   const user = useUser()
   // Groups | Loans | Recurring - the tab is kept in the URL (?tab=loans|bills)
   const [params, setParams] = useSearchParams()
-  const tab = ['loans', 'bills'].includes(params.get('tab')) ? params.get('tab') : 'groups'
+  const tab0 = ['loans', 'bills'].includes(params.get('tab')) ? params.get('tab') : 'groups'
   const setTab = (t) => {
     setShowSettle(false); setShowStats(false)
     setParams(t === 'groups' ? {} : { tab: t }, { replace: true })
@@ -197,6 +197,9 @@ export default function MasterGroupDetail() {
   const me = (user?.name ?? '').trim().toLowerCase()
   const people = (master.names ?? []).filter((n) => n.trim().toLowerCase() !== me)
   const hasTabs = !isMonthly && people.length > 0
+  // Loans are between two people: only on the page with just one other person
+  const tabs = [['groups', 'Groups'], ...(people.length === 1 ? [['loans', 'Loans']] : []), ['bills', 'Recurring']]
+  const tab = tabs.some(([v]) => v === tab0) ? tab0 : 'groups'
 
   return (
     <div className="pb-24 md:pb-8">
@@ -354,8 +357,8 @@ export default function MasterGroupDetail() {
         )}
         {addError && <p className="text-xs text-red-600 mt-1">{addError}</p>}
         {hasTabs && (
-          <div className="grid grid-cols-3 gap-1 mt-3">
-            {[['groups', 'Groups'], ['loans', 'Loans'], ['bills', 'Recurring']].map(([v, l]) => (
+          <div className={`grid ${tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 mt-3`}>
+            {tabs.map(([v, l]) => (
               <button key={v} onClick={() => setTab(v)}
                 className={`py-2 text-xs font-bold border ${tab === v && !showSettle && !showStats ? 'bg-brand-400 text-white border-brand-400' : 'text-gray-500 border-amber-200 bg-white hover:bg-amber-50'}`}>
                 {l}

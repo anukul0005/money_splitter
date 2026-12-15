@@ -24,6 +24,13 @@ const r2 = (n) => Math.round(n * 100) / 100
 const ord = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`
 
 
+// The people other than me in `names` are exactly `others`
+export const samePeople = (names, others, me) => {
+  const a = [...new Set(names.filter((n) => !same(n, me)).map((n) => n.trim().toLowerCase()))].sort()
+  const b = [...new Set(others.map((n) => n.trim().toLowerCase()))].sort()
+  return a.length === b.length && a.every((x, i) => x === b[i])
+}
+
 // The "With X" page for the people a loan or bill is with - where both now live
 export const personPage = (me, other) => `/master/${encodeURIComponent(pairKey([me, other].filter(Boolean)))}`
 
@@ -43,17 +50,19 @@ export default function Loans() {
     if (!loanId && !billId) return nav('/', { replace: true })
     const me = user?.name
     getLoans().then((r) => {
-      let other = null
+      let other = null, names = null
       if (loanId) {
         const l = r.data.loans.find((x) => String(x.id) === loanId)
         if (l) other = same(l.borrower, me) ? l.lender : l.borrower
       } else {
         const b = r.data.bills.find((x) => String(x.id) === billId)
-        if (b) other = same(b.payer, me) ? b.members.find((m) => !same(m, me)) : b.payer
+        // a bill's page is the one with all its people
+        if (b) { names = [...new Set([b.payer, ...b.members])]; other = names.find((m) => !same(m, me)) }
       }
       if (!other) return nav('/', { replace: true })
-      nav(`${personPage(me, other)}?tab=${loanId ? 'loans' : 'bills'}&${loanId ? `loan=${loanId}` : `bill=${billId}`}`,
-        { replace: true, state: { names: [me, other] } })
+      names = names || [me, other]
+      nav(`/master/${encodeURIComponent(pairKey(names))}?tab=${loanId ? 'loans' : 'bills'}&${loanId ? `loan=${loanId}` : `bill=${billId}`}`,
+        { replace: true, state: { names } })
     }).catch(() => nav('/', { replace: true }))
   }, [])
   return <LoadingSpinner />
@@ -256,7 +265,8 @@ export function LoansBills({ tab, others }) {
   const data = {
     ...all,
     loans: all.loans.filter((l) => inv(same(l.borrower, me) ? l.lender : l.borrower)),
-    bills: all.bills.filter((b) => [b.payer, ...b.members].some((n) => !same(n, me) && inv(n))),
+    // a bill shows only on the page of exactly its people
+    bills: all.bills.filter((b) => samePeople([b.payer, ...b.members], others, me)),
     both_ways: (all.both_ways || []).filter((b) => inv(b.person)),
   }
   return (

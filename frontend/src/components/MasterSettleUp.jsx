@@ -5,6 +5,7 @@ import RecordPaymentModal from './RecordPaymentModal'
 import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
 import { dn } from '../utils/displayName'
+import { samePeople } from '../pages/Loans'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const day = (iso) => {
@@ -17,7 +18,8 @@ const INR2 = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDig
 
 /** One person's statement, as a table: every open group, loan and recurring
  *  bill with them - each in the column of who owes - and the totals. */
-function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
+function Statement({ person, me, friends, loans, nav, onRecord, onChanged, others, groupIds }) {
+  const solo = others.length === 1   // just you and them: every group with them, and loans
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const rows = []
@@ -25,9 +27,10 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
   // balances Home's total uses - /stats/friends live_groups, > 0 they owe you)
   const f = (friends || []).find((x) => same(x.name, person))
   for (const g of f?.live_groups || []) {
+    if (!solo && !groupIds.has(g.group_id)) continue   // several people: only this page's groups
     if (Math.abs(g.net) >= 0.5) rows.push({ key: `g${g.group_id}`, what: g.name, detail: 'Group', v: g.net, go: () => nav(`/groups/${g.group_id}`) })
   }
-  for (const l of loans?.loans || []) {
+  for (const l of (solo ? loans?.loans : null) || []) {
     if (l.paid) continue
     const iOwe = same(l.borrower, me)
     if (!same(iOwe ? l.lender : l.borrower, person)) continue
@@ -37,6 +40,7 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
     rows.push({ key: `l${l.id}`, loan: l, what: l.note || 'Loan', detail, v: iOwe ? -l.total_due : l.total_due, go: () => nav(`?tab=loans&loan=${l.id}`) })
   }
   for (const b of loans?.bills || []) {
+    if (!samePeople([b.payer, ...b.members], others, me)) continue
     const iPay = same(b.payer, me)
     const who = iPay ? person : me
     if (!iPay && !same(b.payer, person)) continue
@@ -50,7 +54,7 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged }) {
   // Set-offs done so far with them (paid-off loans too): each loan repayment
   // that was no cash - against a loan the other way, or against the groups
   const history = []
-  for (const l of loans?.loans || []) {
+  for (const l of (solo ? loans?.loans : null) || []) {
     const iOwe = same(l.borrower, me)
     if (!same(iOwe ? l.lender : l.borrower, person)) continue
     for (const p of l.payments || []) {
@@ -287,6 +291,7 @@ export default function MasterSettleUp({ master, me }) {
     <div className="px-5 mt-4 space-y-4">
       {/* per person: groups, loans and recurring bills as one table */}
       {others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav}
+        others={others} groupIds={new Set(master.groups.map((g) => g.id))}
         onRecord={(prefill) => setRecord({ friend: p, prefill: prefill || undefined })} onChanged={reload} />)}
 
       {/* on a page with several people: what they owe each other */}
