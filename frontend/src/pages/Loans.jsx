@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  getLoans, createLoan, repayLoan, deleteLoan, editLoanAmount, setLoanSetOff, setOffLoans, setOffLoanGroups,
+  getLoans, createLoan, repayLoan, deleteLoan, editLoan, setLoanSetOff, setOffLoans, setOffLoanGroups,
   createBill, stopBill, stopBillMember, repayBill, updateBillDay, getFriends,
   listUpiIdsFor, createPaymentClaim,
 } from '../api'
@@ -125,7 +125,7 @@ export function LoansBills({ tab, others }) {
                       emi: false, emiCount: 3, emiFirst: '', emiRows: [], emiAmt: '' }
   const [loan, setLoan] = useState(blankLoan)
   const [setOff, setSetOff] = useState(null)   // loan id whose set-off-against-groups panel is open
-  const [editing, setEditing] = useState(null) // { id, amount } - the loan whose amount is being changed
+  const [editing, setEditing] = useState(null) // { id, amount, note } - the loan being edited
 
   const load = () => getLoans().then((r) => setData(r.data)).catch(() => setError('Could not load.'))
   // Group balances per person (/stats/friends): a loan's card shows what's
@@ -485,21 +485,34 @@ export function LoansBills({ tab, others }) {
                   </p>
                 )}
                 {editing?.id === l.id ? (
-                  <form onSubmit={(e) => { e.preventDefault(); run(() => editLoanAmount(l.id, Number(editing.amount))).then((ok) => ok && setEditing(null)) }}
-                    className="flex gap-2 items-center mt-3">
-                    <span className="text-xs text-gray-500">₹</span>
-                    <input autoFocus type="number" inputMode="decimal" min="0" step="0.01" value={editing.amount}
-                      onChange={(e) => setEditing({ id: l.id, amount: e.target.value })}
-                      className="flex-1 min-w-0 text-sm border border-amber-300 rounded-md px-2 py-1.5" />
-                    <button type="submit" disabled={!(Number(editing.amount) > 0)}
-                      className="px-3 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md disabled:opacity-40">Save</button>
-                    <button type="button" onClick={() => setEditing(null)} className="px-2 text-xs font-bold text-gray-400">Cancel</button>
+                  <form onSubmit={(e) => {
+                      e.preventDefault()
+                      run(() => editLoan(l.id, { principal: Number(editing.amount), note: editing.note }))
+                        .then((ok) => ok && setEditing(null))
+                    }}
+                    className="mt-3 space-y-2 bg-amber-50 border border-amber-200 rounded-md p-3">
+                    <div>
+                      <label className="label">Amount (₹)</label>
+                      <input autoFocus className="input" type="number" inputMode="decimal" min="0" step="0.01" value={editing.amount}
+                        onChange={(e) => setEditing((x) => ({ ...x, amount: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="label">Description</label>
+                      <textarea className="input" rows={2} maxLength={500} placeholder="e.g. Grocery amount - as directed by mom" value={editing.note}
+                        onChange={(e) => setEditing((x) => ({ ...x, note: e.target.value }))} />
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="submit" disabled={!(Number(editing.amount) > 0)}
+                        className="flex-1 py-2 text-xs font-bold bg-brand-400 text-white rounded-md disabled:opacity-40">Save</button>
+                      <button type="button" onClick={() => setEditing(null)}
+                        className="px-4 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-600 rounded-md">Cancel</button>
+                    </div>
                   </form>
                 ) : (
                   <div className="flex gap-2 mt-3">
-                    <button onClick={() => setEditing({ id: l.id, amount: String(l.principal) })}
+                    <button onClick={() => setEditing({ id: l.id, amount: String(l.principal), note: l.note || '' })}
                       className="flex-1 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md">
-                      Edit loan amount
+                      Edit loan
                     </button>
                     <button onClick={() => confirm('Delete this loan?') && run(() => deleteLoan(l.id))}
                       className="flex-1 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-600 rounded-md hover:text-red-600">

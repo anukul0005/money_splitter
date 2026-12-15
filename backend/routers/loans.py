@@ -450,11 +450,14 @@ def repay(loan_id: int, payload: RepayIn, db: Session = Depends(get_db),
 
 
 class LoanAmountIn(BaseModel):
-    principal: float
+    principal: Optional[float] = None
+    note: Optional[str] = None        # the description; "" clears it
 
     @field_validator("principal")
     @classmethod
     def positive(cls, v):
+        if v is None:
+            return v
         if v <= 0:
             raise ValueError("amount must be positive")
         return round(v, 2)
@@ -463,10 +466,15 @@ class LoanAmountIn(BaseModel):
 @router.patch("/{loan_id}", response_model=dict)
 def edit_loan_amount(loan_id: int, payload: LoanAmountIn, db: Session = Depends(get_db),
                      caller: User = Depends(current_user)):
-    """Change how much the loan is for - either side can; the other is told."""
+    """Change how much the loan is for and/or its description - either side
+    can; the other is told of an amount change."""
     loan = _loan_for(db, loan_id, caller)
+    if payload.note is not None:
+        loan.note = payload.note.strip()[:500] or None
+        db.commit()
+        db.refresh(loan)
     was = loan.principal or 0
-    if abs(was - payload.principal) < 0.005:
+    if payload.principal is None or abs(was - payload.principal) < 0.005:
         return _loan_out(loan)
     loan.principal = payload.principal
     db.commit()
