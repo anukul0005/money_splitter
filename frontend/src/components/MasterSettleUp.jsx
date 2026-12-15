@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getSettlement, getGroup, getLoans, getFriends, setOffLoans, setOffLoanGroups } from '../api'
+import { getSettlement, getLoans, getFriends, setOffLoans, setOffLoanGroups } from '../api'
 import RecordPaymentModal from './RecordPaymentModal'
 import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
@@ -296,9 +296,17 @@ export default function MasterSettleUp({ master, me }) {
   const [editing, setEditing] = useState(null)    // a payment being corrected
   const load = () => {
     setErr('')
-    Promise.all(master.groups.map((g) => Promise.all([getSettlement(g.id), getGroup(g.id).catch(() => null)])
-      .then(([r, full]) => ({ g, s: r.data, exps: full?.data?.expenses || [] })).catch(() => null)))
-      .then((rows) => setData(rows.filter(Boolean)))
+    // Each group's balances, a few at a time - a page of 40+ groups must not
+    // fire them all at once at the (single-worker) server
+    const queue = [...master.groups], out = []
+    const worker = async () => {
+      while (queue.length) {
+        const g = queue.shift()
+        try { out.push({ g, s: (await getSettlement(g.id)).data }) } catch { /* skip this group */ }
+      }
+    }
+    Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker))
+      .then(() => setData(master.groups.map((g) => out.find((x) => x.g.id === g.id)).filter(Boolean)))
       .catch(() => setErr("Couldn't load the balances."))
   }
   useEffect(() => { setData(null); load() }, [master.key])
@@ -314,26 +322,6 @@ export default function MasterSettleUp({ master, me }) {
 
   const lower = (me || '').toLowerCase()
   // A group in a line: how many expenses, what they came to, when, who paid, the biggest ones
-  const summary = (exps) => {
-    const total = exps.reduce((t, e) => t + e.amount, 0)
-    const days = exps.map((e) => (e.date || '').slice(0, 10)).filter(Boolean).sort()
-    const fmt = (d) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-    const when = days.length ? (days[0] === days[days.length - 1] ? fmt(days[0]) : `${fmt(days[0])} – ${fmt(days[days.length - 1])}`) : ''
-    const paid = {}
-    for (const e of exps) paid[e.paid_by] = (paid[e.paid_by] || 0) + e.amount
-    const payers = Object.entries(paid).sort((a, b) => b[1] - a[1])
-      .map(([n, v]) => `${n.toLowerCase() === lower ? 'You' : dn(n)} ${INR(v)}`).join(', ')
-    const top = [...exps].sort((a, b) => b.amount - a.amount).slice(0, 2)
-      .map((e) => `${(e.title || e.category || 'Expense').replace(/^\W+/, '').slice(0, 24)} ${INR(e.amount)}`).join(', ')
-    return { line1: [`${exps.length} expense${exps.length === 1 ? '' : 's'} · ${INR(total)}`, when].filter(Boolean).join(' · '),
-             line2: payers ? `Paid: ${payers}` : '', line3: top ? `Biggest: ${top}` : '' }
-  }
-  const perGroup = []
-  for (const { g, s, exps } of data) {
-    if (s.balances.some((b) => !isSettled(b.net))) perGroup.push({ g, tx: s.transactions, sum: summary(exps) })
-  }
-  // Pairs between the others only - yours with each of them is the
-  // statement above (every group, loans and bills together)
   const fullPlan = pairwise(data.map(({ s }) => s.transactions || []))
   const plan = fullPlan.filter((t) => !same(t.from, me) && !same(t.to, me))
   const others = (master.names || []).filter((n) => n.toLowerCase() !== lower)

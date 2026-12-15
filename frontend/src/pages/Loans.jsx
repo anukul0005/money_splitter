@@ -132,7 +132,7 @@ export function LoansBills({ tab, others }) {
   // owed overall with that person, groups and settle-ups included - the same
   // net Home shows
   const [friends, setFriends] = useState(null)
-  const loadFriends = () => getFriends().then((r) => { setFriends(r.data); setPeople(r.data.map((f) => f.name)) }).catch(() => {})
+  const loadFriends = () => others.length ? Promise.resolve() : getFriends().then((r) => { setFriends(r.data); setPeople(r.data.map((f) => f.name)) }).catch(() => {})
 
   useEffect(() => {
     load()
