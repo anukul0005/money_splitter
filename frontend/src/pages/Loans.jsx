@@ -168,6 +168,15 @@ export function LoansBills({ tab, others }) {
       date: first ? addMonthsIso(first, i) : '',
     }))
   }
+  // A date typed into an EMI row: kept as typed, and every later EMI not set
+  // by hand follows on, a month apart on the same day (23 Dec -> 23 Jan,
+  // 23 Feb..., into the next year). The first row is the first EMI date.
+  const setEmiDate = (i, v) => setLoan((f) => ({
+    ...f,
+    emiFirst: i === 0 ? v : f.emiFirst,
+    emiRows: f.emiRows.map((x, j) => j === i ? { ...x, date: v, manual: j > 0 }
+      : j > i && !x.manual && v ? { ...x, date: addMonthsIso(v, j - i) } : x),
+  }))
   const emiSum = loan.emiRows.reduce((s, r) => s + (parseFloat(r.pct) || 0), 0)
 
   const submitLoan = (e) => {
@@ -360,7 +369,7 @@ export function LoansBills({ tab, others }) {
                   <div className="w-24">
                     <label className="label">No. of EMIs</label>
                     <input className="input" type="number" min="1" max="60" value={loan.emiCount}
-                      onChange={(e) => setLoan((f) => ({ ...f, emiCount: e.target.value, emiRows: buildRows(e.target.value, f.emiFirst) }))} />
+                      onChange={(e) => setLoan((f) => ({ ...f, emiCount: e.target.value, emiRows: buildRows(e.target.value, f.emiFirst || f.emiRows[0]?.date) }))} />
                   </div>
                   <div className="flex-1">
                     <label className="label">First EMI date</label>
@@ -368,6 +377,7 @@ export function LoansBills({ tab, others }) {
                       onChange={(v) => setLoan((f) => ({ ...f, emiFirst: v, emiRows: buildRows(f.emiCount, v) }))} />
                   </div>
                 </div>
+                <p className="text-[11px] text-gray-500">Pick the first EMI date - the rest follow monthly on the same day. Change any date below to set it yourself.</p>
                 {loan.emiRows.map((r, i) => (
                   <div key={i} className="flex items-center gap-2">
                     <span className="text-xs font-bold text-gray-500 w-8">#{i + 1}</span>
@@ -377,7 +387,7 @@ export function LoansBills({ tab, others }) {
                       <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">%</span>
                     </div>
                     <DatePicker className="flex-1" value={r.date}
-                      onChange={(v) => setLoan((f) => ({ ...f, emiRows: f.emiRows.map((x, j) => j === i ? { ...x, date: v } : x) }))} />
+                      onChange={(v) => setEmiDate(i, v)} />
                   </div>
                 ))}
                 <p className={`text-xs font-bold ${Math.abs(emiSum - 100) <= 0.01 ? 'text-green-700' : 'text-red-600'}`}>
