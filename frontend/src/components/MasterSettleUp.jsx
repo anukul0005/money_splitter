@@ -172,6 +172,91 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged, other
   )
 }
 
+/** A page with several people: one statement for all of them, as the groups
+ *  themselves have it - each open group (and recurring bill of exactly these
+ *  people) a row, everyone's balance in it a column (+ gets back, − owes),
+ *  the totals, then who pays whom across them all. */
+function CombinedStatement({ me, people, data, loans, others, plan, onRecord, nav }) {
+  const col = (n) => people.find((x) => same(x, n))
+  const rows = []
+  for (const { g, s } of data) {
+    const v = {}
+    for (const b of s.balances || []) { const k = col(b.member); if (k) v[k] = (v[k] || 0) + b.net }
+    if (Object.values(v).some((x) => Math.abs(x) >= 0.5)) rows.push({ key: `g${g.id}`, what: g.name, detail: 'Group', v, go: () => nav(`/groups/${g.id}`) })
+  }
+  for (const b of loans?.bills || []) {
+    if (!samePeople([b.payer, ...b.members], others, me)) continue
+    const v = {}
+    for (const c of b.charges.filter((c) => !c.paid)) {
+      const due = c.due ?? c.share, m = col(c.member), pay = col(b.payer)
+      if (!m || !pay || same(m, pay)) continue
+      v[m] = (v[m] || 0) - due; v[pay] = (v[pay] || 0) + due
+    }
+    if (Object.values(v).some((x) => Math.abs(x) >= 0.5)) rows.push({ key: `b${b.id}`, what: b.title, detail: 'Recurring', v, go: () => nav(`?tab=bills&bill=${b.id}`) })
+  }
+  const total = {}
+  for (const x of rows) for (const [k, a] of Object.entries(x.v)) total[k] = (total[k] || 0) + a
+  const cell = (a) => (a == null || Math.abs(a) < 0.5 ? '' : `${a > 0 ? '+' : '−'}${INR2(Math.abs(a))}`)
+  const tone = (a) => (a == null || Math.abs(a) < 0.5 ? 'text-gray-300' : a > 0 ? 'text-green-700' : 'text-red-600')
+  const name = (n) => (same(n, me) ? 'You' : dn(n))
+  const th = 'px-2 py-1.5 text-[10px] font-black text-gray-500 uppercase tracking-wider'
+  return (
+    <div className="card p-0 overflow-hidden pb-3">
+      <p className="px-3 pt-3 pb-2 text-[10px] font-black text-gray-500 uppercase tracking-widest">Statement · {people.map(name).join(', ')}</p>
+      {rows.length === 0 ? (
+        <p className="px-3 text-sm font-bold text-green-700">All settled up ✓</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead className="bg-amber-50 border-y border-amber-200">
+              <tr>
+                <th className={`${th} text-left`}>Item</th>
+                {people.map((n) => <th key={n} className={`${th} text-right`}>{name(n)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((x) => (
+                <tr key={x.key} onClick={x.go} className="border-b border-amber-100 cursor-pointer hover:bg-amber-50/60 align-top">
+                  <td className="px-2 py-1.5">
+                    <span className="block font-bold text-gray-800">{x.what}</span>
+                    <span className="block text-[10px] text-gray-400">{x.detail}</span>
+                  </td>
+                  {people.map((n) => <td key={n} className={`px-2 py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${tone(x.v[n])}`}>{cell(x.v[n])}</td>)}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="bg-amber-50">
+                <td className="px-2 py-2 font-black text-gray-900">Net</td>
+                {people.map((n) => <td key={n} className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${tone(total[n])}`}>{cell(total[n]) || '₹0'}</td>)}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+      {plan.length > 0 && (
+        <div className="px-3 pt-3 space-y-2">
+          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Who pays whom</p>
+          {plan.map((t) => {
+            const mine = same(t.from, me) || same(t.to, me)
+            return (
+              <div key={`${t.from}>${t.to}`} className="flex items-center gap-2">
+                <p className="flex-1 min-w-0 text-sm"><b>{name(t.from)}</b><span className="text-gray-400"> pay{same(t.from, me) ? '' : 's'} </span><b>{same(t.to, me) ? 'you' : dn(t.to)}</b></p>
+                <span className={`text-sm font-black tabular-nums ${same(t.from, me) ? 'text-red-600' : same(t.to, me) ? 'text-green-700' : 'text-gray-800'}`}>{INR2(t.amount)}</span>
+                {mine && (
+                  <button onClick={() => onRecord(same(t.from, me) ? t.to : t.from, { from: t.from, to: t.to, amount: t.amount })}
+                    className="px-2.5 py-1 rounded-md bg-brand-400 text-white text-[11px] font-bold active:scale-95">Record</button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <p className="px-3 pt-2 text-[10px] text-gray-400">+ gets money back · − owes</p>
+    </div>
+  )
+}
+
 const monthOf = (iso) => {
   const d = new Date(iso.length <= 10 ? `${iso}T00:00:00` : iso)
   return Number.isNaN(d.getTime()) ? 'Undated' : d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -249,8 +334,8 @@ export default function MasterSettleUp({ master, me }) {
   }
   // Pairs between the others only - yours with each of them is the
   // statement above (every group, loans and bills together)
-  const plan = pairwise(data.map(({ s }) => s.transactions || []))
-    .filter((t) => !same(t.from, me) && !same(t.to, me))
+  const fullPlan = pairwise(data.map(({ s }) => s.transactions || []))
+  const plan = fullPlan.filter((t) => !same(t.from, me) && !same(t.to, me))
   const others = (master.names || []).filter((n) => n.toLowerCase() !== lower)
 
   // One payment as it was given: a transfer recorded once but spread over
@@ -290,12 +375,15 @@ export default function MasterSettleUp({ master, me }) {
   return (
     <div className="px-5 mt-4 space-y-4">
       {/* per person: groups, loans and recurring bills as one table */}
-      {others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav}
+      {others.length > 1 ? (
+        <CombinedStatement me={me} people={[...(master.names || []).filter((n) => same(n, me)), ...others]} data={data} loans={loans} others={others} plan={fullPlan} nav={nav}
+          onRecord={(friend, prefill) => setRecord({ friend, prefill })} />
+      ) : others.map((p) => <Statement key={p} person={p} me={me} friends={friends} loans={loans} nav={nav}
         others={others} groupIds={new Set(master.groups.map((g) => g.id))}
         onRecord={(prefill) => setRecord({ friend: p, prefill: prefill || undefined })} onChanged={reload} />)}
 
       {/* on a page with several people: what they owe each other */}
-      {plan.length > 0 && (
+      {others.length === 1 && plan.length > 0 && (
         <div className="card">
           <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Between the others · {master.groups.length} groups</p>
           <div className="mt-2 space-y-2">
