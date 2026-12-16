@@ -111,7 +111,7 @@ def get_engine():
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
+        _engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=5, max_overflow=10)   # the database is behind a pooler with a client limit - 30 here broke the sports pages (16 Dec)
     return _engine
 
 
