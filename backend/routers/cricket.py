@@ -117,3 +117,21 @@ def search(q: str, db: Session = Depends(get_db), _: User = Depends(owner)):
 def history(db: Session = Depends(get_db), _: User = Depends(owner)):
     """What's on file, and how the Cricsheet read is going."""
     return {**cs.counts(db), "leagues": cs.LEAGUES}
+
+
+@router.get("/ping", response_model=dict)
+def ping():
+    """No sign-in, no personal data: whether ESPN's scores and Cricsheet's
+    history answer on the server, for checking from outside."""
+    import time as _t
+    import traceback
+    out = {}
+    t = _t.time()
+    try:
+        d = espn.live()
+        out["live"] = {"ok": True, "leagues": len(d["leagues"]), "matches": sum(len(l["matches"]) for l in d["leagues"])}
+    except Exception as e:
+        out["live"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "where": traceback.format_exc()[-600:]}
+    out["live"]["seconds"] = round(_t.time() - t, 2)
+    out["history"] = dict(cs.status)
+    return out
