@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { badmintonLive, badmintonTournaments, footballLive, hockeyLive, tennisLive } from '../api'
+import { badmintonLive, badmintonTournaments, cricketLive, footballLive, hockeyLive, tennisLive } from '../api'
 import { MyPicks, Patterns, Players as TennisPlayers, Results as TennisResults, Safe, SetStats, liveLink, matchLink } from './BettingAnalytics'
 import Badminton, { B_TABS, ComingUp, bMatchLink } from './Badminton'
 import Hockey, { H_TABS } from './Hockey'
 import Football from './Football'
 import { fMatchLink } from './FootballMatch'
+import { CricketResults, cMatchLink } from './CricketMatch'
 import { hasBetAccess, useUser } from '../UserContext'
 
 /**
@@ -16,6 +17,7 @@ import { hasBetAccess, useUser } from '../UserContext'
  */
 export const SPORTS = [
   ['tennis', '🎾', 'Tennis'], ['badminton', '🏸', 'Badminton'], ['hockey', '🏑', 'Hockey'], ['football', '⚽', 'Football'],
+  ['cricket', '🏏', 'Cricket'],
 ]
 const WITHIN = [['all', 'All'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [360, '6 hours'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['later', '2+ days']]
 const B_EVENT = { MS: '', WS: 'Women', MD: 'Doubles', WD: 'Women. Doubles', XD: 'Mixed' }
@@ -78,8 +80,15 @@ function footballRows(d) {
   }
   return Object.values(by)
 }
+function cricketRows(d) {
+  return (d?.leagues || []).map((l) => ({
+    key: `cricket|${l.id}`, sport: 'cricket', name: l.name, tag: l.format || 'CRIC', level: l.international ? `International · ${l.format}` : l.format || null,
+    matches: l.matches.map((m) => ({ id: m.id, state: m.state, start: utc(m.start), a: m.teams[0]?.name, b: m.teams[1]?.name,
+      sa: m.teams[0]?.score, sb: m.teams[1]?.score, note: m.status, link: cMatchLink(m) })),
+  }))
+}
 export const LOADERS = { tennis: [() => tennisLive('all'), tennisRows], badminton: [badmintonLive, badmintonRows],
-  hockey: [hockeyLive, hockeyRows], football: [footballLive, footballRows] }
+  hockey: [hockeyLive, hockeyRows], football: [footballLive, footballRows], cricket: [cricketLive, cricketRows] }
 
 // Pre-match, within the chosen time from now
 export function fits(m, within, now) {
@@ -122,6 +131,7 @@ const STATS_TABS = {
   badminton: B_TABS.filter(([k]) => k !== 'live'),
   hockey: H_TABS.filter(([k]) => k !== 'live'),
   football: [['picks', 'My picks'], ['tables', 'Tables'], ['model', 'Model']],
+  cricket: [['results', "Today's results"]],
 }
 
 function StatsPane({ sport }) {
@@ -140,7 +150,7 @@ function StatsPane({ sport }) {
   const badmintonPlayer = (id) => { setBPlayer(id); if (id) setTab('players') }
   return (
     <div className="space-y-4">
-      <div className={`grid gap-1.5 ${{ 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }[tabs.length] || 'grid-cols-5'}`}>
+      <div className={`grid gap-1.5 ${{ 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }[tabs.length] || 'grid-cols-5'}`}>
         {tabs.map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)}
             className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap truncate ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{l}</button>
@@ -156,6 +166,7 @@ function StatsPane({ sport }) {
           : <Badminton tab={tab} active player={bPlayer} setPlayer={badmintonPlayer} />)}
         {sport === 'hockey' && (tab === 'picks' ? <MyPicks sport="hockey" active /> : <Hockey tab={tab} active />)}
         {sport === 'football' && (tab === 'picks' ? <MyPicks sport="football" active /> : <Football tab={tab} active />)}
+        {sport === 'cricket' && <CricketResults />}
       </Safe>
     </div>
   )
@@ -240,7 +251,7 @@ export default function Sports() {
           <h1 className="text-xl font-black tracking-tight flex-1">Championships</h1>
         </div>
         {/* Each sport a section of its own - its icon, and how many matches */}
-        <div className="grid grid-cols-4 gap-1.5 mt-2.5">
+        <div className="grid grid-cols-5 gap-1.5 mt-2.5">
           {SPORTS.map(([k, icon, label]) => {
             const n = (bySport.find((s) => s.k === k)?.rows || []).reduce((a, r) => a + r.shown.length, 0)
             return (

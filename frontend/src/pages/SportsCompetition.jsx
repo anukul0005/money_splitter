@@ -47,8 +47,13 @@ export default function SportsCompetition() {
               {m.state === 'live' ? '● LIVE' : when(m.start)}
             </span>
             <span className="flex-1 min-w-0 text-sm text-gray-900 leading-snug">
-              <span className="block truncate font-semibold">{m.a || 'TBD'}</span>
-              <span className="block truncate font-semibold">{m.b || 'TBD'}</span>
+              {[[m.a, m.sa], [m.b, m.sb]].map(([n, s], i) => (
+                <span key={i} className="flex items-baseline gap-2">
+                  <span className="flex-1 min-w-0 truncate font-semibold">{n || 'TBD'}</span>
+                  {s && <span className="shrink-0 text-xs font-bold tabular-nums text-gray-700">{s}</span>}
+                </span>
+              ))}
+              {m.note && <span className="block truncate text-[11px] text-gray-400 mt-0.5">{m.note}</span>}
             </span>
             <span className="text-brand-500 shrink-0">›</span>
           </button>

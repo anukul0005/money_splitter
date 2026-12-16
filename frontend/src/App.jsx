@@ -25,6 +25,8 @@ const FootballGrades = page(() => import('./pages/FootballGrades'))
 const TennisMatch = page(() => import('./pages/TennisMatch'))
 const BadmintonMatch = page(() => import('./pages/BadmintonMatch'))
 const HockeyMatch = page(() => import('./pages/HockeyMatch'))
+const CricketMatch = page(() => import('./pages/CricketMatch'))
+const CricketPlayer = page(() => import('./pages/CricketMatch'), 'CricketPlayer')
 const TennisNews = page(() => import('./pages/TennisNews'))
 const TennisArticle = page(() => import('./pages/TennisArticle'))
 const NewGroup = page(() => import('./pages/NewGroup'))
@@ -231,6 +233,8 @@ export default function App() {
                     <Route path="/football/teams" element={<FootballTeams />} />
                     <Route path="/football/match" element={<FootballMatch />} />
                     <Route path="/hockey/match" element={<HockeyMatch />} />
+                    <Route path="/cricket/match" element={<CricketMatch />} />
+                    <Route path="/cricket/player/:id" element={<CricketPlayer />} />
                     <Route path="/football/grades" element={<FootballGrades />} />
                   </>
                 )}

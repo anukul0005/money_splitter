@@ -5,7 +5,7 @@ from database import create_tables, get_settings
 from routers import (
     groups, expenses, settlements, stats, users, payments, activity, recommend,
     food, knowledge_api, forecast, cron, receipts, push, loans, gmail_auth,
-    credit_cards, payment_claims, nudges, ledger, drinks, tennis, bets, badminton, hockey, football, picks, recipes, ask, salary, discussions, lessons, gplaces, treats, notes, wellness,
+    credit_cards, payment_claims, nudges, ledger, drinks, tennis, bets, badminton, hockey, cricket, football, picks, recipes, ask, salary, discussions, lessons, gplaces, treats, notes, wellness,
     sync_reminder, onex, on_me, sql_lab,
 )
 
@@ -77,6 +77,8 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=tennis_model.loop, daemon=True, name="tennis-model").start()
     import hockey
     threading.Thread(target=hockey.keep_live, daemon=True, name="hockey-live").start()
+    import cricket as cricket_espn
+    threading.Thread(target=cricket_espn.keep_live, daemon=True, name="cricket-live").start()
     threading.Thread(target=hockey.history_loop, daemon=True, name="hockey-history").start()
     import hockey_model
     threading.Thread(target=hockey_model.loop, daemon=True, name="hockey-model").start()
@@ -163,6 +165,7 @@ app.include_router(tennis.router)
 app.include_router(bets.router)
 app.include_router(badminton.router)
 app.include_router(hockey.router)
+app.include_router(cricket.router)
 app.include_router(football.router)
 app.include_router(picks.router)
 app.include_router(recipes.router)
