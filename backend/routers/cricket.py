@@ -31,9 +31,9 @@ def _id(v: str) -> str:
 
 
 @router.get("/live", response_model=dict)
-def live(_: User = Depends(owner)):
+def live(everything: bool = False, _: User = Depends(owner)):
     espn.touch()
-    return _espn("live scores", espn.live)
+    return _espn("live scores", espn.live, everything)
 
 
 @router.get("/match/{league}/{event}", response_model=dict)
@@ -55,7 +55,7 @@ from sqlalchemy.orm import Session
 import cricsheet as cs
 from database import get_db
 
-_FMT = (("T20I", "T20I"), ("Test", "Test"), ("ODI", "ODI"), ("T20", "T20"))
+_FMT = (("T20I", "T20I"), ("Test", "Test"), ("ODI", "ODI"), ("T20", "T20"), ("First-class", "FC"), ("List A", "LA"))
 
 
 def _kind(m: dict) -> tuple[str | None, str]:

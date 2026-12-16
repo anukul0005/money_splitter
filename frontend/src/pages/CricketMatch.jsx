@@ -324,7 +324,7 @@ export function CricketResults() {
   )
 }
 
-const FMT_NAME = { Test: 'Tests', ODI: 'ODIs', T20I: 'T20 internationals', T20: 'T20 leagues' }
+const FMT_NAME = { Test: 'Tests', ODI: 'ODIs', T20I: 'T20 internationals', T20: 'T20 leagues', FC: 'first-class', LA: 'List A' }
 const dash = (v) => (v == null || v === '' ? '–' : v)
 const shortDay = (s) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
 
@@ -390,7 +390,7 @@ function Career({ c }) {
           </div>
         </div>
       )}
-      <p className="text-[10px] text-gray-400 text-center">Careers from Cricsheet: Tests, ODIs, T20Is and the big T20 leagues ({c.formats.map((x) => `${FMT_NAME[x.format]} since ${new Date(x.since).getFullYear()}`).join(', ')})</p>
+      <p className="text-[10px] text-gray-400 text-center">Careers from Cricsheet ({c.formats.map((x) => `${FMT_NAME[x.format]} since ${new Date(x.since).getFullYear()}`).join(', ')})</p>
     </>
   )
 }
@@ -489,16 +489,16 @@ export function CricketRecords() {
   const [fmt, setFmt] = useState('Test')
   const [gender, setGender] = useState('M')
   const [since, setSince] = useState(2015)
-  const [league, setLeague] = useState('')
+  const [league, setLeague] = useState('ipl')
   const [d, setD] = useState(null)
   useEffect(() => {
     setD(null)
-    cricketRecords({ format: fmt, gender, since, ...(fmt === 'T20' && league ? { league } : {}) }).then((r) => setD(r.data)).catch(() => setD({ batting: [], bowling: [] }))
+    cricketRecords({ format: fmt, gender, since, ...(fmt === 'T20' ? { league: (gender === 'F' ? ['wpl', 'wbb'] : ['ipl', 'bbl']).includes(league) ? league : (gender === 'F' ? 'wpl' : 'ipl') } : {}) }).then((r) => setD(r.data)).catch(() => setD({ batting: [], bowling: [] }))
   }, [fmt, gender, since, league])
   const btn = (on, onClick, label) => (
     <button key={label} onClick={onClick} className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap ${on ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{label}</button>
   )
-  const LG = [['', 'All'], ['ipl', 'IPL'], ['wpl', 'WPL'], ['bbl', 'BBL'], ['psl', 'PSL'], ['cpl', 'CPL'], ['sat', 'SA20'], ['hnd', 'Hundred'], ['ilt', 'ILT20'], ['mlc', 'MLC']]
+  const LG = gender === 'F' ? [['wpl', 'WPL'], ['wbb', 'WBBL']] : [['ipl', 'IPL'], ['bbl', 'BBL']]
   const list = (title, rows, main, rest) => (
     <div className="card p-0">
       <p className="px-3 pt-3 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">{title}</p>
@@ -521,7 +521,7 @@ export function CricketRecords() {
       <div className="grid grid-cols-4 gap-1.5">{['Test', 'ODI', 'T20I', 'T20'].map((f) => btn(fmt === f, () => setFmt(f), f === 'T20' ? 'Leagues' : f))}</div>
       <div className="grid grid-cols-2 gap-1.5">{[['M', 'Men'], ['F', 'Women']].map(([k, l]) => btn(gender === k, () => setGender(k), l))}</div>
       <div className="grid grid-cols-5 gap-1.5">{[[2000, '2000+'], [2010, '2010+'], [2015, '2015+'], [2020, '2020+'], [new Date().getFullYear() - 1, 'Last 2 yrs']].map(([y, l]) => btn(since === y, () => setSince(y), l))}</div>
-      {fmt === 'T20' && <div className="grid grid-cols-5 gap-1.5">{LG.map(([k, l]) => btn(league === k, () => setLeague(k), l))}</div>}
+      {fmt === 'T20' && <div className="grid grid-cols-2 gap-1.5">{LG.map(([k, l]) => btn(league === k, () => setLeague(k), l))}</div>}
       {!d ? <p className="card text-xs text-gray-400">Loading…</p> : (
         <>
           {list('Most runs', d.batting, (x) => x.runs.toLocaleString('en-IN'), (x) => `avg ${dash(x.avg)} · SR ${dash(x.sr)} · ${x.hundreds}×100 · ${x.fifties}×50`)}

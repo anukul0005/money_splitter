@@ -50,10 +50,12 @@ def _download(url: str, path: str) -> None:
 # ── One match ───────────────────────────────────────────────────────────────
 
 def _format(info: dict) -> str | None:
+    """Test / ODI / T20I for internationals; T20, FC (first-class) and LA
+    (List A one-dayers) for the rest."""
     mt, tt = info.get("match_type"), info.get("team_type")
     if tt == "international":
-        return {"Test": "Test", "ODI": "ODI", "T20": "T20I"}.get(mt)
-    return "T20" if mt == "T20" else None
+        return {"Test": "Test", "ODI": "ODI", "T20": "T20I", "MDM": "FC", "ODM": "LA", "IT20": "T20I"}.get(mt)
+    return {"T20": "T20", "MDM": "FC", "ODM": "LA", "Test": "FC", "ODI": "LA"}.get(mt)
 
 
 def parse(d: dict, league: str | None = None) -> tuple[dict, list[dict]] | None:
@@ -276,13 +278,11 @@ def _recent(db) -> int:
     comp = {c: l for c, l in db.query(CricketMatch.competition, CricketMatch.league)
             .filter(CricketMatch.league.isnot(None)).distinct().all()}
 
-    def keep(p):
+    def keep(p):                                 # everything is kept; a league's matches are marked as its
         m, rows = p
-        if m["format"] in ("Test", "ODI", "T20I"):
-            return p
-        lg = comp.get(m["competition"])
+        lg = comp.get(m["competition"]) if m["format"] == "T20" else None
         if not lg:
-            return None
+            return p
         m["league"] = lg
         for r in rows:
             r["league"] = lg
@@ -312,7 +312,7 @@ def sync(db) -> int:
         db.commit()
         print(f"[cricsheet] people register: {n}", flush=True)
     total = 0
-    for key in INTERNATIONAL + list(LEAGUES):
+    for key in INTERNATIONAL + list(LEAGUES) + ["all"]:          # "all": every other match Cricsheet has (domestic too)
         if key not in done:
             total += _dataset(db, key, key if key in LEAGUES else None)
     total += _recent(db)
@@ -339,7 +339,7 @@ def loop() -> None:
 
 # ── Questions ───────────────────────────────────────────────────────────────
 
-FORMATS = ["Test", "ODI", "T20I", "T20"]
+FORMATS = ["Test", "ODI", "T20I", "T20", "FC", "LA"]
 
 
 def person_for(db, cricinfo: str) -> str | None:

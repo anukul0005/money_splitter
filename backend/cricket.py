@@ -116,9 +116,30 @@ def _panel(day: str | None) -> list[dict]:
     return out
 
 
-def live() -> dict:
+# What the app shows (the history keeps everything): the five teams' senior
+# internationals, men's and women's; every ICC event, the Asia Cup, the
+# Olympics and the Commonwealth Games; the IPL, WPL, BBL and WBBL.
+TEAMS = {"India", "Australia", "England", "New Zealand", "South Africa"}
+EVENTS = re.compile(r"ICC|World Cup|Champions Trophy|World Test Championship|Asia Cup|Olympic|Commonwealth Games"
+                    r"|Indian Premier League|Women's Premier League|Big Bash League", re.I)
+
+
+def _senior(name: str) -> str | None:
+    """'India Women' -> 'India'; None for A sides, under-19s and the like."""
+    base = re.sub(r"\s+Women$", "", (name or "").strip())
+    return base if base in TEAMS else None
+
+
+def shown(m: dict) -> bool:
+    if EVENTS.search(m.get("league") or "") or EVENTS.search(m.get("description") or ""):
+        return True
+    return bool(m.get("international")) and any(_senior(t.get("name")) for t in m.get("teams") or [])
+
+
+def live(everything: bool = False) -> dict:
     """Today's matches (live, about to start, just finished) and tomorrow's,
-    grouped by competition; internationals first."""
+    grouped by competition; internationals first. Only the ones shown()
+    unless everything."""
     tomorrow = (datetime.now(IST) + timedelta(days=1)).strftime("%Y%m%d")
     seen, ms = set(), []
     for day in (None, tomorrow):
@@ -130,6 +151,8 @@ def live() -> dict:
             print(f"[cricket] tomorrow's fixtures: {e}", flush=True)
             got = []
         for m in got:
+            if not everything and not shown(m):
+                continue
             if m["id"] not in seen:
                 seen.add(m["id"])
                 ms.append(m)
