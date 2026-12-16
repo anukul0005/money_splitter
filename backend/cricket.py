@@ -130,7 +130,13 @@ def _senior(name: str) -> str | None:
     return base if base in TEAMS else None
 
 
+HIDDEN = re.compile(r"Qualif|Under[- ]?19|U-?19|Youth", re.I)     # qualifiers and age-group events, not shown
+
+
 def shown(m: dict) -> bool:
+    text = f"{m.get('league') or ''} {m.get('description') or ''}"
+    if HIDDEN.search(text) or any(HIDDEN.search(t.get("name") or "") for t in m.get("teams") or []):
+        return False
     if EVENTS.search(m.get("league") or "") or EVENTS.search(m.get("description") or ""):
         return True
     return bool(m.get("international")) and any(_senior(t.get("name")) for t in m.get("teams") or [])
