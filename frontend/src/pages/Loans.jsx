@@ -509,13 +509,13 @@ export function LoansBills({ tab, others }) {
                     </div>
                   </form>
                 ) : (
-                  <div className="flex gap-2 mt-3">
+                  <div className="flex gap-2 mt-2">
                     <button onClick={() => setEditing({ id: l.id, amount: String(l.principal), note: l.note || '' })}
-                      className="flex-1 py-2 text-xs font-bold bg-amber-100 border border-amber-300 text-amber-800 rounded-md">
+                      className="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 border border-amber-300 text-amber-800 rounded">
                       Edit loan
                     </button>
                     <button onClick={() => confirm('Delete this loan?') && run(() => deleteLoan(l.id))}
-                      className="flex-1 py-2 text-xs font-bold bg-white border border-gray-300 text-gray-600 rounded-md hover:text-red-600">
+                      className="px-2.5 py-1 text-[11px] font-semibold bg-white border border-gray-300 text-gray-600 rounded hover:text-red-600">
                       Delete loan
                     </button>
                   </div>
