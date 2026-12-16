@@ -143,9 +143,9 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged, other
             ))}
           </tbody>
           <tfoot>
-            <tr className="bg-amber-50">
-              <td className="px-2 py-2 font-black text-gray-900">Net</td>
-              <td className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${Math.abs(net) < 0.5 ? 'text-gray-500' : net > 0 ? 'text-green-700' : 'text-red-600'}`}>
+            <tr className="bg-amber-100 border-t-2 border-b-2 border-gray-800">
+              <td className="px-2 py-2.5 text-sm font-black uppercase tracking-wide text-gray-900">Net</td>
+              <td className={`px-2 py-2.5 text-right text-base font-black tabular-nums whitespace-nowrap ${Math.abs(net) < 0.5 ? 'text-gray-500' : net > 0 ? 'text-green-700' : 'text-red-600'}`}>
                 {Math.abs(net) < 0.5 ? '₹0' : signed(net)}
               </td>
             </tr>
@@ -225,9 +225,9 @@ function CombinedStatement({ me, people, data, loans, others, plan, onRecord, na
               ))}
             </tbody>
             <tfoot>
-              <tr className="bg-amber-50">
-                <td className="px-2 py-2 font-black text-gray-900">Net</td>
-                {people.map((n) => <td key={n} className={`px-2 py-2 text-right font-black tabular-nums whitespace-nowrap ${tone(total[n])}`}>{cell(total[n]) || '₹0'}</td>)}
+              <tr className="bg-amber-100 border-t-2 border-b-2 border-gray-800">
+                <td className="px-2 py-2.5 text-sm font-black uppercase tracking-wide text-gray-900">Net</td>
+                {people.map((n) => <td key={n} className={`px-2 py-2.5 text-right text-sm font-black tabular-nums whitespace-nowrap ${tone(total[n])}`}>{cell(total[n]) || '₹0'}</td>)}
               </tr>
             </tfoot>
           </table>
