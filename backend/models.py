@@ -1222,6 +1222,92 @@ class HockeyMatch(Base):
     country = Column(String(60), nullable=True)                       # where it was played, if FIH says
 
 
+class CricketMatch(Base):
+    """A match from Cricsheet (cricsheet.py): every Test, ODI and T20I, and the
+    big T20 leagues. format: Test / ODI / T20I (internationals) / T20 (leagues)."""
+
+    __tablename__ = "cricket_matches"
+
+    id = Column(Integer, primary_key=True, autoincrement=False)      # Cricsheet's match id (its file name)
+    day = Column(Date, nullable=True, index=True)
+    format = Column(String(5), nullable=False, index=True)
+    gender = Column(String(1), nullable=False, index=True)            # M / F
+    league = Column(String(8), nullable=True, index=True)             # the Cricsheet dataset (ipl, bbl...), none for internationals
+    competition = Column(String(160), nullable=True)
+    season = Column(String(12), nullable=True)
+    team1 = Column(String(80), nullable=False, index=True)
+    team2 = Column(String(80), nullable=False, index=True)
+    winner = Column(String(80), nullable=True)
+    result = Column(String(80), nullable=True)                        # "by 7 wickets", "draw", "tie", "no result"
+    venue = Column(String(160), nullable=True)
+    toss_winner = Column(String(80), nullable=True)
+    toss_decision = Column(String(8), nullable=True)
+    player_of_match = Column(String(160), nullable=True)
+    scores = Column(String(160), nullable=True)                       # "India 320/4 (50) · Sri Lanka 280 (47.3)"
+
+
+class CricketPlayerMatch(Base):
+    """One player's whole match (both innings in a Test added up): batting,
+    bowling (best innings kept) and fielding."""
+
+    __tablename__ = "cricket_player_matches"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    match_id = Column(Integer, nullable=False, index=True)
+    person = Column(String(8), nullable=False, index=True)            # Cricsheet's person id
+    name = Column(String(80), nullable=False)
+    team = Column(String(80), nullable=False)
+    opp = Column(String(80), nullable=False)
+    day = Column(Date, nullable=True, index=True)
+    format = Column(String(5), nullable=False)
+    gender = Column(String(1), nullable=False)
+    league = Column(String(8), nullable=True)
+    bat_inns = Column(Integer, nullable=False, default=0)
+    runs = Column(Integer, nullable=False, default=0)
+    balls = Column(Integer, nullable=False, default=0)
+    fours = Column(Integer, nullable=False, default=0)
+    sixes = Column(Integer, nullable=False, default=0)
+    outs = Column(Integer, nullable=False, default=0)
+    hs = Column(Integer, nullable=True)                               # highest innings in the match
+    hs_out = Column(Boolean, nullable=False, default=True)
+    fifties = Column(Integer, nullable=False, default=0)
+    hundreds = Column(Integer, nullable=False, default=0)
+    ducks = Column(Integer, nullable=False, default=0)
+    bowl_balls = Column(Integer, nullable=False, default=0)
+    conceded = Column(Integer, nullable=False, default=0)
+    wickets = Column(Integer, nullable=False, default=0)
+    maidens = Column(Integer, nullable=False, default=0)
+    best_w = Column(Integer, nullable=True)                            # best bowling innings: wickets, runs
+    best_r = Column(Integer, nullable=True)
+    five_w = Column(Integer, nullable=False, default=0)
+    catches = Column(Integer, nullable=False, default=0)
+    stumpings = Column(Integer, nullable=False, default=0)
+
+
+class CricketPerson(Base):
+    """Cricsheet's people register: its id, the name, and ESPNcricinfo's ids
+    (the ones ESPN's live pages use) to join the two."""
+
+    __tablename__ = "cricket_people"
+
+    id = Column(String(8), primary_key=True)
+    name = Column(String(120), nullable=False)
+    unique_name = Column(String(120), nullable=True)
+    cricinfo = Column(String(12), nullable=True, index=True)
+    cricinfo2 = Column(String(12), nullable=True, index=True)
+
+
+class CricketDataset(Base):
+    """A Cricsheet download read whole (cricsheet.sync); afterwards only the
+    recently-added file is read."""
+
+    __tablename__ = "cricket_datasets"
+
+    name = Column(String(20), primary_key=True)
+    matches = Column(Integer, nullable=False, default=0)
+    read_at = Column(DateTime(timezone=True), nullable=False)
+
+
 class HockeySeries(Base):
     """A tournament hockey.sync_history has read whole (finished, so not again)."""
 

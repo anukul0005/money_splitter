@@ -44,3 +44,76 @@ def match(league: str, event: str, _: User = Depends(owner)):
 @router.get("/player/{pid}", response_model=dict)
 def player(pid: str, _: User = Depends(owner)):
     return _espn("player page", espn.player, _id(pid))
+
+
+# ── History (Cricsheet, stored: cricsheet.py) ───────────────────────────────
+
+from datetime import date as _date
+
+from sqlalchemy.orm import Session
+
+import cricsheet as cs
+from database import get_db
+
+_FMT = (("T20I", "T20I"), ("Test", "Test"), ("ODI", "ODI"), ("T20", "T20"))
+
+
+def _kind(m: dict) -> tuple[str | None, str]:
+    """ESPN's format card -> Cricsheet's format; and men's or women's."""
+    card = m.get("format") or ""
+    fmt = next((v for k, v in _FMT if k in card), None)
+    women = "Women" in card or any((t.get("name") or "").endswith(" Women") for t in m.get("teams") or [])
+    return fmt, ("F" if women else "M")
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"\s+Women$", "", name or "").strip()
+
+
+@router.get("/match/{league}/{event}/h2h", response_model=dict)
+def match_h2h(league: str, event: str, db: Session = Depends(get_db), _: User = Depends(owner)):
+    """The two sides' past meetings in this format, and each side's last ten."""
+    m = _espn("scorecard", espn.match, _id(league), _id(event))
+    fmt, gender = _kind(m)
+    names = [_plain(t.get("name")) for t in m.get("teams") or []]
+    if not fmt or len(names) != 2:
+        return {"available": False, "format": fmt}
+    out = cs.h2h(db, names[0], names[1], gender, fmt)
+    out["form"] = {n: cs.team_form(db, n, gender, fmt) for n in names}
+    out["available"] = True
+    return out
+
+
+@router.get("/player/{pid}/career", response_model=dict)
+def player_career(pid: str, db: Session = Depends(get_db), _: User = Depends(owner)):
+    """Careers by format from Cricsheet: pid an ESPN (cricinfo) id, or cs-<Cricsheet id>."""
+    if pid.startswith("cs-") and re.fullmatch(r"cs-[0-9a-f]{8}", pid):
+        person = pid[3:]
+    else:
+        person = cs.person_for(db, _id(pid))
+    if not person:
+        return {"person": None, "formats": [], "recent": []}
+    return cs.career(db, person)
+
+
+@router.get("/records", response_model=dict)
+def records(format: str = "Test", gender: str = "M", since: int = 2015, league: str | None = None,
+            db: Session = Depends(get_db), _: User = Depends(owner)):
+    if format not in cs.FORMATS or gender not in ("M", "F") or not (1870 <= since <= _date.today().year):
+        raise HTTPException(400, "Bad filter")
+    if league and league not in cs.LEAGUES:
+        raise HTTPException(400, "Bad league")
+    return cs.records(db, format, gender, since, league)
+
+
+@router.get("/search", response_model=list)
+def search(q: str, db: Session = Depends(get_db), _: User = Depends(owner)):
+    if len(q.strip()) < 3:
+        return []
+    return cs.search(db, q[:40])
+
+
+@router.get("/history", response_model=dict)
+def history(db: Session = Depends(get_db), _: User = Depends(owner)):
+    """What's on file, and how the Cricsheet read is going."""
+    return {**cs.counts(db), "leagues": cs.LEAGUES}

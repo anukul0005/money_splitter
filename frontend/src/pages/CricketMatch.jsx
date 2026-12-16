@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { cricketLive, cricketMatch, cricketPlayer } from '../api'
+import { cricketCareer, cricketH2H, cricketHistory, cricketLive, cricketMatch, cricketPlayer, cricketRecords, cricketSearch } from '../api'
 
 /**
  * Cricket, from ESPN (backend cricket.py):
@@ -12,7 +12,7 @@ import { cricketLive, cricketMatch, cricketPlayer } from '../api'
  */
 export const cMatchLink = (m) => `/cricket/match?l=${m.league_id}&e=${m.id}`
 
-const TABS = [['card', 'Scorecard'], ['balls', 'Ball by ball'], ['squads', 'Squads'], ['info', 'Info']]
+const TABS = [['card', 'Scorecard'], ['balls', 'Balls'], ['h2h', 'H2H'], ['squads', 'Squads'], ['info', 'Info']]
 
 const startsAt = (iso) => {
   const d = new Date(iso)
@@ -223,7 +223,7 @@ export default function CricketMatch() {
     <div className="pb-28 md:pb-10">
       <Header m={m} onBack={back} />
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-4">
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-5 gap-1.5">
           {TABS.map(([k, lbl]) => (
             <button key={k} onClick={() => setTab(k)}
               className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap truncate ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{lbl}</button>
@@ -235,6 +235,7 @@ export default function CricketMatch() {
         {tab === 'squads' && (m.squads.some((s) => s.players.length) ? <Squads squads={m.squads} onPlayer={onPlayer} />
           : <p className="card text-xs text-gray-400">The teams aren't announced yet.</p>)}
         {tab === 'info' && <Info m={m} />}
+        {tab === 'h2h' && <H2H l={l} e={e} />}
         {err && <p className="text-[11px] text-gray-400 text-center">{err}</p>}
       </div>
     </div>
@@ -251,9 +252,13 @@ export function CricketPlayer() {
   const { id } = useParams()
   const [p, setP] = useState(null)
   const [err, setErr] = useState('')
+  const [c, setC] = useState(null)
+  const fromCs = id?.startsWith('cs-')
   useEffect(() => {
-    setP(null)
-    cricketPlayer(id).then((r) => setP(r.data)).catch((x) => setErr(x?.response?.data?.detail || "Couldn't load this player"))
+    setP(null); setC(null); setErr('')
+    if (fromCs) setP({})
+    else cricketPlayer(id).then((r) => setP(r.data)).catch((x) => setErr(x?.response?.data?.detail || "Couldn't load this player"))
+    cricketCareer(id).then((r) => setC(r.data)).catch(() => setC({ formats: [], recent: [] }))
   }, [id])
   const back = () => (window.history.length > 1 ? nav(-1) : nav('/sports'))
   const show = (v) => (v == null || String(v).trim() === '' || String(v).trim() === '-' ? '–' : String(v).trim())
@@ -261,7 +266,8 @@ export function CricketPlayer() {
     <div className="pb-28 md:pb-10">
       <div className="bg-field-950 text-white px-5 pt-10 md:pt-6 pb-5">
         <button onClick={back} className="text-xs font-bold text-white/60 mb-3">← Back</button>
-        {p && (
+        {p && fromCs && c?.name && <p className="text-lg font-black">{c.name}<span className="block text-xs font-normal text-white/70 mt-1">{c.team}</span></p>}
+        {p && !fromCs && (
           <div className="flex items-center gap-4">
             {p.photo ? <img src={p.photo} alt="" className="w-20 h-20 object-cover bg-white/10 shrink-0" onError={(e) => { e.currentTarget.style.display = 'none' }} />
               : <span className="w-20 h-20 bg-white/10 shrink-0" />}
@@ -275,8 +281,9 @@ export function CricketPlayer() {
       </div>
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-4">
         {!p && <p className={`text-sm text-center py-10 ${err ? 'text-red-600' : 'text-gray-400'}`}>{err || 'Loading…'}</p>}
-        {p && !p.stats && <p className="card text-xs text-gray-400">ESPN's statistics service is busy - career numbers will show when you open this again in a couple of minutes.</p>}
-        {p?.stats && STAT_ROWS.map(([title, rows]) => (
+        {c?.formats?.length > 0 && <Career c={c} />}
+        {p && !fromCs && !p.stats && !c?.formats?.length && <p className="card text-xs text-gray-400">ESPN's statistics service is busy - career numbers will show when you open this again in a couple of minutes.</p>}
+        {p?.stats && !c?.formats?.length && STAT_ROWS.map(([title, rows]) => (
           <div key={title} className="card">
             <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">{title} · career (ESPN)</p>
             <div className="grid grid-cols-5 gap-2 text-center">
@@ -313,6 +320,215 @@ export function CricketResults() {
           <p className="text-[11px] text-brand-600 font-bold mt-1">{m.status}</p>
         </button>
       ))}
+    </div>
+  )
+}
+
+const FMT_NAME = { Test: 'Tests', ODI: 'ODIs', T20I: 'T20 internationals', T20: 'T20 leagues' }
+const dash = (v) => (v == null || v === '' ? '–' : v)
+const shortDay = (s) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
+
+/** Careers by format (Cricsheet), and the last dozen matches. */
+function Career({ c }) {
+  const nav = useNavigate()
+  const grid = (title, cols, f) => (
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs">
+        <thead><tr className="border-b border-amber-100">
+          <th className={`${th} text-left`}>{title}</th>{cols.map(([, l]) => <th key={l} className={`${th} text-right`}>{l}</th>)}
+        </tr></thead>
+        <tbody>
+          {c.formats.filter(f).map((x) => (
+            <tr key={x.format} className="border-b border-amber-50 last:border-0">
+              <td className="px-1.5 py-1.5 font-bold text-gray-900 whitespace-nowrap">{x.format}</td>
+              {cols.map(([get, l]) => <td key={l} className={`${td} ${l === 'Runs' || l === 'Wkts' ? 'font-black text-gray-900' : 'text-gray-600'}`}>{dash(get(x))}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+  const bowled = (x) => x.bowl.balls > 0
+  return (
+    <>
+      <div className="card p-0 py-1">
+        <p className="px-3 pt-2 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Batting</p>
+        {grid('', [[(x) => x.matches, 'M'], [(x) => x.bat.inns, 'Inns'], [(x) => x.bat.runs, 'Runs'], [(x) => x.bat.hs, 'HS'], [(x) => x.bat.avg, 'Avg'],
+          [(x) => x.bat.sr, 'SR'], [(x) => x.bat.hundreds, '100'], [(x) => x.bat.fifties, '50']], () => true)}
+      </div>
+      {c.formats.some(bowled) && (
+        <div className="card p-0 py-1">
+          <p className="px-3 pt-2 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Bowling</p>
+          {grid('', [[(x) => x.bowl.overs, 'Overs'], [(x) => x.bowl.wickets, 'Wkts'], [(x) => x.bowl.best, 'Best'], [(x) => x.bowl.avg, 'Avg'],
+            [(x) => x.bowl.econ, 'Econ'], [(x) => x.bowl.five_w, '5w']], bowled)}
+        </div>
+      )}
+      <div className="card p-0 py-1">
+        <p className="px-3 pt-2 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Fielding</p>
+        {grid('', [[(x) => x.field.catches, 'Catches'], [(x) => x.field.stumpings, 'Stumpings'], [(x) => x.bat.fours, '4s'], [(x) => x.bat.sixes, '6s'], [(x) => x.bat.ducks, 'Ducks']], () => true)}
+      </div>
+      {c.recent.length > 0 && (
+        <div className="card p-0">
+          <p className="px-3 pt-3 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">Recent matches</p>
+          <div className="divide-y divide-amber-50">
+            {c.recent.map((r) => (
+              <div key={r.match_id} className="flex items-center gap-2 px-3 py-2 text-xs">
+                <span className="w-16 shrink-0 text-gray-400">{shortDay(r.day)}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate font-semibold text-gray-900">v {r.opp} <span className="font-normal text-gray-400">· {r.format}</span></span>
+                  <span className="block truncate text-[10px] text-gray-400">{r.competition}</span>
+                </span>
+                <span className="shrink-0 text-right tabular-nums">
+                  {r.bat && <span className="block font-black text-gray-900">{r.bat}</span>}
+                  {r.bowl && <span className="block text-gray-600">{r.bowl}</span>}
+                </span>
+                <span className={`w-4 shrink-0 text-center text-[10px] font-black ${r.won === true ? 'text-green-700' : r.won === false ? 'text-red-600' : 'text-gray-300'}`}>
+                  {r.won === true ? 'W' : r.won === false ? 'L' : '–'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="text-[10px] text-gray-400 text-center">Careers from Cricsheet: Tests, ODIs, T20Is and the big T20 leagues ({c.formats.map((x) => `${FMT_NAME[x.format]} since ${new Date(x.since).getFullYear()}`).join(', ')})</p>
+    </>
+  )
+}
+
+/** The match's two sides: past meetings in this format and each one's form. */
+function H2H({ l, e }) {
+  const [d, setD] = useState(null)
+  useEffect(() => { cricketH2H(l, e).then((r) => setD(r.data)).catch(() => setD({ available: false })) }, [l, e])
+  if (!d) return <p className="card text-xs text-gray-400">Loading…</p>
+  if (!d.available) return <p className="card text-xs text-gray-400">No history kept for this kind of match - only Tests, ODIs, T20Is and the big T20 leagues.</p>
+  const pill = (won) => <span className={`inline-flex w-5 h-5 items-center justify-center text-[10px] font-black ${won === true ? 'bg-green-600 text-white' : won === false ? 'bg-red-500 text-white' : 'bg-gray-200 text-gray-500'}`}>{won === true ? 'W' : won === false ? 'L' : '–'}</span>
+  return (
+    <>
+      <div className="card">
+        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">{d.format} meetings · {d.played}</p>
+        <div className="grid grid-cols-3 text-center mt-2">
+          <div><p className="text-2xl font-black tabular-nums">{d.wins[d.a]}</p><p className="text-[11px] text-gray-500 truncate">{d.a}</p></div>
+          <div><p className="text-2xl font-black tabular-nums text-gray-400">{d.other}</p><p className="text-[11px] text-gray-400">draw / tie / NR</p></div>
+          <div><p className="text-2xl font-black tabular-nums">{d.wins[d.b]}</p><p className="text-[11px] text-gray-500 truncate">{d.b}</p></div>
+        </div>
+      </div>
+      <div className="card space-y-2">
+        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Form · last {d.format} matches, newest first</p>
+        {Object.entries(d.form).map(([team, list]) => (
+          <div key={team} className="flex items-center gap-2">
+            <span className="w-24 shrink-0 truncate text-xs font-bold">{team}</span>
+            <span className="flex gap-1 flex-wrap">{list.map((x) => <span key={x.id} title={`v ${x.opp} ${x.result || ''}`}>{pill(x.won)}</span>)}</span>
+          </div>
+        ))}
+      </div>
+      {d.matches.length > 0 && (
+        <div className="card p-0 divide-y divide-amber-50">
+          {d.matches.map((m) => (
+            <div key={m.id} className="px-3 py-2.5">
+              <p className="text-[10px] text-gray-400">{shortDay(m.day)} · {m.competition}</p>
+              <p className="text-xs font-bold text-gray-900 mt-0.5">{m.winner ? `${m.winner} won ${m.result || ''}` : (m.result || 'No result')}</p>
+              {m.scores && <p className="text-[11px] text-gray-500 mt-0.5">{m.scores}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+const playerLink = (x) => (x.cricinfo ? `/cricket/player/${x.cricinfo}` : `/cricket/player/cs-${x.person}`)
+
+/** Players: find anyone in the history by name. */
+export function CricketPlayers() {
+  const nav = useNavigate()
+  const [q, setQ] = useState('')
+  const [list, setList] = useState(null)
+  useEffect(() => {
+    if (q.trim().length < 3) { setList(null); return undefined }
+    const t = setTimeout(() => cricketSearch(q.trim()).then((r) => setList(r.data)).catch(() => setList([])), 300)
+    return () => clearTimeout(t)
+  }, [q])
+  return (
+    <div className="space-y-3">
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a player - e.g. Kohli, Bumrah, Mandhana"
+        className="w-full border border-amber-300 bg-white px-3 py-2.5 text-sm" />
+      {list && !list.length && <p className="card text-xs text-gray-400">No one by that name.</p>}
+      {list?.length > 0 && (
+        <div className="card p-0 divide-y divide-amber-50">
+          {list.map((x) => (
+            <button key={x.person} onClick={() => nav(playerLink(x))} className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-amber-50/60">
+              <span className="flex-1 min-w-0"><span className="block text-sm font-bold text-gray-900 truncate">{x.name}</span>
+                <span className="block text-[11px] text-gray-400 truncate">{x.team}</span></span>
+              <span className="text-xs text-gray-500 tabular-nums">{x.matches} matches</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <HistoryNote />
+    </div>
+  )
+}
+
+function HistoryNote() {
+  const [h, setH] = useState(null)
+  useEffect(() => { cricketHistory().then((r) => setH(r.data)).catch(() => {}) }, [])
+  if (!h) return null
+  const total = Object.values(h.formats).reduce((a, f) => a + f.matches, 0)
+  const s = h.sync || {}
+  return (
+    <p className="text-[10px] text-gray-400 text-center">
+      {total.toLocaleString('en-IN')} matches on file (Cricsheet){Object.entries(h.formats).map(([f, x]) => ` · ${f} ${x.matches.toLocaleString('en-IN')}`).join('')}
+      {s.stage && s.stage !== 'idle' && s.stage !== 'waiting' ? ` · still reading ${s.dataset || ''}…` : ''}
+    </p>
+  )
+}
+
+/** Records: most runs and wickets in a format since a year. */
+export function CricketRecords() {
+  const nav = useNavigate()
+  const [fmt, setFmt] = useState('Test')
+  const [gender, setGender] = useState('M')
+  const [since, setSince] = useState(2015)
+  const [league, setLeague] = useState('')
+  const [d, setD] = useState(null)
+  useEffect(() => {
+    setD(null)
+    cricketRecords({ format: fmt, gender, since, ...(fmt === 'T20' && league ? { league } : {}) }).then((r) => setD(r.data)).catch(() => setD({ batting: [], bowling: [] }))
+  }, [fmt, gender, since, league])
+  const btn = (on, onClick, label) => (
+    <button key={label} onClick={onClick} className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap ${on ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{label}</button>
+  )
+  const LG = [['', 'All'], ['ipl', 'IPL'], ['wpl', 'WPL'], ['bbl', 'BBL'], ['psl', 'PSL'], ['cpl', 'CPL'], ['sat', 'SA20'], ['hnd', 'Hundred'], ['ilt', 'ILT20'], ['mlc', 'MLC']]
+  const list = (title, rows, main, rest) => (
+    <div className="card p-0">
+      <p className="px-3 pt-3 pb-1 text-[10px] font-black text-gray-400 uppercase tracking-widest">{title}</p>
+      {!rows.length ? <p className="px-3 pb-3 text-xs text-gray-400">Nothing on file yet.</p> : (
+        <div className="divide-y divide-amber-50">
+          {rows.map((x, i) => (
+            <button key={x.person} onClick={() => nav(playerLink(x))} className="w-full flex items-center gap-3 px-3 py-2 text-left hover:bg-amber-50/60">
+              <span className="w-5 text-[11px] font-bold text-gray-400 tabular-nums">{i + 1}</span>
+              <span className="flex-1 min-w-0"><span className="block text-sm font-bold text-gray-900 truncate">{x.name}</span>
+                <span className="block text-[10px] text-gray-400">{x.matches} matches · {rest(x)}</span></span>
+              <span className="text-base font-black tabular-nums">{main(x)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-4 gap-1.5">{['Test', 'ODI', 'T20I', 'T20'].map((f) => btn(fmt === f, () => setFmt(f), f === 'T20' ? 'Leagues' : f))}</div>
+      <div className="grid grid-cols-2 gap-1.5">{[['M', 'Men'], ['F', 'Women']].map(([k, l]) => btn(gender === k, () => setGender(k), l))}</div>
+      <div className="grid grid-cols-5 gap-1.5">{[[2000, '2000+'], [2010, '2010+'], [2015, '2015+'], [2020, '2020+'], [new Date().getFullYear() - 1, 'Last 2 yrs']].map(([y, l]) => btn(since === y, () => setSince(y), l))}</div>
+      {fmt === 'T20' && <div className="grid grid-cols-5 gap-1.5">{LG.map(([k, l]) => btn(league === k, () => setLeague(k), l))}</div>}
+      {!d ? <p className="card text-xs text-gray-400">Loading…</p> : (
+        <>
+          {list('Most runs', d.batting, (x) => x.runs.toLocaleString('en-IN'), (x) => `avg ${dash(x.avg)} · SR ${dash(x.sr)} · ${x.hundreds}×100 · ${x.fifties}×50`)}
+          {list('Most wickets', d.bowling, (x) => x.wickets, (x) => `avg ${dash(x.avg)} · econ ${dash(x.econ)}`)}
+        </>
+      )}
+      <HistoryNote />
     </div>
   )
 }

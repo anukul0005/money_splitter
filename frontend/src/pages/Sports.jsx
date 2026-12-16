@@ -6,7 +6,7 @@ import Badminton, { B_TABS, ComingUp, bMatchLink } from './Badminton'
 import Hockey, { H_TABS } from './Hockey'
 import Football from './Football'
 import { fMatchLink } from './FootballMatch'
-import { CricketResults, cMatchLink } from './CricketMatch'
+import { CricketPlayers, CricketRecords, CricketResults, cMatchLink } from './CricketMatch'
 import { hasBetAccess, useUser } from '../UserContext'
 
 /**
@@ -131,7 +131,7 @@ const STATS_TABS = {
   badminton: B_TABS.filter(([k]) => k !== 'live'),
   hockey: H_TABS.filter(([k]) => k !== 'live'),
   football: [['picks', 'My picks'], ['tables', 'Tables'], ['model', 'Model']],
-  cricket: [['results', "Today's results"]],
+  cricket: [['results', 'Results'], ['players', 'Players'], ['records', 'Records']],
 }
 
 function StatsPane({ sport }) {
@@ -166,7 +166,7 @@ function StatsPane({ sport }) {
           : <Badminton tab={tab} active player={bPlayer} setPlayer={badmintonPlayer} />)}
         {sport === 'hockey' && (tab === 'picks' ? <MyPicks sport="hockey" active /> : <Hockey tab={tab} active />)}
         {sport === 'football' && (tab === 'picks' ? <MyPicks sport="football" active /> : <Football tab={tab} active />)}
-        {sport === 'cricket' && <CricketResults />}
+        {sport === 'cricket' && (tab === 'players' ? <CricketPlayers /> : tab === 'records' ? <CricketRecords /> : <CricketResults />)}
       </Safe>
     </div>
   )
