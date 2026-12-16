@@ -477,16 +477,14 @@ def loan_from_expense(payload: FromExpenseIn, db: Session = Depends(get_db),
 
 
 def _drop_if_moved(db: Session, e, g: Group, payer: str) -> dict:
-    """Once every other share of an expense is in loans and the payer had
-    none of it (they only paid for others), the expense has nothing left to
-    do in the group: it's removed with the "moved to a loan" payments, and
-    the group too when that leaves it with no expenses and nothing else in
-    it. The loans stay (card_ref "mvx:<expense id>" - nothing to put back)."""
+    """Once every other share of an expense is in loans, the expense is moved
+    out of the group: removed with its "moved to a loan" payments (the
+    payer's own share goes with it), and the group too when that leaves it
+    with no expenses and nothing else in it. The loans stay (card_ref
+    "mvx:<expense id>" - nothing to put back)."""
     import re
     from models import Discussion, Expense, Payment
     from routers.stats import _expense_participants, _member_share
-    if (_member_share(e, payer) or 0) >= 0.5:
-        return {}
     loans = db.query(Loan).filter(Loan.card_ref.like(f"mv:{e.id}:%")).all()
     for n in _expense_participants(e, [m.name for m in g.members]):
         share = _member_share(e, n) or 0
