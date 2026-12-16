@@ -453,7 +453,7 @@ export function LoansBills({ tab, others }) {
                       {iOwe ? 'Borrowed' : 'Lent'} {INR(l.principal)}{l.start_date ? ` on ${l.start_date}` : ''} · {l.emi ? `last EMI ${l.due_date}` : `due ${l.due_date}`}
                       {l.has_interest ? ' · interest if late' : ' · no interest'}
                     </p>
-                    {l.note && <p className="text-xs text-gray-500 mt-0.5">{l.note}</p>}
+                    {l.note && <p className="mt-1.5 px-2 py-1 text-xs font-semibold text-amber-900 bg-amber-50 border-l-4 border-amber-400 rounded-r">{l.note}</p>}
                   </div>
                   <div className="text-right shrink-0">
                     <p className={`text-base font-black ${l.paid ? 'text-gray-400' : iOwe ? 'text-red-600' : 'text-green-600'}`}>
