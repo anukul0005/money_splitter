@@ -24,6 +24,7 @@ import math
 import threading
 import time
 from collections import defaultdict
+from functools import partial
 from datetime import date
 
 LR = 0.3            # rating step per unit of point share off the expected
@@ -127,7 +128,7 @@ def build(db) -> dict:
     tc = {i: IOC.get(c, c) for i, c in db.execute(text("SELECT id, country FROM badminton_tournaments")).fetchall()}
     from collections import deque
     R, N, past, M = {}, defaultdict(int), {}, defaultdict(list)
-    F = defaultdict(lambda: deque(maxlen=FORM_N))
+    F = defaultdict(partial(deque, maxlen=FORM_N))
     RK = defaultdict(list)
     HW = defaultdict(list)          # pair -> [(1 if the key's first side won, its win beyond expected)]
     for week, ev_, p1, p2, pts in db.execute(text(
@@ -264,10 +265,19 @@ def loop() -> None:
             db = get_session_factory()()
             try:
                 m = _mark(db)
+                if _state["mark"] is None:                     # restart: the copy on disk, if the data is unchanged
+                    import model_cache
+                    got = model_cache.load("badminton", m)
+                    if got:
+                        with _lock:
+                            _state.update(got["state"]); _state["mark"] = m
+                        print("[badminton-model] loaded from disk", flush=True)
                 if m != _state["mark"]:
                     t = time.time()
                     rec = build(db)
                     _state["mark"] = m
+                    import model_cache
+                    model_cache.save("badminton", m, _state)
                     print(f"[badminton-model] built in {time.time() - t:.1f}s: {len(_state['R'])} ratings, "
                           f"{rec['right']:.1%} right since {rec['since']}", flush=True)
             finally:

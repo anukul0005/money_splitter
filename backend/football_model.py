@@ -27,6 +27,7 @@ import math
 import threading
 import time
 from collections import defaultdict
+from functools import partial
 from datetime import date
 
 CLUB = {"lr": 0.025, "knew": 2.0, "new": 6, "rho": -0.08}
@@ -79,8 +80,8 @@ class _Pool:
     def __init__(self, p: dict):
         self.p = p
         self.A, self.D, self.N = defaultdict(float), defaultdict(float), defaultdict(int)
-        self.base = defaultdict(lambda: math.log(1.35))
-        self.home = defaultdict(lambda: HOME0)
+        self.base = defaultdict(partial(float, math.log(1.35)))   # partial, not lambda: saved to disk (model_cache)
+        self.home = defaultdict(partial(float, HOME0))
         self.season, self.league = {}, {}
         self.LA, self.LD = defaultdict(float), defaultdict(float)
 
@@ -191,10 +192,19 @@ def loop() -> None:
             db = get_session_factory()()
             try:
                 mark = tuple(db.execute(text("SELECT count(*), max(id) FROM football_matches")).one())
+                if _state["mark"] is None:                     # restart: the copy on disk, if the data is unchanged
+                    import model_cache
+                    got = model_cache.load("football", mark)
+                    if got:
+                        with _lock:
+                            _state.update(got["state"]); _state["mark"] = mark
+                        print("[football-model] loaded from disk", flush=True)
                 if mark[0] and mark != _state["mark"]:
                     t = time.time()
                     rec = build(db)
                     _state["mark"] = mark
+                    import model_cache
+                    model_cache.save("football", mark, _state)
                     print(f"[football-model] built in {time.time() - t:.1f}s from {mark[0]} matches: "
                           f"clubs {rec['clubs']['right']:.1%} right", flush=True)
             finally:

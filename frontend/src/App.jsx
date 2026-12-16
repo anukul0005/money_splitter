@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import BottomNav  from './components/BottomNav'
 import Sidebar    from './components/Sidebar'
@@ -8,61 +8,82 @@ import NotificationLinks from './components/NotificationLinks'
 import TopTint from './components/TopTint'
 import AppUpdater from './components/AppUpdater'
 import Home        from './pages/Home'
-import Groups      from './pages/Groups'
-import GroupDetail from './pages/GroupDetail'
-import AddExpense  from './pages/AddExpense'
-import LedgerImport      from './pages/LedgerImport'
-import MyBottles         from './pages/MyBottles'
-import BettingAnalytics  from './pages/BettingAnalytics'
-import Sports from './pages/Sports'
-import SportsCompetition from './pages/SportsCompetition'
-import MyBets            from './pages/MyBets'
-import OnexAccount from './pages/OnexAccount'
-import PnlDashboard      from './pages/PnlDashboard'
-import FootballTeams from './pages/FootballTeams'
-import FootballMatch from './pages/FootballMatch'
-import FootballGrades from './pages/FootballGrades'
-import TennisMatch       from './pages/TennisMatch'
-import BadmintonMatch    from './pages/BadmintonMatch'
-import HockeyMatch from './pages/HockeyMatch'
-import TennisNews        from './pages/TennisNews'
-import TennisArticle     from './pages/TennisArticle'
-import NewGroup    from './pages/NewGroup'
-import RecipeDish  from './pages/RecipeDish'
-import RecipeWeek  from './pages/RecipeWeek'
-import RecipeMeal  from './pages/RecipeMeal'
-import RecipeDay   from './pages/RecipeDay'
-import MonthlyGroup from './pages/MonthlyGroup'
-import EditGroup   from './pages/EditGroup'
-import History     from './pages/History'
-import SalaryDashboard from './pages/SalaryDashboard'
-import Discussions from './pages/Discussions'
-import DiscussionDetail from './pages/DiscussionDetail'
-import NoteDetail from './pages/NoteDetail'
-import MLAnalysis  from './pages/MLAnalysis'
-import Insights    from './pages/Insights'
-import CardBill    from './pages/CardBill'
-import MyPlaces     from './pages/MyPlaces'
-import PlaceDetail  from './pages/PlaceDetail'
+const Groups = page(() => import('./pages/Groups'))
+const GroupDetail = page(() => import('./pages/GroupDetail'))
+const AddExpense = page(() => import('./pages/AddExpense'))
+const LedgerImport = page(() => import('./pages/LedgerImport'))
+const MyBottles = page(() => import('./pages/MyBottles'))
+const BettingAnalytics = page(() => import('./pages/BettingAnalytics'))
+const Sports = page(() => import('./pages/Sports'))
+const SportsCompetition = page(() => import('./pages/SportsCompetition'))
+const MyBets = page(() => import('./pages/MyBets'))
+const OnexAccount = page(() => import('./pages/OnexAccount'))
+const PnlDashboard = page(() => import('./pages/PnlDashboard'))
+const FootballTeams = page(() => import('./pages/FootballTeams'))
+const FootballMatch = page(() => import('./pages/FootballMatch'))
+const FootballGrades = page(() => import('./pages/FootballGrades'))
+const TennisMatch = page(() => import('./pages/TennisMatch'))
+const BadmintonMatch = page(() => import('./pages/BadmintonMatch'))
+const HockeyMatch = page(() => import('./pages/HockeyMatch'))
+const TennisNews = page(() => import('./pages/TennisNews'))
+const TennisArticle = page(() => import('./pages/TennisArticle'))
+const NewGroup = page(() => import('./pages/NewGroup'))
+const RecipeDish = page(() => import('./pages/RecipeDish'))
+const RecipeWeek = page(() => import('./pages/RecipeWeek'))
+const RecipeMeal = page(() => import('./pages/RecipeMeal'))
+const RecipeDay = page(() => import('./pages/RecipeDay'))
+const MonthlyGroup = page(() => import('./pages/MonthlyGroup'))
+const EditGroup = page(() => import('./pages/EditGroup'))
+const History = page(() => import('./pages/History'))
+const SalaryDashboard = page(() => import('./pages/SalaryDashboard'))
+const Discussions = page(() => import('./pages/Discussions'))
+const DiscussionDetail = page(() => import('./pages/DiscussionDetail'))
+const NoteDetail = page(() => import('./pages/NoteDetail'))
+const MLAnalysis = page(() => import('./pages/MLAnalysis'))
+const Insights = page(() => import('./pages/Insights'))
+const CardBill = page(() => import('./pages/CardBill'))
+const MyPlaces = page(() => import('./pages/MyPlaces'))
+const PlaceDetail = page(() => import('./pages/PlaceDetail'))
 import Login       from './pages/Login'
-import ResetPassword from './pages/ResetPassword'
-import AdminRecovery from './pages/AdminRecovery'
-import AdminCodes    from './pages/AdminCodes'
-import Loans, { CardsPage } from './pages/Loans'
-import OnMe from './pages/OnMe'
-import SqlLab, { SqlLevel } from './pages/SqlLab'
-import SqlQuestion from './pages/SqlQuestion'
-import Wellness from './pages/Wellness'
-import Account       from './pages/Account'
-import Lesson        from './pages/Lesson'
-import Notifications from './pages/Notifications'
-import Balances      from './pages/Balances'
-import MasterGroupDetail from './pages/MasterGroupDetail'
-import FriendDetail      from './pages/FriendDetail'
-import Recommend         from './pages/Recommend'
+const ResetPassword = page(() => import('./pages/ResetPassword'))
+const AdminRecovery = page(() => import('./pages/AdminRecovery'))
+const AdminCodes = page(() => import('./pages/AdminCodes'))
+const Loans = page(() => import('./pages/Loans'))
+const CardsPage = page(() => import('./pages/Loans'), 'CardsPage')
+const OnMe = page(() => import('./pages/OnMe'))
+const SqlLab = page(() => import('./pages/SqlLab'))
+const SqlLevel = page(() => import('./pages/SqlLab'), 'SqlLevel')
+const SqlQuestion = page(() => import('./pages/SqlQuestion'))
+const Wellness = page(() => import('./pages/Wellness'))
+const Account = page(() => import('./pages/Account'))
+const Lesson = page(() => import('./pages/Lesson'))
+const Notifications = page(() => import('./pages/Notifications'))
+const Balances = page(() => import('./pages/Balances'))
+const MasterGroupDetail = page(() => import('./pages/MasterGroupDetail'))
+const FriendDetail = page(() => import('./pages/FriendDetail'))
+const Recommend = page(() => import('./pages/Recommend'))
 import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess, hasHealthAccess } from './UserContext'
 import { getMe, listUsersBasic } from './api'
 import { setDirectory } from './utils/displayName'
+
+// Each page is its own file, fetched the first time it's opened - the app
+// starts on Home and Login alone instead of every page at once. After a
+// deploy the old files are gone; a page that fails to load reloads the app
+// once to pick up the new ones.
+function page(load, name = 'default') {
+  return lazy(() => load().then((m) => {
+    sessionStorage.removeItem('chunk-reload')
+    return { default: m[name] }
+  }).catch((e) => {
+    if (!sessionStorage.getItem('chunk-reload')) {
+      sessionStorage.setItem('chunk-reload', '1')
+      window.location.reload()
+      return new Promise(() => {})
+    }
+    throw e
+  }))
+}
+const Loading = () => <p className="p-6 text-sm text-gray-400">Loading…</p>
 
 const SESSION_KEY = 'splitter_session_v2'
 
@@ -115,11 +136,11 @@ export default function App() {
   if (!user) {
     return (
       <BrowserRouter>
-        <Routes>
+        <Suspense fallback={<Loading />}><Routes>
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/admin-recovery" element={<AdminRecovery />} />
           <Route path="*" element={<Login onLogin={setUser} />} />
-        </Routes>
+        </Routes></Suspense>
       </BrowserRouter>
     )
   }
@@ -155,7 +176,7 @@ export default function App() {
               <PaymentClaimsInbox />
               <RememberPage />
               <NotificationLinks />
-              <Routes>
+              <Suspense fallback={<Loading />}><Routes>
                 <Route path="/"           element={<Home />} />
                 <Route path="/groups"     element={<Groups />} />
                 <Route path="/groups/new"     element={<NewGroup />} />
@@ -216,7 +237,7 @@ export default function App() {
                 {/* Sports news: badminton for everyone, tennis and football for the sports people (the server decides) */}
                 <Route path="/tennis/news" element={<TennisNews />} />
                 <Route path="/tennis/news/:id" element={<TennisArticle />} />
-              </Routes>
+              </Routes></Suspense>
             </div>
             </div>
 

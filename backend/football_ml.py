@@ -25,6 +25,7 @@ import math
 import threading
 import time
 from collections import defaultdict, deque
+from functools import partial
 from datetime import date
 
 import numpy as np
@@ -43,6 +44,7 @@ LABELS = {"mlogit": "Market's own log-odds (favourite-longshot bias)", "home": "
 LAMBDA = 2.0
 state: dict = {"built": False}
 _lock = threading.Lock()
+DAY = 24 * 3600
 
 
 def _logit(p):
@@ -57,13 +59,21 @@ def _season_order(s: str) -> int:
     return int(s[:2])
 
 
+def _zero_row():
+    return [0, 0, 0]
+
+
+def _team_rows():                  # module-level, not lambdas: the model is saved to disk (model_cache)
+    return defaultdict(_zero_row)
+
+
 class _History:
     """Each club's recent league games, the tables as they stand and the
     final ones - walked forward match by match."""
 
     def __init__(self, k_gd: float, c_gd: float):
-        self.games = defaultdict(lambda: deque(maxlen=12))            # (comp, team) -> games
-        self.table = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))  # (comp, season) -> team -> pts, gd, played
+        self.games = defaultdict(partial(deque, maxlen=12))           # (comp, team) -> games
+        self.table = defaultdict(_team_rows)                           # (comp, season) -> team -> pts, gd, played
         self.final: dict[tuple, int] = {}
         self.seasons: dict[str, list[str]] = defaultdict(list)          # comp -> seasons in order
         self.k, self.c = k_gd, c_gd
@@ -364,12 +374,21 @@ def summary() -> dict:
 def loop() -> None:
     """Build after start-up, then daily (line-ups and results keep arriving)."""
     from database import get_session_factory
-    time.sleep(240)
+    import model_cache
+    got = model_cache.load("football-ml", max_age=DAY)     # built less than a day ago: no rebuild on restart
+    if got:
+        with _lock:
+            state.clear(); state.update(got["state"])
+        print("[football-ml] loaded from disk", flush=True)
+        time.sleep(max(60, DAY - (time.time() - got["saved"])))
+    else:
+        time.sleep(240)
     while True:
         try:
             db = get_session_factory()()
             try:
                 st = build(db)
+                model_cache.save("football-ml", None, state)
                 t = st["plain"]["test"] or {}
                 print(f"[football-ml] built on {st['rows']} rows ({st['with_lineups']} with line-ups); "
                       f"test log-loss {t.get('ll')} v market {t.get('ll_market')}, ROI {t.get('roi')} on {t.get('bets')} bets", flush=True)
@@ -377,4 +396,4 @@ def loop() -> None:
                 db.close()
         except Exception as e:
             print(f"[football-ml] {type(e).__name__}: {e}", flush=True)
-        time.sleep(24 * 3600)
+        time.sleep(DAY)

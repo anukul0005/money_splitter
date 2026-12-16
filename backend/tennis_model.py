@@ -101,10 +101,19 @@ def loop() -> None:
             db = get_session_factory()()
             try:
                 mark = tuple(db.execute(text("SELECT count(*), max(play_date) FROM tennis_matches")).one())
+                if _state["mark"] is None:                     # restart: the copy on disk, if the data is unchanged
+                    import model_cache
+                    got = model_cache.load("tennis", mark)
+                    if got:
+                        with _lock:
+                            _state.update(got["state"]); _state["mark"] = mark
+                        print("[tennis-model] loaded from disk", flush=True)
                 if mark != _state["mark"]:
                     t = time.time()
                     n = build(db)
                     _state["mark"] = mark
+                    import model_cache
+                    model_cache.save("tennis", mark, _state)
                     print(f"[tennis-model] built in {time.time() - t:.1f}s from {n} matches", flush=True)
             finally:
                 db.close()
