@@ -50,6 +50,8 @@ def _settle_all_expenses(group: Group, db: Session):
 def list_groups(db: Session = Depends(get_db), caller: User = Depends(current_user)):
     """Only the caller's own groups — the client used to receive all of them
     and filter in React, which meant the data had already left the server."""
+    from routers.loans import sweep_moved
+    sweep_moved(db, caller)       # expenses moved into loans leave their groups
     groups = caller_groups(db, caller, history=False)
     totals = expense_totals(db, [g.id for g in groups])
     rows = []

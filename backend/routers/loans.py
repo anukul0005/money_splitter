@@ -272,6 +272,7 @@ def _group_offer(db: Session, caller: User, loan: Loan, due: float) -> dict | No
 
 @router.get("/", response_model=dict)
 def list_all(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    sweep_moved(db, caller)
     me = caller.name
     loans = [l for l in db.query(Loan).all() if _same(l.lender, me) or _same(l.borrower, me)]
     # Someone who stopped a bill still sees it - what they owe on it, and
@@ -508,6 +509,23 @@ def _drop_if_moved(db: Session, e, g: Group, payer: str) -> dict:
         gone = True
     db.commit()
     return {"expense_deleted": True, "group_deleted": gone}
+
+
+def sweep_moved(db: Session, caller: User) -> None:
+    """Expenses moved into loans before a move took the expense out of its
+    group: the caller's are taken out now (and an emptied group with them)
+    - the same as moving them today would. Cheap when there are none."""
+    from models import Expense
+    import re
+    me = caller.name
+    for l in db.query(Loan).filter(Loan.card_ref.like("mv:%")).all():
+        if not (_same(l.lender, me) or _same(l.borrower, me)):
+            continue
+        m = re.fullmatch(r"mv:(\d+):\d+", l.card_ref or "")
+        e = db.get(Expense, int(m.group(1))) if m else None
+        g = db.get(Group, e.group_id) if e else None
+        if e and g:
+            _drop_if_moved(db, e, g, e.paid_by or "")
 
 
 def _loan_for(db: Session, loan_id: int, caller: User) -> Loan:

@@ -167,7 +167,6 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged, other
         {msg && <p className="px-3 pt-1.5 text-[11px] font-bold text-gray-600">{msg}</p>}
         <p className="px-3 pt-2 text-[10px] text-gray-400">+ {dn(person)} owes you · − you owe {dn(person)}</p>
       </>)}
-      {historyTable}
     </div>
   )
 }
