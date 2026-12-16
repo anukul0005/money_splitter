@@ -24,20 +24,31 @@ from datetime import datetime, timedelta, timezone
 SITE = "https://site.api.espn.com/apis/site/v2/sports/cricket"
 WEB = "https://site.web.api.espn.com/apis/common/v3/sports/cricket"
 CORE = "http://new.core.espnuk.org/v2/sports/cricket"
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+# A plain agent, as tennis uses: a browser's string from a cloud server is what ESPN's bot
+# filter turns away (403 on the server, 16 Dec)
+UA = "Mozilla/5.0 (compatible; settle-cricket/1.0)"
 IST = timezone(timedelta(hours=5, minutes=30))
 STATE = {"pre": "upcoming", "in": "live", "post": "finished"}
 
 
 def _get(url: str, tries: int = 1):
     """JSON from ESPN; on a 5xx (their 'queue full', 'backend fetch failed')
-    tried again after 0.4s, 0.8s, ... up to `tries` times."""
+    tried again after 0.4s, 0.8s, ... up to `tries` times. A 403 from one of
+    ESPN's two site-API addresses is tried once on the other."""
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 return json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
+            if e.code == 403:
+                for a, b in (("//site.api.espn.com/", "//site.web.api.espn.com/"), ("//site.web.api.espn.com/", "//site.api.espn.com/")):
+                    if a in url:
+                        other = url.replace(a, b)
+                        req = urllib.request.Request(other, headers={"User-Agent": UA, "Accept": "application/json"})
+                        with urllib.request.urlopen(req, timeout=20) as r:
+                            return json.loads(r.read().decode("utf-8"))
+                raise
             if e.code < 500 or i == tries - 1:
                 raise
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
