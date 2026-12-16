@@ -167,6 +167,7 @@ export const editOnMe          = (id, data)  => api.patch(`/on-me/${id}`, data)
 export const deleteOnMe        = (id)        => api.delete(`/on-me/${id}`)
 export const editLoanAmount    = (id, principal) => api.patch(`/loans/${id}`, { principal })
 export const editLoan          = (id, data)  => api.patch(`/loans/${id}`, data)   // { principal?, note? }
+export const loanFromExpense    = (data)      => api.post('/loans/from-expense', data)   // { expense_id, member, due_date, amount?, interest?, note? }
 export const setLoanSetOff     = (id, no_setoff) => api.patch(`/loans/${id}/set-off-choice`, { no_setoff })
 export const setOffLoans       = (person)    => api.post('/loans/set-off', { person })
 export const setOffLoanGroups  = (id)        => api.post(`/loans/${id}/set-off-groups`)

@@ -417,6 +417,63 @@ def create_loan(payload: LoanCreate, db: Session = Depends(get_db),
     return _loan_out(loan)
 
 
+class FromExpenseIn(BaseModel):
+    expense_id: int
+    member: str                 # whose share moves (the payer's other side)
+    due_date: str
+    amount: Optional[float] = None   # default: all they still owe for it, up to their share
+    interest: bool = False
+    note: Optional[str] = None
+
+
+@router.post("/from-expense", response_model=dict, status_code=201)
+def loan_from_expense(payload: FromExpenseIn, db: Session = Depends(get_db),
+                      caller: User = Depends(current_user)):
+    """Move someone's share of a group expense into a loan with a due date:
+    a Loan from the payer to them, and in the group a payment of that much
+    from them to the payer ("moved to a loan") so it isn't owed twice. Only
+    between the caller and the other side. Deleting the loan deletes that
+    payment, and the share is owed in the group again (loan.card_ref
+    "mv:<expense id>:<payment id>")."""
+    from models import Expense, Payment
+    from routers.stats import _member_share, _pairwise_group_debts
+    e = db.get(Expense, payload.expense_id)
+    g = db.get(Group, e.group_id) if e else None
+    if not e or not g or not is_member(g, caller):
+        raise HTTPException(404, "Expense not found")
+    names = {m.name.lower(): m.name for m in g.members}
+    payer, debtor = names.get((e.paid_by or "").lower()), names.get(payload.member.strip().lower())
+    if not payer or not debtor or payer == debtor:
+        raise HTTPException(400, "Pick someone with a share in it other than who paid")
+    if not (_same(payer, caller.name) or _same(debtor, caller.name)):
+        raise HTTPException(403, "Only a share between you and someone else can become your loan")
+    share = _member_share(e, debtor) or 0
+    owed = sum(v for (a, b), v in _pairwise_group_debts(g).items() if _same(a, debtor) and _same(b, payer))
+    cap = round(min(share, owed), 2)
+    if cap <= 0.01:
+        raise HTTPException(400, f"{debtor} owes {payer} nothing here to move")
+    amount = round(payload.amount, 2) if payload.amount else cap
+    if amount <= 0 or amount > cap + 0.01:
+        raise HTTPException(400, f"Up to ₹{cap:,.2f} can be moved")
+    due = _iso(payload.due_date, "Due date")
+    today = date.today().isoformat()
+    what = (e.title or e.category or "expense").strip()
+    pay = Payment(group_id=g.id, from_member=debtor, to_member=payer, amount=amount, date=today,
+                  note=f"Moved to a loan due {due} - {what}")
+    db.add(pay)
+    db.flush()
+    loan = Loan(lender=payer, borrower=debtor, principal=amount, has_interest=payload.interest, rate_pct=3.6,
+                start_date=(e.date or today)[:10], due_date=due, created_by=caller.name,
+                note=(payload.note or "").strip() or f"{what} · from {g.name}", card_ref=f"mv:{e.id}:{pay.id}")
+    db.add(loan)
+    from activity import record_activity
+    record_activity(db, g, caller.name, "moved a share to a loan",
+                    f"{debtor}'s ₹{amount:,.0f} of {what} is now a loan from {payer}, due {due}")
+    db.commit()
+    db.refresh(loan)
+    return _loan_out(loan)
+
+
 def _loan_for(db: Session, loan_id: int, caller: User) -> Loan:
     loan = db.query(Loan).filter(Loan.id == loan_id).first()
     if not loan or not (_same(loan.lender, caller.name) or _same(loan.borrower, caller.name)):
@@ -513,6 +570,11 @@ def delete_loan(loan_id: int, db: Session = Depends(get_db),
     loan = _loan_for(db, loan_id, caller)
     # what was set off against this loan on the other one is owed again
     db.query(LoanPayment).filter(LoanPayment.settlement_ref == f"setoff:{loan.id}").delete()
+    # a share moved here from a group expense is owed in the group again
+    import re
+    if m := re.fullmatch(r"mv:(\d+):(\d+)", loan.card_ref or ""):
+        from models import Payment
+        db.query(Payment).filter(Payment.id == int(m.group(2))).delete()
     db.delete(loan)
     db.commit()
 

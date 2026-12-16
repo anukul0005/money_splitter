@@ -10,6 +10,7 @@ import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 import { PassOnSheet, passable } from '../components/PassOn'
 import GroupTreats from '../components/GroupTreats'
+import MoveToLoan from '../components/MoveToLoan'
 import StatementCheck from '../components/StatementCheck'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -30,6 +31,9 @@ export default function GroupDetail() {
   // Monthly groups: an expense passed on to people (as loans) - expense id -> [{ loan_id, to, amount }]
   const [passedOn, setPassedOn]         = useState({})
   const [passing, setPassing]           = useState(null)   // the expense being passed on
+  // Shared groups: a share moved into a loan - expense id -> [{ loan_id, who, amount, due }]
+  const [moved, setMoved]               = useState({})
+  const [moving, setMoving]             = useState(null)   // { e, people } - the Move to loan sheet
   const loadPassedOn = () => getLoans().then((r) => {
     const me = (currentUser?.name || '').toLowerCase()
     const by = {}
@@ -41,6 +45,12 @@ export default function GroupDetail() {
       }
     }
     setPassedOn(by)
+    const mv = {}
+    for (const l of r.data.loans || []) {
+      const m = /^mv:(\d+):/.exec(l.card_ref || '')
+      if (m) (mv[m[1]] = mv[m[1]] || []).push({ loan_id: l.id, who: l.borrower, amount: l.principal, due: l.due_date, paid: l.paid })
+    }
+    setMoved(mv)
   }).catch(() => {})
 
   // Fetched the first time either tab is opened, not on every visit.
@@ -86,6 +96,7 @@ export default function GroupDetail() {
   const [checkCount, setCheckCount] = useState(0)
   useEffect(() => {
     setCheckCount(0)
+    if (group && group.members.length > 1) loadPassedOn()
     if (group && group.members.length === 1 && /^MONTHLY EXPENSES [A-Z]{3} \d{4}$/.test(group.name.toUpperCase())) {
       loadPassedOn()
       getStatementCheck(group.id).then((r) => setCheckCount(r.data.problems || 0)).catch(() => {})
@@ -439,6 +450,35 @@ export default function GroupDetail() {
                       )
                     })()}
 
+                    {/* Shared group: a share moved into a loan with a due date */}
+                    {!isMonthly && (() => {
+                      const meL = (currentUser?.name || '').toLowerCase()
+                      const iPaid = (e.paid_by || '').toLowerCase() === meL
+                      const shareOf = (iPaid ? debtors : debtors.filter((n) => n.toLowerCase() === meL))
+                        .map((n) => ({ name: n, share: Math.round(getOwed(n) * 100) / 100 }))
+                      const done = moved[String(e.id)] || []
+                      // what's left of each share once moved into loans
+                      const people = shareOf
+                        .map((p) => ({ ...p, share: Math.round((p.share - done.filter((t) => t.who.toLowerCase() === p.name.toLowerCase()).reduce((x, t) => x + t.amount, 0)) * 100) / 100 }))
+                        .filter((p) => p.share >= 0.5)
+                      if (!people.length && !done.length) return null
+                      return (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          {done.map((t) => (
+                            <button key={t.loan_id} onClick={() => nav(`/loans?tab=loans&loan=${t.loan_id}`)}
+                              className="text-[10px] font-bold text-green-700 bg-green-50 border border-green-200 rounded px-1.5 py-px">
+                              → loan · {d(t.who)} {INR(t.amount)} · {t.paid ? 'paid' : `due ${t.due}`}
+                            </button>
+                          ))}
+                          {people.length > 0 && (
+                            <button onClick={() => setMoving({ e, people })} className="text-[11px] font-bold text-brand-500">
+                              Move to loan
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })()}
+
                     {/* Partial equal split badge */}
                     {isPartialSplit && (
                       <span className="inline-block mt-1 text-[10px] font-bold text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-0.5 tracking-wide">
@@ -657,6 +697,10 @@ export default function GroupDetail() {
         />
       )}
 
+      {moving && (
+        <MoveToLoan expense={moving.e} payer={moving.e.paid_by} people={moving.people} me={currentUser?.name}
+          onClose={() => setMoving(null)} onDone={() => { setMoving(null); reload(); loadPassedOn() }} />
+      )}
       {passing && (
         <PassOnSheet x={passing.x} refKey={`exp:${passing.id}`} already={passing.already} source={group.name}
           onClose={() => setPassing(null)} onDone={() => { setPassing(null); loadPassedOn() }} />
