@@ -1,3 +1,7 @@
+import time
+import timings
+from fastapi import Depends
+from auth import require_admin
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -105,6 +109,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Settle API", version="1.0.0", lifespan=lifespan)
 
+
+@app.get("/admin/speed", response_model=dict)
+def admin_speed(_=Depends(require_admin)):
+    """Every endpoint's timings since the server started (timings.py)."""
+    return timings.report()
+
 settings = get_settings()
 origins = [o.strip() for o in settings.allowed_origins.split(",")]
 
@@ -134,7 +144,12 @@ async def no_caching(request, call_next):
     of us that caches despite being told not to.
     """
     cron.maybe_catch_up()        # today's daily jobs, if due and not yet run
+    t0 = time.perf_counter()
     response = await call_next(request)
+    took = time.perf_counter() - t0
+    route = request.scope.get("route")
+    timings.record(f"{request.method} {getattr(route, 'path', None) or 'other'}", took)
+    response.headers["Server-Timing"] = f"app;dur={took * 1000:.0f}"
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Vary"] = "Authorization"

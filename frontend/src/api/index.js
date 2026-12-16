@@ -58,6 +58,7 @@ export const getRecoveryQuestion = (name)    => api.get('/users/recovery-questio
 export const resetPassword      = (data)     => api.post('/users/reset-password', data)
 export const adminResetPassword = (data)     => api.post('/users/admin-reset', data)
 export const adminSetRecovery   = (data)     => api.post('/users/admin-set-recovery', data)
+export const adminSpeed         = ()         => api.get('/admin/speed')
 export const listUsersBasic     = ()         => api.get('/users/')
 // One-time codes: an admin mints one for another user; that user spends it to
 // set a new password and their own security question.

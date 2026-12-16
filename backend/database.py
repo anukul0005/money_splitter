@@ -111,7 +111,7 @@ def get_engine():
     global _engine
     if _engine is None:
         settings = get_settings()
-        _engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+        _engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=20)
     return _engine
 
 
@@ -321,6 +321,15 @@ _ADDED_INDEXES = [
     ("ux_users_email", "CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email "
                        "ON users (lower(email)) WHERE email IS NOT NULL"),
     ("ix_expenses_txn_ref", "CREATE INDEX IF NOT EXISTS ix_expenses_txn_ref ON expenses (txn_ref)"),
+    # Foreign keys Postgres doesn't index by itself, read on nearly every page:
+    # a group's expenses, members and payments, and "which groups am I in"
+    # (caller_groups: lower(members.name)) - each was a scan of the whole table.
+    ("ix_expenses_group_id", "CREATE INDEX IF NOT EXISTS ix_expenses_group_id ON expenses (group_id)"),
+    ("ix_members_group_id", "CREATE INDEX IF NOT EXISTS ix_members_group_id ON members (group_id)"),
+    ("ix_members_lower_name", "CREATE INDEX IF NOT EXISTS ix_members_lower_name ON members (lower(name))"),
+    ("ix_payments_group_id", "CREATE INDEX IF NOT EXISTS ix_payments_group_id ON payments (group_id)"),
+    ("ix_ledger_hints_group_id", "CREATE INDEX IF NOT EXISTS ix_ledger_hints_group_id ON ledger_hints (group_id)"),
+    ("ix_recommendation_events_group_id", "CREATE INDEX IF NOT EXISTS ix_recommendation_events_group_id ON recommendation_events (group_id)"),
 ]
 
 

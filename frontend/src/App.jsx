@@ -50,6 +50,7 @@ import Login       from './pages/Login'
 const ResetPassword = page(() => import('./pages/ResetPassword'))
 const AdminRecovery = page(() => import('./pages/AdminRecovery'))
 const AdminCodes = page(() => import('./pages/AdminCodes'))
+const AdminSpeed = page(() => import('./pages/AdminSpeed'))
 const Loans = page(() => import('./pages/Loans'))
 const CardsPage = page(() => import('./pages/Loans'), 'CardsPage')
 const OnMe = page(() => import('./pages/OnMe'))
@@ -218,7 +219,10 @@ export default function App() {
                 <Route path="/balances/:kind" element={<Balances />} />
                 {/* Admin-only: the route simply does not exist for others */}
                 {isAdmin(user) && (
-                  <Route path="/admin/codes" element={<AdminCodes />} />
+                  <>
+                    <Route path="/admin/codes" element={<AdminCodes />} />
+                    <Route path="/admin/speed" element={<AdminSpeed />} />
+                  </>
                 )}
                 {isAnalyticsUser(user) && (
                   <>

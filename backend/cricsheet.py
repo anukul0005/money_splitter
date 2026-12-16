@@ -234,6 +234,7 @@ def _read_zip(db, path: str, league: str | None, keep=None) -> int:
             mid = int(name[:-5])
             if mid in have:
                 continue
+            t0 = time.perf_counter()
             try:
                 parsed = parse(json.loads(z.read(name).decode("utf-8")), league)
                 if parsed and keep:
@@ -247,7 +248,7 @@ def _read_zip(db, path: str, league: str | None, keep=None) -> int:
             except Exception as e:
                 db.rollback()
                 print(f"[cricsheet] {name}: {type(e).__name__}: {e}", flush=True)
-            time.sleep(PACE)
+            time.sleep(max(PACE, 2 * (time.perf_counter() - t0)))     # reading takes a third of the time at most - the API keeps the rest
     db.commit()
     return n
 

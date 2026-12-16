@@ -817,6 +817,12 @@ export default function Account() {
             >
               One-time codes →
             </button>
+            <button
+              onClick={() => nav('/admin/speed')}
+              className="w-full mt-2 py-2.5 text-xs font-bold text-gray-700 bg-white border border-amber-300 rounded-md hover:bg-amber-50 active:scale-[0.98] transition-all"
+            >
+              Server speed →
+            </button>
           </div>
         )}
 
