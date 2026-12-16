@@ -699,7 +699,12 @@ export default function GroupDetail() {
 
       {moving && (
         <MoveToLoan expense={moving.e} payer={moving.e.paid_by} people={moving.people} me={currentUser?.name}
-          onClose={() => setMoving(null)} onDone={() => { setMoving(null); reload(); loadPassedOn() }} />
+          onClose={() => setMoving(null)} onDone={(res) => {
+            setMoving(null)
+            // the expense was all loans now - and the group, empty, is gone
+            if (res?.group_deleted) return nav('/', { replace: true })
+            reload(); loadPassedOn()
+          }} />
       )}
       {passing && (
         <PassOnSheet x={passing.x} refKey={`exp:${passing.id}`} already={passing.already} source={group.name}

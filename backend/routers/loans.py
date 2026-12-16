@@ -471,7 +471,45 @@ def loan_from_expense(payload: FromExpenseIn, db: Session = Depends(get_db),
                     f"{debtor}'s ₹{amount:,.0f} of {what} is now a loan from {payer}, due {due}")
     db.commit()
     db.refresh(loan)
-    return _loan_out(loan)
+    dropped = _drop_if_moved(db, e, g, payer)
+    db.refresh(loan)
+    return {**_loan_out(loan), **dropped}
+
+
+def _drop_if_moved(db: Session, e, g: Group, payer: str) -> dict:
+    """Once every other share of an expense is in loans and the payer had
+    none of it (they only paid for others), the expense has nothing left to
+    do in the group: it's removed with the "moved to a loan" payments, and
+    the group too when that leaves it with no expenses and nothing else in
+    it. The loans stay (card_ref "mvx:<expense id>" - nothing to put back)."""
+    import re
+    from models import Discussion, Expense, Payment
+    from routers.stats import _expense_participants, _member_share
+    if (_member_share(e, payer) or 0) >= 0.5:
+        return {}
+    loans = db.query(Loan).filter(Loan.card_ref.like(f"mv:{e.id}:%")).all()
+    for n in _expense_participants(e, [m.name for m in g.members]):
+        share = _member_share(e, n) or 0
+        if _same(n, payer) or share < 0.5:
+            continue
+        moved = sum(l.principal for l in loans if _same(l.lender, payer) and _same(l.borrower, n))
+        if moved < share - 0.5:
+            return {}
+    for l in loans:
+        if m := re.fullmatch(r"mv:\d+:(\d+)", l.card_ref or ""):
+            db.query(Payment).filter(Payment.id == int(m.group(1))).delete()
+        l.card_ref = f"mvx:{e.id}"
+    db.delete(e)
+    db.flush()
+    db.expire(g)
+    gone = False
+    if (db.query(Expense).filter(Expense.group_id == g.id).count() == 0
+            and db.query(Payment).filter(Payment.group_id == g.id).count() == 0
+            and db.query(Discussion).filter(Discussion.group_id == g.id).count() == 0):
+        db.delete(g)
+        gone = True
+    db.commit()
+    return {"expense_deleted": True, "group_deleted": gone}
 
 
 def _loan_for(db: Session, loan_id: int, caller: User) -> Loan:

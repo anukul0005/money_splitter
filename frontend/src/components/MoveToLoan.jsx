@@ -30,9 +30,9 @@ export default function MoveToLoan({ expense, payer, people, me, onClose, onDone
     if (!due) return setErr('Give a due date.')
     setBusy(true); setErr('')
     try {
-      await loanFromExpense({ expense_id: expense.id, member: who, due_date: due, interest,
+      const r = await loanFromExpense({ expense_id: expense.id, member: who, due_date: due, interest,
                               amount: amount ? Number(amount) : null, note: note.trim() || null })
-      onDone()
+      onDone(r.data)
     } catch (e) {
       setErr(e.response?.data?.detail || 'Could not move it.')
       setBusy(false)
@@ -61,6 +61,7 @@ export default function MoveToLoan({ expense, payer, people, me, onClose, onDone
         )}
         <p className="text-xs text-gray-700 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
           {iPaid ? <><b>{dn(who)}</b> will owe you</> : <>You will owe <b>{dn(payer)}</b></>} this as a loan, and it's marked paid in this group so it isn't owed twice.
+          {iPaid && ' Once every share of it is a loan (and you had none of it), the expense leaves the group - and the group goes too if nothing else is in it.'}
         </p>
         <div className="grid grid-cols-2 gap-3">
           <div>
