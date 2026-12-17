@@ -28,6 +28,7 @@ import model_cache
 DAY = 86400
 AHEAD = 45
 ESPN_KEY, WEB_KEY = "cricket-upcoming-espn", "cricket-upcoming-web"
+LATER_KEY = "cricket-later-matches"           # the matches themselves, 2+ days out - for Pre-match's list
 _mem: dict[str, list] = {}
 status: dict = {}                                  # per source: what the last read did - for /cricket/ping
 
@@ -42,6 +43,7 @@ def _espn() -> list[dict]:
     today = _today()
     started = set()
     by: dict[str, dict] = {}
+    later: dict[str, dict] = {}                     # every shown match 2+ days out, series under way included
     for n in range(-10, AHEAD + 1):                 # the last 10 days too: a series already under way isn't "coming up"
         d = today + timedelta(days=n)
         try:
@@ -57,6 +59,8 @@ def _espn() -> list[dict]:
                 if not cricket.shown(m):
                     continue
                 key = m["league_id"] or m["league"]
+                if n >= 2 and m["state"] == "upcoming":
+                    later.setdefault(m["id"], m)
                 if n <= 1 or m["state"] != "upcoming":       # played already, or today/tomorrow: under way
                     started.add(key)
                     continue
@@ -67,6 +71,8 @@ def _espn() -> list[dict]:
                 s["formats"].add(m["format"])
                 s["teams"].update(t["name"] for t in m["teams"] if t.get("name") and t["name"] != "TBC")
         time.sleep(0.3)
+    _mem[LATER_KEY] = sorted(later.values(), key=lambda m: m["start"] or "")
+    model_cache.save(LATER_KEY, None, {"rows": _mem[LATER_KEY]})
     out = []
     for key, s in by.items():
         if key in started:
@@ -204,6 +210,20 @@ def _held(key: str) -> list:
     return _mem[key]
 
 
+def later_matches() -> list[dict]:
+    """The held matches starting after tomorrow (India time) - no reading."""
+    after = (_today() + timedelta(days=1)).isoformat()
+    out = []
+    for m in _held(LATER_KEY):
+        try:
+            d = datetime.fromisoformat((m["start"] or "").replace("Z", "+00:00")).astimezone(cricket.IST).date()
+        except ValueError:
+            continue
+        if d.isoformat() > after:
+            out.append(m)
+    return out
+
+
 def upcoming() -> list[dict]:
     today = _today().isoformat()
     allweb = [r for r in _held(WEB_KEY) if r["start"] > today]
@@ -256,6 +276,6 @@ def loop() -> None:
     """ESPN once a day, the web search once a week; checked every 6 hours."""
     time.sleep(150)
     while True:
-        _refresh(ESPN_KEY, _espn, DAY)
+        _refresh(ESPN_KEY, _espn, DAY if _held(LATER_KEY) else 0)   # read again if the matches weren't kept yet
         _refresh(WEB_KEY, _web, 7 * DAY)
         time.sleep(6 * 3600)

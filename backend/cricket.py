@@ -155,7 +155,8 @@ def shown(m: dict) -> bool:
 
 
 def live(everything: bool = False) -> dict:
-    """Today's matches (live, about to start, just finished) and tomorrow's,
+    """Today's matches (live, about to start, just finished) and tomorrow's
+    (and, from the daily background read, the next 45 days' - Pre-match's 2+ days),
     grouped by competition; internationals first. Only the ones shown()
     unless everything."""
     tomorrow = (datetime.now(IST) + timedelta(days=1)).strftime("%Y%m%d")
@@ -174,6 +175,14 @@ def live(everything: bool = False) -> dict:
             if m["id"] not in seen:
                 seen.add(m["id"])
                 ms.append(m)
+    try:                                            # and further out: what the daily background read keeps
+        import cricket_upcoming
+        for m in cricket_upcoming.later_matches():
+            if m["id"] not in seen:
+                seen.add(m["id"])
+                ms.append(m)
+    except Exception as e:
+        print(f"[cricket] later fixtures: {e}", flush=True)
     by: dict[str, dict] = {}
     for m in ms:
         lg = by.setdefault(m["league_id"], {"id": m["league_id"], "name": m["league"], "international": False,
