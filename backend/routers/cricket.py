@@ -146,4 +146,8 @@ def ping():
         out["live"] = {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "where": traceback.format_exc()[-600:]}
     out["live"]["seconds"] = round(_t.time() - t, 2)
     out["history"] = dict(cs.status)
+    import cricket_upcoming
+    import tennis_upcoming
+    out["tennis_upcoming"] = dict(tennis_upcoming.status)
+    out["cricket_upcoming"] = {k: len(cricket_upcoming._held(k)) for k in (cricket_upcoming.ESPN_KEY, cricket_upcoming.WEB_KEY)}
     return out

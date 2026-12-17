@@ -303,7 +303,7 @@ export default function Sports() {
           <section key={s.k}>
             <p className="flex items-center gap-2 text-sm font-bold text-gray-500 mb-2 px-1"><span className="text-base">{s.icon}</span>{s.label}</p>
             {!s.rows.length && !(showComing && bComing?.length) && (
-              <p className="card text-xs text-gray-400">{s.loading ? 'Loading…' : mode === 'live' ? 'Nothing being played right now.' : 'Nothing starts in that time.'}</p>
+              <p className="card text-xs text-gray-400">{s.loading || (showComing && bComing == null) ? 'Loading…' : mode === 'live' ? 'Nothing being played right now.' : 'Nothing starts in that time.'}</p>
             )}
             {s.rows.length > 0 && <div className="card py-0">
               {s.rows.map((r) => (

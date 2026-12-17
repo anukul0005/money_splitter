@@ -18,6 +18,7 @@ HOLD = 6 * 3600
 # ESPN's dates are US Eastern midnights: 05:00Z starts the day, 04:59Z the next ends it
 SHIFT = timedelta(hours=5)
 FIX_PLACE = {"Brisbane, New Zealand": "Brisbane, Australia"}   # ESPN's slip
+status: dict = {"rows": None, "error": None, "read_at": None, "seconds": None}   # for /cricket/ping
 SLAMS = {"Australian Open", "Roland Garros", "French Open", "Wimbledon", "US Open"}
 
 
@@ -47,15 +48,29 @@ def _venues() -> dict[str, str]:
 
 
 def _surfaces():
+    """Only once tennis_live has built it (its own start-up warm): never built inside a request."""
     try:
         import tennis_live
-        return tennis_live._tourney_info()
+        return tennis_live._tourneys[1] if tennis_live._tourneys else None
     except Exception as x:
         print(f"[tennis] surfaces: {x}", flush=True)
         return None
 
 
 def _read() -> list[dict]:
+    import time
+    t0 = time.time()
+    try:
+        rows = _read_espn()
+    except Exception as x:
+        status.update(error=f"{type(x).__name__}: {x}"[:300], seconds=round(time.time() - t0, 1))
+        raise
+    status.update(rows=len(rows), error=None, read_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                  seconds=round(time.time() - t0, 1))
+    return rows
+
+
+def _read_espn() -> list[dict]:
     now = datetime.now(timezone.utc)
     a, b = now.strftime("%Y%m%d"), (now + timedelta(days=60)).strftime("%Y%m%d")
     seen: dict[str, dict] = {}
@@ -82,7 +97,7 @@ def _read() -> list[dict]:
 def upcoming() -> list[dict]:
     """The list, with last year's place where ESPN has none this year, the
     surface and the line under the name ('Grand Slam · ATP/WTA · Hard · last year: ...')."""
-    rows = swr.get("tennis-upcoming", HOLD, _read, wait_first=True, default=[])
+    rows = swr.get("tennis-upcoming", HOLD, _read, wait_first=False, default=[])   # warmed at start-up: never waits
     past = swr.get("tennis-venues", 7 * 86400, _venues, wait_first=False, default={})         if any(not t["location"] for t in rows) else {}
     tk = _surfaces()
     out = []
@@ -101,7 +116,7 @@ def upcoming() -> list[dict]:
 def warm() -> None:
     """At start-up: the list and last year's places read before anyone asks."""
     import time
-    time.sleep(90)
+    time.sleep(20)
     try:
         upcoming()
     except Exception as x:
