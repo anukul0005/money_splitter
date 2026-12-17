@@ -11,7 +11,13 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import swr
-from tennis_kb import get_json
+from cricket import _get
+
+
+def get_json(url: str, tries: int = 3):
+    """ESPN, as cricket reads it: a plain agent, retries, and a 403 (which the
+    server got from the scoreboard's usual address, 17 Dec) tried on ESPN's other one."""
+    return _get(url, tries)
 
 URL = "https://site.api.espn.com/apis/site/v2/sports/tennis/{tour}/scoreboard?dates={a}-{b}"
 HOLD = 6 * 3600
