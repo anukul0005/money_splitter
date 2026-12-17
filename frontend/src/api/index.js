@@ -434,6 +434,7 @@ export const onBackInView = (load) => {
   window.addEventListener('focus', f)
   return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('focus', f) }
 }
+export const tennisUpcoming = ()                 => remembered('/tennis/upcoming', null, 30 * MIN)
 export const tennisLivePoints = ()               => api.get('/tennis/live/points')
 export const tennisLiveFeed = (espn)             => api.get('/tennis/live/feed', { params: { espn } })
 export const tennisMatchup  = (params)           => remembered('/tennis/matchup', params, 2 * MIN)

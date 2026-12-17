@@ -218,6 +218,13 @@ def live(tour: str = "all", db: Session = Depends(get_db), _: User = Depends(own
                                                    for p in m.get("players", [])]} for m in data.get("matches", [])]}
 
 
+@router.get("/upcoming", response_model=dict)
+def upcoming(_: User = Depends(owner)):
+    """ATP and WTA tournaments starting in the next two months (ESPN), soonest first."""
+    import tennis_upcoming
+    return {"upcoming": tennis_upcoming.upcoming()}
+
+
 @router.get("/rankings", response_model=dict)
 def rankings(tour: str = "ATP", db: Session = Depends(get_db), _: User = Depends(owner)):
     """The current ATP or WTA singles top 150 (ESPN), with knowledge-base ids."""
