@@ -29,6 +29,7 @@ DAY = 86400
 AHEAD = 45
 ESPN_KEY, WEB_KEY = "cricket-upcoming-espn", "cricket-upcoming-web"
 _mem: dict[str, list] = {}
+status: dict = {}                                  # per source: what the last read did - for /cricket/ping
 
 
 def _today() -> date:
@@ -105,7 +106,11 @@ def _web() -> list[dict] | None:
     import ai_text
     from trip_planner import web_search
     from database import get_settings
-    if not get_settings().tavily_api_key or not ai_text.available():
+    if not get_settings().tavily_api_key:
+        status[WEB_KEY] = "no Tavily key on this server"
+        return None
+    if not ai_text.available():
+        status[WEB_KEY] = "no AI key on this server"
         return None
     today = _today()
     until = today + timedelta(days=366)
@@ -117,6 +122,7 @@ def _web() -> list[dict] | None:
                 results.append(r)
         time.sleep(1)
     if not results:
+        status[WEB_KEY] = "the web search found nothing (or failed)"
         return None
     text = "\n\n".join(f"[{i + 1}] {r['title']} ({r['url']})\n{r['text']}" for i, r in enumerate(results[:30]))
     reply = ai_text.chat_json(PROMPT.format(today=today.isoformat(), until=until.isoformat()), text, temperature=0.1,
@@ -198,15 +204,19 @@ def _refresh(key: str, fn, every: float) -> None:
     got = model_cache.load(key, max_age=every)
     if got:
         _mem[key] = got["state"].get("rows") or []
+        status[key] = f"{len(_mem[key])} from the saved copy"
         return
+    status[key] = "reading"
     try:
         rows = fn()
     except Exception as e:
         print(f"[cricket-upcoming] {key}: {type(e).__name__}: {e}", flush=True)
+        status[key] = f"failed: {type(e).__name__}: {e}"[:300]
         return
     if rows is None:
         return
     _mem[key] = rows
+    status[key] = f"{len(rows)} read now"
     model_cache.save(key, None, {"rows": rows})
     print(f"[cricket-upcoming] {key}: {len(rows)} events", flush=True)
 

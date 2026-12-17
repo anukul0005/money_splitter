@@ -149,5 +149,6 @@ def ping():
     import cricket_upcoming
     import tennis_upcoming
     out["tennis_upcoming"] = dict(tennis_upcoming.status)
-    out["cricket_upcoming"] = {k: len(cricket_upcoming._held(k)) for k in (cricket_upcoming.ESPN_KEY, cricket_upcoming.WEB_KEY)}
+    out["cricket_upcoming"] = {k: {"rows": len(cricket_upcoming._held(k)), "status": cricket_upcoming.status.get(k)}
+                               for k in (cricket_upcoming.ESPN_KEY, cricket_upcoming.WEB_KEY)}
     return out
