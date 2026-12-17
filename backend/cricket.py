@@ -277,6 +277,7 @@ def _ball(it: dict) -> dict:
     ov = it.get("over") or {}
     d = it.get("dismissal") or {}
     return {"id": it.get("id"), "over": ov.get("overs") or ov.get("actual"), "innings": (it.get("innings") or {}).get("number") or it.get("period"),
+            "ov_no": ov.get("number"), "ball_no": ov.get("ball"), "over_runs": ov.get("runs"),
             "runs": it.get("scoreValue"), "type": (it.get("playType") or {}).get("description"),
             "short": it.get("shortText") or "", "text": re.sub(r"<[^>]+>", "", it.get("text") or "")[:600],
             "wicket": d.get("text") if d.get("dismissal") else None,
@@ -316,8 +317,9 @@ def _fill(league: str, event: str, upto: int) -> None:
         _filling.discard(event)
 
 
-def _commentary(league: str, event: str, live_now: bool) -> tuple[list, dict]:
-    """The latest balls (newest first) and every dismissal's text by batter id."""
+def _commentary(league: str, event: str, live_now: bool) -> tuple[list, dict, dict | None]:
+    """The latest balls (newest first), every dismissal's text by batter id,
+    and the newest ball as ESPN gives it (who's batting and bowling)."""
     first = _hold(f"pbp:{event}:1", 20 if live_now else 3600, lambda: _page(league, event, 1))
     count = first.get("pageCount") or 1
     have = _pages.setdefault(event, {})
@@ -345,7 +347,125 @@ def _commentary(league: str, event: str, live_now: bool) -> tuple[list, dict]:
     balls = [_ball(it) for it in items if it.get("shortText")][-60:][::-1]
     if count > 1 and count not in have:            # the latest page still on its way: no opening overs shown as "latest"
         balls = []
-    return balls, wk
+    newest = next((it for it in reversed(items) if it.get("shortText")), None) if balls else None
+    return balls, wk, newest
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _balls(overs) -> int:
+    """'64.4' overs -> 388 balls."""
+    o = _f(overs) or 0
+    return int(o) * 6 + round((o - int(o)) * 10)
+
+
+def _now(s: dict, c: dict, st: dict, inns: list, newest: dict | None, state: str) -> dict:
+    """The match as it stands: the batting side's rates and recent overs, the
+    partnership and last wicket, who's at the crease and bowling, reviews,
+    and the toss, days and series for the line under the score."""
+    notes = {n.get("type"): n.get("text") for n in s.get("notes") or [] if n.get("type") != "matchnote"}
+    out = {"session": (st.get("session") or "").replace("  ", " ").strip() or None,
+           "toss": (notes.get("toss") or "").replace(" ,", ",") or None,
+           "days": notes.get("matchdays"), "series_note": notes.get("seriesnote"),
+           "description": c.get("description") or None}
+    reviews = {}
+    cur, side = None, None
+    for x in c.get("competitors") or []:
+        ls = x.get("linescores") or []
+        if ls:
+            r = ls[-1].get("reviews") or {}
+            if r.get("reviewsPermitted"):
+                reviews[(x.get("team") or {}).get("abbreviation")] = f"{r.get('remaining', 0)} of {r['reviewsPermitted']}"
+        for l in ls:
+            if l.get("isCurrent") and l.get("isBatting"):
+                cur, side = l, x
+    out["reviews"] = reviews or None
+    if not cur and inns:                            # finished or between innings: the last innings played
+        last = inns[-1]
+        side = next((x for x in c.get("competitors") or [] if str((x.get("team") or {}).get("id")) == str(last["team"])), None)
+        cur = next((l for l in (side or {}).get("linescores") or [] if l.get("period") == last["number"]), None)
+    if not cur:
+        return out
+    if state == "finished":                         # each innings' best two with bat and ball
+        out["top"] = [{"team": i["team_abbr"] or i["team_name"], "number": i["number"],
+                       "score": i["score"] or f"{i['runs']}/{i['wickets']}",
+                       "bat": sorted(i["bat"], key=lambda b: (-b["runs"], b["balls"]))[:2],
+                       "bowl": sorted(i["bowl"], key=lambda w: (-w["wickets"], w["runs"]))[:2]} for i in inns]
+        return out
+    g = _stats(cur)
+    runs, wk = cur.get("runs"), cur.get("wickets")
+    out.update({"team": (side.get("team") or {}).get("abbreviation"), "innings": cur.get("period"),
+                "crr": g.get("runRate") or None,
+                "recent": {"overs": _num(g.get("recentOvers")), "runs": _num(g.get("runInRecentOvers")),
+                           "wickets": _num(g.get("wicketInRecentOvers")), "rr": g.get("runRateInRecentOvers")}
+                if _num(g.get("recentOvers")) and state == "live" else None,
+                "overs_left": g.get("remainingOvers") if (_f(g.get("remainingOvers")) or 0) > 0 and state == "live" else None})
+    target = _num(cur.get("target")) or _num(g.get("target"))
+    if target and isinstance(runs, int) and state == "live":
+        need = target - runs
+        limit = _num(g.get("ballLimit")) or 0
+        left = limit - (_num(g.get("balls")) or _balls(cur.get("overs"))) if limit else None
+        out["chase"] = {"target": target, "need": need, "balls": left,
+                        "rrr": f"{need * 6 / left:.2f}" if left and left > 0 and need > 0 else None}
+    lead = _num(g.get("lead"))
+    if lead is not None and not target and (cur.get("period") or 1) > 1 and state == "live":
+        out["lead"] = lead
+    # runs in each of the last few overs, newest last
+    ovs = (cur.get("statistics") or {}).get("overs") or []
+    ovs = ovs[-1] if ovs and isinstance(ovs[0], list) else ovs
+    out["overs"] = [{"n": _num(o.get("number")), "runs": _num(o.get("runs")) or 0, "wickets": len(o.get("wicket") or [])}
+                    for o in ovs[-12:] if isinstance(o, dict)]
+    parts = cur.get("partnerships") or []
+    if parts and state == "live":
+        p = parts[-1]
+        if p.get("fowType") in ("end of innings", "not out", None, "") or len(parts) > (wk or 0):
+            out["partnership"] = {"runs": _num(p.get("runs")) or 0, "overs": p.get("overs"), "rr": p.get("runRate"),
+                                  "balls": sum(_num(b.get("balls")) or 0 for b in p.get("batsmen") or []),
+                                  "batters": [{"name": (b.get("athlete") or {}).get("displayName"), "runs": _num(b.get("runs")) or 0,
+                                               "balls": _num(b.get("balls")) or 0} for b in p.get("batsmen") or []]}
+    fow = cur.get("fow") or []
+    if fow:
+        f = fow[-1]
+        out["last_wicket"] = {"name": (f.get("athlete") or {}).get("displayName"), "runs": _num(f.get("runsScored")),
+                              "balls": _num(f.get("ballsFaced")), "score": f"{f.get('runs')}/{f.get('wicketNumber')}",
+                              "over": f.get("wicketOver")}
+    # at the crease: the current innings' not-out batters, the striker from the newest ball
+    inn = next((i for i in inns if i["number"] == cur.get("period")), None)
+    if inn and state == "live":
+        crease = [b for b in inn["bat"] if not b["out"]][-2:]
+        striker = None
+        if newest and (newest.get("innings") or {}).get("number", newest.get("period")) == cur.get("period"):
+            d = newest.get("dismissal") or {}
+            if not d.get("dismissal"):
+                ov = newest.get("over") or {}
+                kind = ((newest.get("playType") or {}).get("description") or "").lower()
+                extra = kind in ("wide", "no ball", "noball")
+                ran = (_num(newest.get("scoreValue")) or 0) - (1 if extra else 0)
+                bat = str(((newest.get("batsman") or {}).get("athlete") or {}).get("id"))
+                other = str(((newest.get("otherBatsman") or {}).get("athlete") or {}).get("id"))
+                swap = ran % 2 == 1
+                if ov.get("complete") or ((ov.get("ball") or 0) >= 6 and not extra):
+                    swap = not swap
+                striker = other if swap else bat
+            out["bowlers"] = []
+            for k, now in (("bowler", True), ("otherBowler", False)):
+                b = newest.get(k) or {}
+                a = b.get("athlete") or {}
+                if not a.get("id"):
+                    continue
+                bl = _num(b.get("balls")) or 0
+                out["bowlers"].append({"id": a.get("id"), "name": a.get("displayName"), "now": now,
+                                       "overs": f"{bl // 6}" + (f".{bl % 6}" if bl % 6 else ""),
+                                       "maidens": _num(b.get("maidens")) or 0, "runs": _num(b.get("conceded")) or 0,
+                                       "wickets": _num(b.get("wickets")) or 0,
+                                       "econ": f"{(_num(b.get('conceded')) or 0) * 6 / bl:.2f}" if bl else "-"})
+        out["batters"] = [{**b, "striker": str(b["id"]) == striker} for b in crease]
+    return out
 
 
 def match(league: str, event: str) -> dict:
@@ -363,10 +483,10 @@ def match(league: str, event: str) -> dict:
         c = (h.get("competitions") or [{}])[0]
         st = c.get("status") or {}
         state = _state((st.get("type") or {}).get("state"), st.get("summary"), c.get("date"))
-        balls, wk = [], {}
+        balls, wk, newest = [], {}, None
         if c.get("playByPlayAvailable", True) and state != "upcoming":
             try:
-                balls, wk = _commentary(league, event, state == "live")
+                balls, wk, newest = _commentary(league, event, state == "live")
             except Exception as e:
                 print(f"[cricket] commentary {event}: {e}", flush=True)
         gi = s.get("gameInfo") or {}
@@ -385,7 +505,8 @@ def match(league: str, event: str) -> dict:
                 "teams": [_team(x) for x in sorted(c.get("competitors") or [], key=lambda x: x.get("order") or 0)],
                 "notes": [n.get("text") for n in s.get("notes") or [] if n.get("text")][:12],
                 "officials": [o.get("displayName") for o in gi.get("officials") or [] if o.get("displayName")],
-                "innings": _innings(s, wk), "balls": balls, "squads": squads}
+                "innings": (inns := _innings(s, wk)), "balls": balls, "squads": squads,
+                "now": _now(s, c, st, inns, newest, state)}
     # live: 20s; finished: an hour; upcoming: 5 minutes
     hit = _held.get(f"match:{event}")
     ttl = 20 if not hit or hit[1].get("state") == "live" or event in _filling \

@@ -5,7 +5,9 @@ import { cricketCareer, cricketH2H, cricketHistory, cricketLive, cricketMatch, c
 /**
  * Cricket, from ESPN (backend cricket.py):
  *  /cricket/match?l=<league>&e=<event> - one match: both sides and their
- *    scores up top, then Scorecard (each innings' batting and bowling),
+ *    scores up top, then Live (or Summary once it's over: rates, the latest
+ *    balls, who's batting and bowling, partnership; afterwards each innings'
+ *    best), Scorecard (each innings' batting and bowling),
  *    Ball by ball, Squads and Info. Reloads every 20 seconds while it's on.
  *  /cricket/player/:id - a player's profile and career numbers.
  *  CricketResults - today's finished matches, for Sports' Results & stats.
@@ -13,6 +15,198 @@ import { cricketCareer, cricketH2H, cricketHistory, cricketLive, cricketMatch, c
 export const cMatchLink = (m) => `/cricket/match?l=${m.league_id}&e=${m.id}`
 
 const TABS = [['card', 'Scorecard'], ['balls', 'Balls'], ['h2h', 'H2H'], ['squads', 'Squads'], ['info', 'Info']]
+const tabsFor = (m) => (m.state === 'upcoming' ? TABS : [['now', m.state === 'live' ? 'Live' : 'Summary'], ...TABS])
+
+const ord = (n) => {
+  const v = n % 100
+  return `${n}${(v < 11 || v > 13) && ['th', 'st', 'nd', 'rd'][v % 10] || 'th'}`
+}
+
+const chipOf = (b) => {
+  const t = (b.type || '').toLowerCase()
+  const ex = t.includes('wide') ? 'wd' : t.includes('no ball') ? 'nb' : t.includes('leg bye') ? 'lb' : t.includes('bye') ? 'b' : ''
+  if (b.wicket) return ['W', 'bg-red-600 text-white']
+  if (ex) return [`${ex === 'wd' || ex === 'nb' ? (b.runs > 1 ? b.runs - 1 : '') : b.runs}${ex}`, 'bg-amber-100 text-amber-900 border border-amber-300']
+  if (b.runs >= 6) return ['6', 'bg-violet-600 text-white']
+  if (b.runs >= 4) return ['4', 'bg-blue-600 text-white']
+  return [b.runs ? String(b.runs) : '•', 'bg-gray-100 text-gray-700']
+}
+
+function Stat({ k, v }) {
+  return <span className="whitespace-nowrap"><span className="text-gray-500">{k}</span> <span className="font-black text-gray-900">{v}</span></span>
+}
+
+function RecentBalls({ balls, innings, overs }) {
+  const mine = balls.filter((b) => b.innings === innings && b.ov_no != null)
+  const groups = []
+  for (const b of mine) {
+    let g = groups[groups.length - 1]
+    if (!g || g.n !== b.ov_no) { g = { n: b.ov_no, balls: [], runs: b.over_runs }; groups.push(g) }
+    g.balls.unshift(b)
+    if (groups.length > 3) break
+  }
+  const shown = groups.slice(0, 3)
+  if (shown.length) {
+    return (
+      <div className="card p-0 overflow-x-auto">
+        <div className="flex items-stretch gap-0 min-w-max">
+          {shown.map((g, i) => (
+            <div key={g.n} className={`flex items-center gap-1.5 px-3 py-2.5 ${i ? 'border-l border-amber-200' : ''}`}>
+              <div className="text-center leading-tight mr-1">
+                <p className="text-[10px] font-bold text-gray-400">{ord(g.n)} over</p>
+                <p className="text-[11px] font-black text-gray-800 tabular-nums">{g.runs ?? g.balls.reduce((s, b) => s + (b.runs || 0), 0)} run{(g.runs ?? 0) === 1 ? '' : 's'}</p>
+              </div>
+              {g.balls.map((b) => {
+                const [lbl, cls] = chipOf(b)
+                return <span key={b.id} className={`inline-flex min-w-7 h-7 px-1 items-center justify-center text-[11px] font-black rounded ${cls}`}>{lbl}</span>
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+  if (!overs?.length) return null
+  return (
+    <div className="card p-0 overflow-x-auto">
+      <div className="flex gap-1.5 px-3 py-2.5 min-w-max">
+        {[...overs].reverse().map((o) => (
+          <span key={o.n} className={`px-2 py-1 text-[11px] rounded tabular-nums ${o.wickets ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-gray-100 text-gray-700'}`}>
+            <span className="text-gray-400">{ord(o.n)}</span> <span className="font-black">{o.runs}{o.wickets ? ` · ${o.wickets}W` : ''}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function NowTables({ n, onPlayer }) {
+  const who = (p, mark) => (
+    <button onClick={() => onPlayer(p.id)} className="text-left font-bold text-gray-900 hover:text-brand-600">{p.name}{mark ? ' *' : ''}</button>
+  )
+  return (
+    <div className="card p-0 overflow-hidden">
+      {n.batters?.length > 0 && (
+        <table className="w-full text-xs">
+          <thead><tr className="bg-gray-50 border-b border-amber-100">
+            <th className={`${th} text-left`}>Batting</th><th className={`${th} text-right`}>R</th><th className={`${th} text-right`}>B</th>
+            <th className={`${th} text-right`}>4s</th><th className={`${th} text-right`}>6s</th><th className={`${th} text-right`}>SR</th>
+          </tr></thead>
+          <tbody>
+            {n.batters.map((b) => (
+              <tr key={b.id} className="border-b border-amber-50">
+                <td className="px-1.5 py-2">{who(b, b.striker)}</td>
+                <td className={`${td} font-black text-gray-900`}>{b.runs}</td>
+                <td className={`${td} text-gray-500`}>{b.balls}</td>
+                <td className={`${td} text-gray-500`}>{b.fours}</td>
+                <td className={`${td} text-gray-500`}>{b.sixes}</td>
+                <td className={`${td} text-gray-500`}>{b.sr}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {n.bowlers?.length > 0 && (
+        <table className="w-full text-xs">
+          <thead><tr className="bg-gray-50 border-b border-amber-100">
+            <th className={`${th} text-left`}>Bowling</th><th className={`${th} text-right`}>O</th><th className={`${th} text-right`}>M</th>
+            <th className={`${th} text-right`}>R</th><th className={`${th} text-right`}>W</th><th className={`${th} text-right`}>Econ</th>
+          </tr></thead>
+          <tbody>
+            {n.bowlers.map((w) => (
+              <tr key={w.id} className="border-b border-amber-50 last:border-0">
+                <td className="px-1.5 py-2">{who(w, w.now)}</td>
+                <td className={`${td} text-gray-500`}>{w.overs}</td>
+                <td className={`${td} text-gray-500`}>{w.maidens}</td>
+                <td className={`${td} text-gray-500`}>{w.runs}</td>
+                <td className={`${td} font-black text-gray-900`}>{w.wickets}</td>
+                <td className={`${td} text-gray-500`}>{w.econ}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <div className="px-3 py-2.5 space-y-1 text-[11px] text-gray-700 bg-amber-50/40">
+        {n.partnership && (
+          <p><span className="text-gray-500">Partnership:</span> <span className="font-bold">{n.partnership.runs} runs, {n.partnership.balls} balls</span>
+            {n.partnership.rr != null && <span className="text-gray-500"> (RR {n.partnership.rr})</span>}
+            {n.partnership.batters?.length === 2 && <span className="text-gray-500"> · {n.partnership.batters.map((b) => `${b.name.split(' ').slice(-1)[0]} ${b.runs} (${b.balls})`).join(', ')}</span>}</p>
+        )}
+        {n.last_wicket && (
+          <p><span className="text-gray-500">Last wicket:</span> <span className="font-bold">{n.last_wicket.name} {n.last_wicket.runs} ({n.last_wicket.balls})</span>
+            <span className="text-gray-500"> · {n.last_wicket.score}{n.last_wicket.over != null ? ` in ${n.last_wicket.over} ov` : ''}</span></p>
+        )}
+        {n.reviews && <p><span className="text-gray-500">Reviews left:</span> <span className="font-bold">{Object.entries(n.reviews).map(([t, r]) => `${t} ${r}`).join(' · ')}</span></p>}
+      </div>
+    </div>
+  )
+}
+
+function Summary({ m, onPlayer }) {
+  const n = m.now || {}
+  return (
+    <div className="space-y-3">
+      <div className="card">
+        <p className="text-sm font-black text-gray-900">{m.status}</p>
+        {n.toss && <p className="text-[11px] text-gray-500 mt-1">Toss: {n.toss}</p>}
+        <p className="text-[11px] text-gray-500 mt-1">{[n.description, m.venue, n.days, m.league].filter(Boolean).join(' · ')}</p>
+      </div>
+      {(n.top || []).map((i) => (
+        <div key={i.number} className="card p-0 overflow-hidden">
+          <div className="flex items-baseline px-3 py-2 bg-amber-50 border-b border-amber-200">
+            <p className="flex-1 text-xs font-black text-gray-900">{i.team} · {ord(i.number)} innings</p>
+            <p className="text-xs font-black tabular-nums">{i.score}</p>
+          </div>
+          <div className="grid grid-cols-2 divide-x divide-amber-100 text-xs">
+            <div className="px-3 py-2 space-y-1.5">
+              {i.bat.map((b) => (
+                <button key={b.id} onClick={() => onPlayer(b.id)} className="w-full flex justify-between gap-2 text-left">
+                  <span className="truncate font-bold text-gray-800">{b.name}</span>
+                  <span className="shrink-0 tabular-nums"><span className="font-black">{b.runs}{b.out ? '' : '*'}</span> <span className="text-gray-400">({b.balls})</span></span>
+                </button>
+              ))}
+            </div>
+            <div className="px-3 py-2 space-y-1.5">
+              {i.bowl.map((w) => (
+                <button key={w.id} onClick={() => onPlayer(w.id)} className="w-full flex justify-between gap-2 text-left">
+                  <span className="truncate font-bold text-gray-800">{w.name}</span>
+                  <span className="shrink-0 tabular-nums"><span className="font-black">{w.wickets}-{w.runs}</span> <span className="text-gray-400">({w.overs})</span></span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Now({ m, onPlayer }) {
+  const n = m.now || {}
+  if (m.state === 'finished') return <Summary m={m} onPlayer={onPlayer} />
+  const testLike = /test|first-class|fc/i.test(m.format || '')
+  return (
+    <div className="space-y-3">
+      <div className="card space-y-1.5">
+        <p className="text-sm font-black text-gray-900">
+          {n.session ? `${n.session}: ` : ''}{n.chase?.need > 0 && n.chase.balls ? `${n.team} need ${n.chase.need} from ${n.chase.balls} balls` : m.status}
+        </p>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+          {n.crr && <Stat k="CRR" v={n.crr} />}
+          {n.chase?.rrr && <Stat k="RRR" v={n.chase.rrr} />}
+          {n.chase?.target && <Stat k="Target" v={n.chase.target} />}
+          {n.lead != null && <Stat k={n.lead >= 0 ? 'Lead' : 'Trail'} v={Math.abs(n.lead)} />}
+          {n.overs_left && <Stat k={testLike ? 'Min. ov. rem' : 'Ov. rem'} v={n.overs_left} />}
+          {n.recent && <Stat k={`Last ${n.recent.overs} ov`} v={`${n.recent.runs}/${n.recent.wickets} (${n.recent.rr})`} />}
+        </div>
+        {n.toss && <p className="text-[11px] text-gray-500">Toss: {n.toss}</p>}
+        <p className="text-[11px] text-gray-500">{[n.description, m.venue, n.days, m.league].filter(Boolean).join(' · ')}</p>
+      </div>
+      <RecentBalls balls={m.balls} innings={n.innings} overs={n.overs} />
+      {(n.batters?.length > 0 || n.bowlers?.length > 0 || n.partnership) && <NowTables n={n} onPlayer={onPlayer} />}
+    </div>
+  )
+}
 
 const startsAt = (iso) => {
   const d = new Date(iso)
@@ -45,7 +239,9 @@ function Header({ m, onBack }) {
           <div key={t.id} className="flex items-center gap-3">
             <Logo src={t.logo} name={t.abbr || t.name} size="w-10 h-10" />
             <p className={`flex-1 min-w-0 truncate text-[15px] font-black ${m.state === 'finished' && !t.winner ? 'text-white/60' : ''}`}>{t.name}</p>
-            <p className="shrink-0 text-right text-[15px] font-black tabular-nums">{t.score || ''}</p>
+            <p className="shrink-0 text-right text-[15px] font-black tabular-nums">
+              {t.score || (live ? <span className="text-[13px] font-bold text-white/50">Yet to bat</span> : '')}
+            </p>
           </div>
         ))}
       </div>
@@ -194,7 +390,7 @@ export default function CricketMatch() {
   const e = sp.get('e')
   const [m, setM] = useState(null)
   const [err, setErr] = useState('')
-  const [tab, setTab] = useState('card')
+  const [tab, setTab] = useState('now')
 
   useEffect(() => {
     let alive = true
@@ -207,7 +403,7 @@ export default function CricketMatch() {
     load()
     return () => { alive = false; clearTimeout(t) }
   }, [l, e])
-  useEffect(() => { if (m && m.state === 'upcoming' && tab === 'card') setTab('squads') }, [m?.state])
+  useEffect(() => { if (m && m.state === 'upcoming' && (tab === 'card' || tab === 'now')) setTab('squads') }, [m?.state])
 
   const back = () => (window.history.length > 1 ? nav(-1) : nav('/sports'))
   const onPlayer = (id) => id && nav(`/cricket/player/${id}`)
@@ -223,12 +419,13 @@ export default function CricketMatch() {
     <div className="pb-28 md:pb-10">
       <Header m={m} onBack={back} />
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-4">
-        <div className="grid grid-cols-5 gap-1.5">
-          {TABS.map(([k, lbl]) => (
+        <div className={`grid ${m.state === 'upcoming' ? 'grid-cols-5' : 'grid-cols-6'} gap-1.5`}>
+          {tabsFor(m).map(([k, lbl]) => (
             <button key={k} onClick={() => setTab(k)}
               className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap truncate ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{lbl}</button>
           ))}
         </div>
+        {tab === 'now' && <Now m={m} onPlayer={onPlayer} />}
         {tab === 'card' && (m.innings.length ? [...m.innings].reverse().map((i) => <Innings key={i.number} inn={i} onPlayer={onPlayer} />)
           : <p className="card text-xs text-gray-400">No scorecard yet{m.state === 'upcoming' ? ' - the match hasn\'t started.' : '.'}</p>)}
         {tab === 'balls' && <Balls balls={m.balls} />}
