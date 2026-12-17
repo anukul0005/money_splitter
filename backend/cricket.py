@@ -15,6 +15,7 @@ player's stats, once read, are held for a day.
 from __future__ import annotations
 
 import json
+import html
 import re
 import threading
 import time
@@ -247,7 +248,7 @@ def _innings(summary: dict, wickets: dict) -> list[dict]:
                                          "runs": _num(s.get("runs")) or 0, "balls": _num(s.get("ballsFaced")) or 0,
                                          "fours": _num(s.get("fours")) or 0, "sixes": _num(s.get("sixes")) or 0,
                                          "sr": s.get("strikeRate"), "out": not not_out,
-                                         "how": "not out" if not_out else (how or s.get("dismissalCard") or "out"),
+                                         "how": "not out" if not_out else html.unescape(how or s.get("dismissalCard") or "out"),
                                          "captain": bool(p.get("captain"))})
                     if _num(s.get("overs")) and str(s.get("overs")) not in ("0", "-"):
                         i = inns.setdefault(n, {"number": n, "bat": [], "bowl": [], "team": None})
@@ -279,8 +280,8 @@ def _ball(it: dict) -> dict:
     return {"id": it.get("id"), "over": ov.get("overs") or ov.get("actual"), "innings": (it.get("innings") or {}).get("number") or it.get("period"),
             "ov_no": ov.get("number"), "ball_no": ov.get("ball"), "over_runs": ov.get("runs"),
             "runs": it.get("scoreValue"), "type": (it.get("playType") or {}).get("description"),
-            "short": it.get("shortText") or "", "text": re.sub(r"<[^>]+>", "", it.get("text") or "")[:600],
-            "wicket": d.get("text") if d.get("dismissal") else None,
+            "short": html.unescape(it.get("shortText") or ""), "text": html.unescape(re.sub(r"<[^>]+>", "", it.get("text") or ""))[:600],
+            "wicket": html.unescape(d.get("text") or "") if d.get("dismissal") else None,
             "team": (it.get("team") or {}).get("abbreviation"),
             "score": (it.get("innings") or {}).get("runs"), "wkts": (it.get("innings") or {}).get("wickets")}
 
@@ -295,7 +296,8 @@ _HOW = re.compile(r"\s(?=(c\s|c ?& ?b\s|b\s|lbw\b|run out\b|st\s|hit wicket\b|re
 
 def _how(text: str) -> str:
     """'RG Sharma c Rathnayake b Chameera 179 (122b 16x4 11x6) SR: 146.72' -> 'c Rathnayake b Chameera'."""
-    m = _HOW.search(text or "")
+    text = html.unescape(text or "")
+    m = _HOW.search(text)
     how = text[m.end():] if m else (text or "")
     return re.sub(r"\s+\d+\s*\(.*$", "", how).strip()
 

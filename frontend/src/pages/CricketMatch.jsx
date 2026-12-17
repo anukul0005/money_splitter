@@ -15,7 +15,8 @@ import { cricketCareer, cricketH2H, cricketHistory, cricketLive, cricketMatch, c
 export const cMatchLink = (m) => `/cricket/match?l=${m.league_id}&e=${m.id}`
 
 const TABS = [['card', 'Scorecard'], ['balls', 'Balls'], ['h2h', 'H2H'], ['squads', 'Squads'], ['info', 'Info']]
-const tabsFor = (m) => (m.state === 'upcoming' ? TABS : [['now', m.state === 'live' ? 'Live' : 'Summary'], ...TABS])
+const LIVE_DOT = <span aria-label="Live" className="inline-block w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse align-middle" />
+const tabsFor = (m) => (m.state === 'upcoming' ? TABS : [['now', m.state === 'live' ? LIVE_DOT : 'Result'], ...TABS])
 
 const ord = (n) => {
   const v = n % 100
@@ -419,10 +420,10 @@ export default function CricketMatch() {
     <div className="pb-28 md:pb-10">
       <Header m={m} onBack={back} />
       <div className="px-4 md:px-5 mt-4 max-w-2xl space-y-4">
-        <div className={`grid ${m.state === 'upcoming' ? 'grid-cols-5' : 'grid-cols-6'} gap-1.5`}>
+        <div className="flex gap-1.5">
           {tabsFor(m).map(([k, lbl]) => (
             <button key={k} onClick={() => setTab(k)}
-              className={`py-1.5 px-1 text-[11px] font-bold border whitespace-nowrap truncate ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{lbl}</button>
+              className={`${k === 'now' && m.state === 'live' ? 'flex-none px-3' : 'flex-auto px-1.5'} py-1.5 text-[11px] font-bold border whitespace-nowrap ${tab === k ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-700 border-amber-200'}`}>{lbl}</button>
           ))}
         </div>
         {tab === 'now' && <Now m={m} onPlayer={onPlayer} />}
