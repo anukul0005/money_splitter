@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { badmintonLive, badmintonTournaments, cricketLive, footballLive, hockeyLive, tennisLive, tennisUpcoming } from '../api'
+import { badmintonLive, badmintonTournaments, cricketLive, cricketUpcoming, footballLive, hockeyLive, tennisLive, tennisUpcoming } from '../api'
 import { MyPicks, Patterns, Players as TennisPlayers, Results as TennisResults, Safe, SetStats, liveLink, matchLink } from './BettingAnalytics'
 import Badminton, { B_TABS, ComingUp, bMatchLink } from './Badminton'
 import Hockey, { H_TABS } from './Hockey'
@@ -239,14 +239,14 @@ export default function Sports() {
     return { k, icon, label, loading: raw === undefined, error: raw === 'error', rows: shown }
   }), [data, mode, within, now, fav])
   const showing = bySport.filter((s) => s.k === sport)
-  // Badminton's and tennis's tournaments still to start - in Pre-match under All and 2+ days
+  // Badminton's, tennis's and cricket's tournaments still to start - in Pre-match under All and 2+ days
   const [coming, setComing] = useState({})
-  const showComing = (sport === 'badminton' || sport === 'tennis') && mode === 'pre' && (within === 'all' || within === 'later')
+  const showComing = ['badminton', 'tennis', 'cricket'].includes(sport) && mode === 'pre' && (within === 'all' || within === 'later')
   const bComing = coming[sport]
   useEffect(() => {
     if (!showComing || coming[sport] !== undefined) return
     const k = sport
-    const read = k === 'tennis' ? tennisUpcoming() : badmintonTournaments(0)
+    const read = k === 'tennis' ? tennisUpcoming() : k === 'cricket' ? cricketUpcoming() : badmintonTournaments(0)
     setComing((c) => ({ ...c, [k]: null }))
     read.then((r) => setComing((c) => ({ ...c, [k]: r.data.upcoming || [] }))).catch(() => setComing((c) => ({ ...c, [k]: [] })))
   }, [showComing, sport, coming])

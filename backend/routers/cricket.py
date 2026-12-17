@@ -30,6 +30,13 @@ def _id(v: str) -> str:
     return v
 
 
+
+@router.get("/upcoming", response_model=dict)
+def upcoming(_: User = Depends(owner)):
+    """Series and tournaments still to start (ESPN's fixtures, then a web search for what's further out)."""
+    import cricket_upcoming
+    return {"upcoming": cricket_upcoming.upcoming()}
+
 @router.get("/live", response_model=dict)
 def live(everything: bool = False, _: User = Depends(owner)):
     import swr

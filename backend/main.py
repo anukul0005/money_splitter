@@ -85,6 +85,8 @@ async def lifespan(app: FastAPI):
     threading.Thread(target=hockey.keep_live, daemon=True, name="hockey-live").start()
     import cricket as cricket_espn
     threading.Thread(target=cricket_espn.keep_live, daemon=True, name="cricket-live").start()
+    import cricket_upcoming
+    threading.Thread(target=cricket_upcoming.loop, daemon=True, name="cricket-upcoming").start()
     import cricsheet
     threading.Thread(target=cricsheet.loop, daemon=True, name="cricsheet").start()
     threading.Thread(target=hockey.history_loop, daemon=True, name="hockey-history").start()
