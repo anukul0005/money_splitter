@@ -208,21 +208,24 @@ export default function Sports() {
   const [fav, setFav] = useState(readFav)
   const [now, setNow] = useState(() => new Date())
 
-  useEffect(() => {
-    let alive = true
-    const load = () => {
-      setNow(new Date())
-      Object.entries(LOADERS).forEach(([k, [get]]) => get().then((r) => { if (alive) setData((d) => ({ ...d, [k]: r.data })) })
-        .catch(() => { if (alive) setData((d) => (d[k] ? d : { ...d, [k]: 'error' })) }))
-    }
-    load()
-    const t = setInterval(() => { if (!document.hidden) load() }, 30000)
-    return () => { alive = false; clearInterval(t) }
-  }, [])
-
   const [sport, setSport] = useState(() => {
     try { const k = sessionStorage.getItem('sports.sport'); return SPORTS.some((x) => x[0] === k) ? k : 'tennis' } catch { return 'tennis' }
   })
+  // Only the sport on screen is asked for (and every 30 s while it's shown) -
+  // it used to ask all five at once, so tennis waited behind football's and
+  // cricket's answers. A sport's count shows once it has been opened.
+  useEffect(() => {
+    let alive = true
+    const get = LOADERS[sport][0]
+    const load = () => {
+      setNow(new Date())
+      get().then((r) => { if (alive) setData((d) => ({ ...d, [sport]: r.data })) })
+        .catch(() => { if (alive) setData((d) => (d[sport] && d[sport] !== 'error' ? d : { ...d, [sport]: 'error' })) })
+    }
+    if (mode !== 'stats') load()
+    const t = setInterval(() => { if (!document.hidden && mode !== 'stats') load() }, 30000)
+    return () => { alive = false; clearInterval(t) }
+  }, [sport, mode])
   const pickSport = (k) => { setSport(k); try { sessionStorage.setItem('sports.sport', k) } catch { /* private mode */ } }
   const pickMode = (m) => { setMode(m); try { sessionStorage.setItem('sports.mode', m) } catch { /* private mode */ } }
   const toggleFav = (key) => setFav((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); saveFav(n); return n })
@@ -242,7 +245,7 @@ export default function Sports() {
   useEffect(() => {
     if (showComing && bComing == null) badmintonTournaments(0).then((r) => setBComing(r.data.upcoming || [])).catch(() => setBComing([]))
   }, [showComing, bComing])
-  const loading = bySport.some((s) => s.loading)
+  const loading = bySport.some((s) => s.k === sport && s.loading)
 
   return (
     <div className="pb-28 md:pb-10">
@@ -258,7 +261,7 @@ export default function Sports() {
               <button key={k} onClick={() => pickSport(k)} aria-label={label} title={label}
                 className={`h-10 flex items-center justify-center gap-1.5 border ${sport === k ? 'bg-field-950 border-field-950' : 'bg-white border-amber-200'}`}>
                 <span className="text-lg leading-none">{icon}</span>
-                <span className={`text-[10px] font-bold tabular-nums ${sport === k ? 'text-white/80' : 'text-gray-400'}`}>{n}</span>
+                <span className={`text-[10px] font-bold tabular-nums ${sport === k ? 'text-white/80' : 'text-gray-400'}`}>{data[k] === undefined || data[k] === 'error' ? '' : n}</span>
               </button>
             )
           })}
@@ -305,9 +308,9 @@ export default function Sports() {
             {showComing && <div className={s.rows.length ? 'mt-3' : ''}><ComingUp list={bComing} /></div>}
           </section>
         ))}
-        {mode !== 'stats' && loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.loading).map((s) => s.label).join(', ')}…</p>}
-        {mode !== 'stats' && bySport.some((s) => s.error) && (
-          <p className="text-[11px] text-gray-400 text-center">Couldn't reach {bySport.filter((s) => s.error).map((s) => s.label).join(', ')} just now.</p>
+        {mode !== 'stats' && loading && <p className="text-xs text-gray-400 text-center py-2">Loading {bySport.filter((s) => s.k === sport && s.loading).map((s) => s.label).join(', ')}…</p>}
+        {mode !== 'stats' && bySport.some((s) => s.k === sport && s.error) && (
+          <p className="text-[11px] text-gray-400 text-center">Couldn't reach {bySport.filter((s) => s.k === sport && s.error).map((s) => s.label).join(', ')} just now.</p>
         )}
       </div>
     </div>

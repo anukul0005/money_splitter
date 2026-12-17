@@ -32,25 +32,26 @@ def _read(tour: str) -> dict:
 
 
 def get(tour: str) -> dict:
+    """The ranking list: from memory, refreshed in the background every HOLD
+    (swr) - only the very first ask after a restart waits on ESPN."""
+    import swr
     tour = tour.upper()
-    with _lock:
-        hit = _held.get(tour)
-    if hit and time.time() - hit[0] < HOLD:
-        return hit[1]
     try:
-        value = _read(tour)
+        return swr.get(f"tennis-rank:{tour}", HOLD, lambda: _read(tour))
     except Exception as e:
         print(f"[tennis-rankings] {tour}: {e}")
-        if hit:
-            return hit[1]           # ESPN down: the last list beats none
         return {"tour": tour, "updated": None, "rows": []}
-    with _lock:
-        _held[tour] = (time.time(), value)
-    return value
 
 
 def by_espn(tour: str) -> dict[str, int]:
-    return {r["espn_id"]: r["rank"] for r in get(tour)["rows"] if r["espn_id"]}
+    """ESPN id -> rank, never waited on: the live list (asked every few
+    seconds) goes without ranks until the list is in memory. It used to read
+    both tours' rankings inside the request whenever they weren't held -
+    with ESPN slow or refusing, 12 s on every tennis/live."""
+    import swr
+    tour = tour.upper()
+    d = swr.get(f"tennis-rank:{tour}", HOLD, lambda: _read(tour), wait_first=False, default={"rows": []})
+    return {r["espn_id"]: r["rank"] for r in d["rows"] if r["espn_id"]}
 
 
 def with_players(db, tour: str) -> dict:

@@ -20,7 +20,13 @@ SIZE_ORDER = {"quarter": 1, "half": 2, "pint": 3, "can": 4, "bottle": 5, "full":
 def _mine(db: Session, caller: User):
     """The caller's drink expenses they had a share in, with their groups."""
     from routers.stats import _member_share
-    groups = {g.id: g for g in db.query(Group).all() if is_member(g, caller)}
+    from sqlalchemy.orm import selectinload
+    from auth import caller_groups
+    # only the caller's groups, picked in SQL (it read every group in the
+    # database and each one's members to find them: 5-6 s)
+    groups = {g.id: g for g in caller_groups(db, caller, history=False, discussions=True)}
+    if groups:     # members in one query, not one per group
+        db.query(Group).options(selectinload(Group.members)).filter(Group.id.in_(list(groups))).all()
     expenses = bottles.drink_expenses(db, list(groups)) if groups else []
     mine = [e for e in expenses
             if len(groups[e.group_id].members) == 1 or _member_share(e, caller.name) is not None

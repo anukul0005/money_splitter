@@ -323,8 +323,11 @@ def _commentary(league: str, event: str, live_now: bool) -> tuple[list, dict]:
     have = _pages.setdefault(event, {})
     have[1] = first.get("items") or []
     if count > 1:
-        have[count] = _hold(f"pbp:{event}:last:{count}", 20 if live_now else 3600,
-                            lambda: _page(league, event, count)).get("items") or []
+        key = f"pbp:{event}:last:{count}"
+        if key in _held:                           # the latest page: waited on only once it's been read before
+            have[count] = _hold(key, 20 if live_now else 3600, lambda: _page(league, event, count)).get("items") or []
+        else:
+            threading.Thread(target=lambda: _hold(key, 0, lambda: _page(league, event, count)), daemon=True).start()
         for n in [k for k in have if k > count]:
             have.pop(n)
         if any(n not in have for n in range(2, count)) and event not in _filling:
@@ -340,12 +343,22 @@ def _commentary(league: str, event: str, live_now: bool) -> tuple[list, dict]:
             bid = str(((d.get("batsman") or {}).get("athlete") or {}).get("id"))
             wk[bid] = _how(d.get("text") or "")
     balls = [_ball(it) for it in items if it.get("shortText")][-60:][::-1]
+    if count > 1 and count not in have:            # the latest page still on its way: no opening overs shown as "latest"
+        balls = []
     return balls, wk
 
 
 def match(league: str, event: str) -> dict:
     def read():
-        s = _get(f"{SITE}/{league}/summary?event={event}", 3)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(2) as pool:          # the scorecard and the first ball-by-ball page at once
+            fs = pool.submit(_get, f"{SITE}/{league}/summary?event={event}", 3)
+            fp = pool.submit(lambda: _hold(f"pbp:{event}:1", 20, lambda: _page(league, event, 1)))
+            s = fs.result()
+            try:
+                fp.result()
+            except Exception:
+                pass
         h = s.get("header") or {}
         c = (h.get("competitions") or [{}])[0]
         st = c.get("status") or {}
@@ -384,6 +397,9 @@ def match(league: str, event: str) -> dict:
 
 def player(pid: str) -> dict:
     def read():
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(2)
+        fstats = pool.submit(_get, f"{CORE}/athletes/{pid}/statistics", 3)    # ESPN's flaky one, alongside the profile
         a = (_get(f"{WEB}/athletes/{pid}", 3).get("athlete") or {})
         out = {"id": a.get("id"), "name": a.get("displayName"), "full": a.get("fullName"),
                "photo": (a.get("headshot") or {}).get("href"), "age": a.get("age"), "born": a.get("displayDOB"),
@@ -393,11 +409,13 @@ def player(pid: str) -> dict:
                "country": (a.get("flag") or {}).get("alt") or (a.get("team") or {}).get("displayName"),
                "flag": (a.get("flag") or {}).get("href"), "stats": None}
         try:       # ESPN's stats service is the flaky one - 5 tries, and the player still shows without it
-            st = _stats({"statistics": (_get(f"{CORE}/athletes/{pid}/statistics", 5) or {}).get("splits") or {}})
+            st = _stats({"statistics": (fstats.result() or {}).get("splits") or {}})
             out["stats"] = {k: st.get(k) for k in ("matches", "runs", "battingAverage", "highScore", "battingStrikeRate",
                                                    "wickets", "bowlingAverage", "bowlingStrikeRate", "bestBowlingFigures", "economyRate")}
         except Exception as e:
             print(f"[cricket] stats {pid}: {e}", flush=True)
+        finally:
+            pool.shutdown(wait=False)
         return out
     hit = _held.get(f"player:{pid}")
     ttl = 86400 if hit and hit[1].get("stats") else 120      # no stats yet: asked again soon

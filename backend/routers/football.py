@@ -52,11 +52,11 @@ def _nation_window(db) -> list[dict]:
     return out
 
 
-def _annotate(db, m: dict, books: dict, mine: dict, watch: set) -> dict:
+def _base(db, m: dict, books: dict) -> dict:
+    """The part of a match's line that's the same for everyone: names, our
+    model's price and the market's. `_key` (competition, home, away) is kept
+    for _overlay and taken off there."""
     comp, h, a, neutral = _names(db, m)
-    club_comp = comp if comp in fb.CO_UK_OF else None
-    follows = lambda t: bool(t) and (((club_comp, t) in watch) or (comp == "CL" and any((c, t) in watch for c in fb.CO_UK_OF))
-                                     or (comp == "INTL" and ("INTL", t) in watch))
     mod = None
     if h and a:
         if m["state"] == "finished":
@@ -67,14 +67,25 @@ def _annotate(db, m: dict, books: dict, mine: dict, watch: set) -> dict:
         mod = mod or (fm.predict(comp, h, a, neutral) if m["state"] != "finished" else None)
     out = {k: v for k, v in m.items() if not k.startswith("raw_")}
     out["model"] = mod
-    out["mine"] = follows(h) or follows(a)
     book = books.get((comp, h, a)) if comp in fb.CO_UK_OF else None
-    prices, src = None, None
     if book and all(book["avg"]):
-        prices, src = [book["avg"][0], book["avg"][2], book["avg"][1]], "market average"   # home, away, draw
-        out["book"] = {"avg": prices, "max": [book["max"][0], book["max"][2], book["max"][1]] if all(book["max"]) else None,
+        out["book"] = {"avg": [book["avg"][0], book["avg"][2], book["avg"][1]],      # home, away, draw
+                       "max": [book["max"][0], book["max"][2], book["max"][1]] if all(book["max"]) else None,
                        "source": "football-data.co.uk"}
-    typed = mine.get(str(m["id"]))
+    out["_key"] = (comp, h, a)
+    return out
+
+
+def _overlay(base: dict, mine: dict, watch: set) -> dict:
+    """The caller's own part: teams they follow, prices they typed."""
+    out = dict(base)
+    comp, h, a = out.pop("_key")
+    club_comp = comp if comp in fb.CO_UK_OF else None
+    follows = lambda t: bool(t) and (((club_comp, t) in watch) or (comp == "CL" and any((c, t) in watch for c in fb.CO_UK_OF))
+                                     or (comp == "INTL" and ("INTL", t) in watch))
+    out["mine"] = follows(h) or follows(a)
+    prices, src = (out["book"]["avg"], "market average") if out.get("book") else (None, None)
+    typed = mine.get(str(m_id)) if (m_id := out.get("id")) is not None else None
     if typed and typed.odds_draw:
         prices, src = [typed.odds1, typed.odds2, typed.odds_draw], typed.book or "bookmaker"
     if typed:
@@ -82,10 +93,23 @@ def _annotate(db, m: dict, books: dict, mine: dict, watch: set) -> dict:
     return out
 
 
-@router.get("/live", response_model=dict)
-def live(db: Session = Depends(get_db), caller: User = Depends(owner)):
-    """Two days back to a week ahead across our competitions, by competition."""
-    from models import BookOdds
+def _annotate(db, m: dict, books: dict, mine: dict, watch: set) -> dict:
+    return _overlay(_base(db, m, books), mine, watch)
+
+
+def _shared(fn):
+    """fn(db) with a session of its own - for swr's background refreshes."""
+    def run():
+        from database import get_session_factory
+        db = get_session_factory()()
+        try:
+            return fn(db)
+        finally:
+            db.close()
+    return run
+
+
+def _live_base(db) -> list[dict]:
     try:
         ms = fb.window(2, 7)
     except Exception as e:
@@ -95,9 +119,20 @@ def live(db: Session = Depends(get_db), caller: User = Depends(owner)):
         books = fb.book_prices()
     except Exception:
         books = {}
+    return [_base(db, m, books) for m in ms if m["state"] != "off"]
+
+
+@router.get("/live", response_model=dict)
+def live(db: Session = Depends(get_db), caller: User = Depends(owner)):
+    """Two days back to a week ahead across our competitions, by competition."""
+    import swr
+    from models import BookOdds
+    # Fixtures, names and prices: the same for everyone - held, and refreshed
+    # in the background every 30 s (swr) instead of inside someone's request
+    base = swr.get("football-live", 30, _shared(_live_base))
     mine = {b.match_key: b for b in db.query(BookOdds).filter(BookOdds.sport == "football", BookOdds.voter_id == caller.id)}
     watch = {(c, t) for c, ts in _watch(db, caller.id).items() for t in ts}
-    out = [_annotate(db, m, books, mine, watch) for m in ms if m["state"] != "off"]
+    out = [_overlay(m, mine, watch) for m in base]
     order = list(fb.COMPS)
     out.sort(key=lambda m: (m["start"] or "", order.index(m["comp"]) if m["comp"] in order else 99))
     return {"matches": out, "comps": {**fb.COMPS, "NT": "National teams", "ISL": "Indian Super League"}}
@@ -363,19 +398,24 @@ def day(date: str = "", db: Session = Depends(get_db), caller: User = Depends(ow
         d = Date.fromisoformat(date) if date else Date.today()
     except ValueError:
         raise HTTPException(400, "Date as YYYY-MM-DD")
-    ms = []
-    for fn in (lambda: fb.clubs_day(d), lambda: fb.isl_day(d), lambda: fb.nations_day(db, d)):
+    import swr
+
+    def day_base(db):
+        ms = []
+        for fn in (lambda: fb.clubs_day(d), lambda: fb.isl_day(d), lambda: fb.nations_day(db, d)):
+            try:
+                ms += fn()
+            except Exception:
+                pass
         try:
-            ms += fn()
+            books = fb.book_prices()
         except Exception:
-            pass
-    try:
-        books = fb.book_prices()
-    except Exception:
-        books = {}
+            books = {}
+        return [_base(db, m, books) for m in ms if m["state"] != "off"]
+    base = swr.get(f"football-day:{d.isoformat()}", 120, _shared(day_base))
     mine = {b.match_key: b for b in db.query(BookOdds).filter(BookOdds.sport == "football", BookOdds.voter_id == caller.id)}
     watch = {(c, t) for c, ts in _watch(db, caller.id).items() for t in ts}
-    out = [_annotate(db, m, books, mine, watch) for m in ms if m["state"] != "off"]
+    out = [_overlay(m, mine, watch) for m in base]
     order = list(fb.COMPS) + ["ISL", "NT"]
     out.sort(key=lambda m: (m["start"] or "", order.index(m["comp"]) if m["comp"] in order else 99))
     return {"date": d.isoformat(), "prev": (d - timedelta(days=1)).isoformat(), "next": (d + timedelta(days=1)).isoformat(),

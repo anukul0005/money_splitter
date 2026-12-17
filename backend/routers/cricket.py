@@ -32,18 +32,23 @@ def _id(v: str) -> str:
 
 @router.get("/live", response_model=dict)
 def live(everything: bool = False, _: User = Depends(owner)):
+    import swr
     espn.touch()
-    return _espn("live scores", espn.live, everything)
+    return _espn("live scores", lambda: swr.get(f"cricket-live:{everything}", 15, lambda: espn.live(everything)))
 
 
 @router.get("/match/{league}/{event}", response_model=dict)
 def match(league: str, event: str, _: User = Depends(owner)):
-    return _espn("scorecard", espn.match, _id(league), _id(event))
+    import swr
+    league, event = _id(league), _id(event)
+    return _espn("scorecard", lambda: swr.get(f"cricket-match:{event}", 15, lambda: espn.match(league, event)))
 
 
 @router.get("/player/{pid}", response_model=dict)
 def player(pid: str, _: User = Depends(owner)):
-    return _espn("player page", espn.player, _id(pid))
+    import swr
+    pid = _id(pid)
+    return _espn("player page", lambda: swr.get(f"cricket-player:{pid}", 120, lambda: espn.player(pid)))
 
 
 # ── History (Cricsheet, stored: cricsheet.py) ───────────────────────────────
