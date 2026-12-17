@@ -101,6 +101,28 @@ Answer JSON: {{"events": [{{"name": "...", "start": "YYYY-MM-DD", "end": "YYYY-M
 "format": "Test / ODI / T20I / T20 / mixed, or null", "result": <number of the search result it came from>}}]}}"""
 
 
+def _ask(system: str, user: str) -> dict:
+    """The app's AI (Groq, then OpenRouter); Gemini when those refuse - the
+    server's AI answered 402 (Payment Required) on 17 Dec."""
+    import ai_text
+    from database import get_settings
+    err: Exception | None = None
+    if ai_text.available():
+        try:
+            return ai_text.chat_json(system, user, temperature=0.1, timeout=60)
+        except Exception as e:
+            err = e
+    if get_settings().gemini_api_key:
+        from attachment_reader import GEMINI_MODELS
+        from trip_planner import _gemini_one
+        for model in GEMINI_MODELS:
+            try:
+                return _gemini_one(model, system, user, 4000)
+            except Exception as e:
+                err = e
+    raise err or RuntimeError("no AI key")
+
+
 def _web() -> list[dict] | None:
     """None when there's no search key or AI (so the old copy is kept)."""
     import ai_text
@@ -109,7 +131,7 @@ def _web() -> list[dict] | None:
     if not get_settings().tavily_api_key:
         status[WEB_KEY] = "no Tavily key on this server"
         return None
-    if not ai_text.available():
+    if not ai_text.available() and not get_settings().gemini_api_key:
         status[WEB_KEY] = "no AI key on this server"
         return None
     today = _today()
@@ -124,11 +146,20 @@ def _web() -> list[dict] | None:
     if not results:
         status[WEB_KEY] = "the web search found nothing (or failed)"
         return None
-    text = "\n\n".join(f"[{i + 1}] {r['title']} ({r['url']})\n{r['text']}" for i, r in enumerate(results[:30]))
-    reply = ai_text.chat_json(PROMPT.format(today=today.isoformat(), until=until.isoformat()), text, temperature=0.1,
-                              timeout=60)
+    results = results[:30]
+    found, errors = [], []
+    for k in range(0, len(results), 8):            # 8 at a time: a free plan's per-minute token limit
+        text = "\n\n".join(f"[{i + 1}] {r['title']} ({r['url']})\n{r['text']}"
+                           for i, r in enumerate(results[k:k + 8], start=k))
+        try:
+            found += _ask(PROMPT.format(today=today.isoformat(), until=until.isoformat()), text).get("events") or []
+        except Exception as e:
+            errors.append(f"{type(e).__name__}: {e}")
+        time.sleep(3)
+    if errors and not found:
+        raise RuntimeError(errors[-1])
     out = []
-    for e in reply.get("events") or []:
+    for e in found:
         try:
             start = date.fromisoformat(str(e.get("start")))
             end = date.fromisoformat(str(e.get("end") or e.get("start")))
