@@ -477,7 +477,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                   <svg className="w-3 h-3 flex-shrink-0 mt-0.5 text-green-700" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
-                  <span className="min-w-0">
+                  <span className="flex-1 min-w-0">
                     <span className="block">
                       <span className="font-bold text-green-700">{what}</span>
                       <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
