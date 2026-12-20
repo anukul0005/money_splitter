@@ -270,3 +270,70 @@ def describe(db, ref: str) -> str:
     if bills:
         parts.append(f"{bills} bill share{'s' if bills != 1 else ''}")
     return ", ".join(parts)
+
+
+def _loan_then(loan: Loan, upto: LoanPayment | None, ref: str, day: str) -> dict | None:
+    """The loan as it stood on `day`, with the payments made before this
+    settlement's (upto None) or through its last one. None when it can't be
+    told: its balance was set by hand on a later date."""
+    from types import SimpleNamespace
+    from loan_calc import emi_plan, outstanding
+    if any((x.get("opening_date") or "") >= day for x in emi_plan(loan)):
+        return None
+    mine = [p for p in loan.payments if p.settlement_ref == ref]
+    edge = (upto or min(mine, key=lambda p: p.id)).id
+    kept = [p for p in loan.payments if (p.date or "")[:10] < day
+            or ((p.date or "")[:10] == day and (p.id <= edge if upto else p.id < edge))]
+    snap = SimpleNamespace(principal=loan.principal, has_interest=loan.has_interest, rate_pct=loan.rate_pct,
+                           due_date=loan.due_date, emi_plan=loan.emi_plan, payments=kept)
+    return outstanding(snap, _date.fromisoformat(day))
+
+
+def breakdown(db, leads: list[Payment]) -> dict[str, list[dict]]:
+    """ref -> everything that transfer paid: loans (with what was left on each
+    right after it, and the EMIs it finished), bill shares, groups, and any
+    extra that became a loan. `set_off` marks what the receiver owed the
+    payer, cancelled rather than paid: the rest less those is the transfer.
+    Only for transfers the caller is a side of - loans and bills are private."""
+    by_ref = {p.settlement_ref: p for p in leads if p.settlement_ref}
+    out: dict[str, list[dict]] = {r: [] for r in by_ref}
+    if not by_ref:
+        return out
+    refs = list(by_ref)
+
+    loans: dict[tuple[str, int], list[LoanPayment]] = {}
+    for lp in db.query(LoanPayment).filter(LoanPayment.settlement_ref.in_(refs)).all():
+        loans.setdefault((lp.settlement_ref, lp.loan_id), []).append(lp)
+    for (ref, _), lps in loans.items():
+        loan, last = lps[0].loan, max(lps, key=lambda p: p.id)
+        day = (last.date or "")[:10]
+        now, was = _loan_then(loan, last, ref, day), _loan_then(loan, None, ref, day)
+        emis = [a["date"] for b, a in zip(was["installments"], now["installments"])
+                if a["paid"] and not b["paid"]] if now and was else []
+        out[ref].append({"kind": "loan", "id": loan.id, "date": loan.start_date, "note": loan.note,
+                         "amount": round(sum(p.amount for p in lps), 2), "principal": loan.principal,
+                         "left": now["total_due"] if now else None, "emis": emis,
+                         "set_off": _same(loan.lender, by_ref[ref].from_member)})
+
+    bills: dict[tuple[str, int], list] = {}        # (ref, charge) -> [charge, amount]
+    for cp in db.query(ChargePayment).filter(ChargePayment.settlement_ref.in_(refs)).all():
+        bills.setdefault((cp.settlement_ref, cp.charge_id), [cp.charge, 0.0])[1] += cp.amount
+    for c in db.query(RecurringCharge).filter(RecurringCharge.settlement_ref.in_(refs)).all():
+        if not c.payments:                          # paid whole, before part-payments were kept
+            bills.setdefault((c.settlement_ref, c.id), [c, c.share])
+    for (ref, _), (c, amt) in bills.items():
+        out[ref].append({"kind": "bill", "id": c.bill_id, "title": c.bill.title, "period": c.period,
+                         "amount": round(amt, 2), "share": c.share,
+                         "set_off": _same(c.bill.payer, by_ref[ref].from_member)})
+
+    for p in db.query(Payment).filter(Payment.settlement_ref.in_(refs), Payment.amount > 0.01).all():
+        out[p.settlement_ref].append({"kind": "group", "id": p.group_id, "title": p.group.name, "amount": p.amount,
+                                      "set_off": not _same(p.from_member, by_ref[p.settlement_ref].from_member)})
+    for l in db.query(Loan).filter(Loan.settlement_ref.in_(refs)).all():
+        out[l.settlement_ref].append({"kind": "extra", "id": l.id, "amount": l.principal, "set_off": False})
+
+    rank = {"loan": 0, "bill": 1, "group": 2, "extra": 3}
+    for rows in out.values():
+        rows.sort(key=lambda r: (rank[r["kind"]], r["kind"] == "loan" and (r["left"] is None or r["left"] >= 1),
+                                 r.get("date") or r.get("period") or "", r["id"]))
+    return out

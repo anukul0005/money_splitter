@@ -197,6 +197,49 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
   )
 }
 
+/** What one payment paid, a bold point each: loans (cleared, or what was left
+ *  right after it), bill shares, groups, and any extra - adding up to it. */
+function HowSettled({ p }) {
+  const month = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
+  const point = (x) => {
+    if (x.kind === 'loan') {
+      const done = x.left != null && x.left < 1
+      return {
+        what: `Loan of ${shortDate((x.date || '').slice(0, 10))}`,
+        state: done ? 'cleared' : x.left == null ? 'part paid' : `part paid, ${INR(x.left)} left`, done,
+        more: [x.note, !done && x.emis?.length > 0 && `EMI${x.emis.length > 1 ? 's' : ''} of ${x.emis.map(shortDate).join(', ')} cleared`].filter(Boolean).join(' · '),
+      }
+    }
+    if (x.kind === 'bill') {
+      const done = x.share - x.amount < 1
+      return { what: `${x.title}, ${month(x.period)}`, state: done ? 'bill share cleared' : `towards a ${INR(x.share)} bill share`, done }
+    }
+    if (x.kind === 'extra') return { what: 'Extra', state: 'more than was owed, now a loan' }
+    return { what: x.title, state: 'group' }
+  }
+  const gap = p.amount - p.paid_for.reduce((s, x) => s + (x.set_off ? -x.amount : x.amount), 0)
+  return (
+    <span className="block my-1">
+      <span className="block text-gray-500">How this {INR(p.amount)} settled:</span>
+      {p.paid_for.map((x, i) => {
+        const { what, state, done, more } = point(x)
+        return (
+          <span key={i} className="flex items-start gap-1.5 mt-0.5">
+            <span className="text-gray-700 font-bold">•</span>
+            <span className="flex-1 min-w-0 break-words">
+              <b className="text-gray-800">{what}</b>
+              <b className={done && !x.set_off ? 'text-green-700' : 'text-gray-500'}> · {x.set_off ? 'set off' : state}</b>
+              {more && <span className="block text-gray-400">{more}</span>}
+            </span>
+            <b className="text-gray-800 tabular-nums whitespace-nowrap">{x.set_off ? '−' : ''}{INR(x.amount)}</b>
+          </span>
+        )
+      })}
+      {Math.abs(gap) >= 1 && <span className="block mt-0.5 text-gray-400">{INR(Math.abs(gap))} was on something since changed or deleted</span>}
+    </span>
+  )
+}
+
 function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastNudge, onNudged }) {
   const [payments, setPayments] = useState(null)
 
@@ -274,17 +317,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   // direction: + adds to the figure, − takes off.
   const debtor = owing ? me : row.name
   const histGroups = (row.groups || []).filter((g) => Math.abs(g.net) >= 1)
-  const loanHist = row.loanHistory || []
-  const loanSign = (h) => (h.iOwe === owing ? 1 : -1)
-  const byRef = {}
-  const loansByRef = {}            // ref -> [{ h, amount }]: which loans a payment paid
-  for (const h of loanHist) for (const lp of h.payments || []) {
-    if (!lp.ref) continue
-    byRef[lp.ref] = (byRef[lp.ref] || 0) - lp.amount * loanSign(h)
-    ;(loansByRef[lp.ref] ||= []).push({ h, amount: lp.amount, netted: lp.netted })
-  }
   const loanName = (h) => `${h.overpaid ? 'extra from a payment' : h.iOwe ? 'loan you took' : 'loan to them'} on ${shortDate((h.date || '').slice(0, 10))}`
-  const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const timeline = [
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: nameDate(g.name) || since(g), named: !!nameDate(g.name), data: g,
                                 amt: g.net * (owing ? -1 : 1) })),
@@ -474,14 +507,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                       <span className="font-bold text-green-700">{what}</span>
                       <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
                     </span>
-                    {row2.kind === 'payment' && p.ref && loansByRef[p.ref]?.length > 0 && (
-                      <span className="block text-gray-500">
-                        {Math.abs(p.in_groups ?? 0) >= 0.5 && <>{INR(Math.abs(p.in_groups))} in groups · </>}
-                        {loansByRef[p.ref].map((x, i) => (
-                          <span key={i}>{i ? ' · ' : ''}{INR(x.amount)} {x.netted ? 'set off against the' : 'paid on the'} {loanName(x.h)}</span>
-                        ))}
-                      </span>
-                    )}
+                    {row2.kind === 'payment' && p.paid_for?.length > 0 && <HowSettled p={p} />}
                     {row2.kind === 'loanpay' && <span className="block text-gray-500">On the {loanName(p.h)}</span>}
                     <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
                   </span>

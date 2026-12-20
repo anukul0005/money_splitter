@@ -77,8 +77,13 @@ def payments_between(b: str, db: Session = Depends(get_db),
         "recorded_at": p.created_at.isoformat() if p.created_at else None,
         "ref": None, "in_groups": p.amount,
     } for p in single]
+    leads = {ref: min((p for p in ps if p.settlement_amount is not None), key=lambda p: p.id, default=None)
+             for ref, ps in pieces.items()}
+    # What each paid, in full - only the caller's own transfers
+    paid_for = settle_up.breakdown(db, [p for p in leads.values()
+                                        if p and watcher in (p.from_member.lower(), p.to_member.lower())])
     for ref, ps in pieces.items():
-        lead = min((p for p in ps if p.settlement_amount is not None), key=lambda p: p.id, default=None)
+        lead = leads[ref]
         if lead is None:
             continue
         spread = {p.group_id for p in ps if p.amount > 0.01}
@@ -99,7 +104,7 @@ def payments_between(b: str, db: Session = Depends(get_db),
             "date": lead.date,
             "note": lead.note,
             "recorded_at": lead.created_at.isoformat() if lead.created_at else None,
-            "ref": ref, "in_groups": round(in_groups, 2),
+            "ref": ref, "in_groups": round(in_groups, 2), "paid_for": paid_for.get(ref),
         })
     out.sort(key=lambda r: (r["recorded_at"] or "", r["id"]), reverse=True)
     return out
