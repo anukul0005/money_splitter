@@ -1,4 +1,3 @@
-import { Fragment } from 'react'
 import { INR, day, isSetOff, paidNet, paymentTitle } from '../utils/paymentTitle'
 
 const month = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
@@ -38,38 +37,36 @@ function partsOf(p) {
   return rows
 }
 
-/** Every payment with one person, latest first, as one table like "What
- *  makes up" above it: a line for the payment, then what it paid - each row
+/** Every payment with one person, latest first, in the columns of "What
+ *  makes up" above it: a bordered box each, the payment on top and what it
+ *  settled ruled off underneath - each row
  *  opening its loan, bill or group. `pays`: [{ key, at, data }], in order. */
 export default function PaymentList({ pays, name, byMe, nav }) {
   const cash = pays.filter((t) => !t.data.netted && !isSetOff(t.data))
   const total = (mine) => cash.filter((t) => byMe(t.data) === mine).reduce((s, t) => s + Number(t.data.amount), 0)
-  const th = 'font-bold py-1 px-2 border-b border-gray-200'
   return (
     <div className="pt-1">
       <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">Payments, latest first</p>
-      <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums mt-1">
-        <colgroup><col className="w-[36%]" /><col /><col className="w-[22%]" /></colgroup>
-        <thead>
-          <tr className="text-[8.87px] uppercase tracking-widest text-gray-400 text-left">
-            <th className={th}>What</th><th className={th}>Details</th><th className={`${th} text-right`}>Amount</th>
-          </tr>
-        </thead>
-        <tbody>
+      <div className="flex text-[8.87px] uppercase tracking-widest text-gray-400 font-bold px-2 pt-1.5 pb-1">
+        <span className="w-[36%]">What</span><span className="flex-1 pl-1.5">Details</span><span>Amount</span>
+      </div>
+      <div className="space-y-2.5">
           {pays.map((t) => {
             const off = t.data.netted || isSetOff(t.data)
             return (
-              <Fragment key={t.key}>
-                <tr className="align-baseline">
-                  <td colSpan={2} className="pt-3.5 pb-1.5 px-2">
+              <table key={t.key} className="w-full table-fixed border-collapse border border-gray-300 text-[10.84px] tabular-nums">
+                <colgroup><col className="w-[36%]" /><col /><col className="w-[22%]" /></colgroup>
+                <tbody>
+                <tr className="align-baseline bg-white">
+                  <td colSpan={2} className="py-2 px-2">
                     <span className="font-bold text-gray-900">{day(t.at)}</span>
                     <span className={`font-bold ${off ? 'text-gray-500' : byMe(t.data) ? 'text-red-700' : 'text-green-700'}`}> · {
                       off ? 'Set off, no money moved' : byMe(t.data) ? `You paid ${name}` : `${name} paid you`}</span>
                   </td>
-                  <td className={`pt-3.5 pb-1.5 px-2 text-right font-black whitespace-nowrap ${off ? 'text-gray-500' : byMe(t.data) ? 'text-red-700' : 'text-green-700'}`}>{INR(t.data.amount)}</td>
+                  <td className={`py-2 px-2 text-right font-black whitespace-nowrap ${off ? 'text-gray-500' : byMe(t.data) ? 'text-red-700' : 'text-green-700'}`}>{INR(t.data.amount)}</td>
                 </tr>
                 {partsOf(t.data).map((r, i) => (
-                  <tr key={i} onClick={r.to ? () => nav(r.to) : undefined} className={`${r.cls} align-top border-t-2 border-white ${r.to ? 'cursor-pointer' : ''}`}>
+                  <tr key={i} onClick={r.to ? () => nav(r.to) : undefined} className={`${r.cls} align-top border-t border-gray-300 ${r.to ? 'cursor-pointer' : ''}`}>
                     <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
                     <td className="py-1.5 px-2 text-gray-500 break-words">
                       {r.state && <b className={r.good ? 'text-green-700' : 'text-gray-700'}>{r.state}</b>}
@@ -79,17 +76,19 @@ export default function PaymentList({ pays, name, byMe, nav }) {
                     <td className="py-1.5 px-2 text-right font-bold text-gray-800 whitespace-nowrap">{r.amt < 0 ? '−' : ''}{INR(Math.abs(r.amt))}</td>
                   </tr>
                 ))}
-              </Fragment>
+                </tbody>
+              </table>
             )
           })}
-          {[[false, `${name} paid you in all`, 'text-green-700'], [true, `You paid ${name} in all`, 'text-red-700']].filter(([m]) => total(m) >= 1).map(([m, label, c], i) => (
-            <tr key={label}>
-              <td colSpan={2} className={`py-1.5 px-2 font-bold text-gray-700 ${i ? '' : 'border-t-2 border-gray-300'}`}>{label}</td>
-              <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${c} ${i ? '' : 'border-t-2 border-gray-300'}`}>= {INR(total(m))}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      </div>
+      <div className="mt-2.5 text-[10.84px] tabular-nums">
+        {[[false, `${name} paid you in all`, 'text-green-700'], [true, `You paid ${name} in all`, 'text-red-700']].filter(([m]) => total(m) >= 1).map(([m, label, c]) => (
+          <p key={label} className="flex justify-between px-2 py-1">
+            <span className="font-bold text-gray-700">{label}</span>
+            <span className={`font-black ${c}`}>= {INR(total(m))}</span>
+          </p>
+        ))}
+      </div>
     </div>
   )
 }
