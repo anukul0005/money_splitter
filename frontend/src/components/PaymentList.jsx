@@ -39,7 +39,7 @@ function partsOf(p) {
 
 /** Every payment with one person, latest first, in the columns of "What
  *  makes up" above it: a bordered box each, the payment on top and what it
- *  settled ruled off underneath - each row
+ *  settled underneath - each row
  *  opening its loan, bill or group. `pays`: [{ key, at, data }], in order. */
 export default function PaymentList({ pays, name, byMe, nav }) {
   const cash = pays.filter((t) => !t.data.netted && !isSetOff(t.data))
@@ -54,7 +54,8 @@ export default function PaymentList({ pays, name, byMe, nav }) {
           {pays.map((t) => {
             const off = t.data.netted || isSetOff(t.data)
             return (
-              <table key={t.key} className="w-full table-fixed border-collapse border border-gray-300 text-[10.84px] tabular-nums">
+              <div key={t.key} className="border border-gray-300">
+              <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
                 <colgroup><col className="w-[36%]" /><col /><col className="w-[22%]" /></colgroup>
                 <tbody>
                 <tr className="align-baseline bg-white">
@@ -66,7 +67,7 @@ export default function PaymentList({ pays, name, byMe, nav }) {
                   <td className={`py-2 px-2 text-right font-black whitespace-nowrap ${off ? 'text-gray-500' : byMe(t.data) ? 'text-red-700' : 'text-green-700'}`}>{INR(t.data.amount)}</td>
                 </tr>
                 {partsOf(t.data).map((r, i) => (
-                  <tr key={i} onClick={r.to ? () => nav(r.to) : undefined} className={`${r.cls} align-top border-t border-gray-300 ${r.to ? 'cursor-pointer' : ''}`}>
+                  <tr key={i} onClick={r.to ? () => nav(r.to) : undefined} className={`${r.cls} align-top border-t-2 border-white ${r.to ? 'cursor-pointer' : ''}`}>
                     <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
                     <td className="py-1.5 px-2 text-gray-500 break-words">
                       {r.state && <b className={r.good ? 'text-green-700' : 'text-gray-700'}>{r.state}</b>}
@@ -78,6 +79,7 @@ export default function PaymentList({ pays, name, byMe, nav }) {
                 ))}
                 </tbody>
               </table>
+              </div>
             )
           })}
       </div>
