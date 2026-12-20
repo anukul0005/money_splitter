@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import HowSettled, { isSetOff } from '../components/HowSettled'
+import BalanceHistory from '../components/BalanceHistory'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getFriends, getGroups, getLoans, paymentsBetween, listUpiIdsFor, listMyUpiIds, createPaymentClaim,
@@ -16,15 +16,6 @@ import { dn } from '../utils/displayName'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
-
-/** "28 Aug 2026, 6:20 pm" — when the payment was actually entered. */
-function stamp(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
 
 /** "just now", "3 h ago", "2 days ago" */
 function ago(iso) {
@@ -266,7 +257,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
-  // One dated timeline, worked out oldest first (so each "Then:" is what was left at that point) and shown newest first -
+  // One dated timeline, worked out oldest first (so each "Then:" is what was left at that point) and shown that way (BalanceHistory) -
   // adding up to the figure on the card: each group at what its expenses
   // came to (before any payment), on the day it began; each loan on the day
   // it was taken; each payment on its day, counted once for all it did - in
@@ -306,10 +297,6 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   })
   let runningTotal = 0
   for (const t of timeline) { runningTotal = Math.round((runningTotal + t.amt) * 100) / 100; t.after = runningTotal }
-  // Where things stood after a payment, said plainly: who owes whom
-  const youOwe = (v) => `you owe ${dn(row.name)} ${INR(v)}`
-  const theyOwe = (v) => `${dn(row.name)} owes you ${INR(v)}`
-  const leftTxt = (v) => (Math.abs(v) < 0.5 ? 'square' : (v > 0) === owing ? youOwe(Math.abs(v)) : theyOwe(Math.abs(v)))
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -458,65 +445,16 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
               {cleared > 0 && <>{cleared} older group{cleared > 1 ? 's' : ''} already cleared · </>}
               <span className="font-bold text-brand-600">{history ? 'Hide' : 'Show'} payments & history</span>
-              {history && <span className="text-gray-400"> · newest first</span>}
             </button>
           )}
           {payments?.length === 0 && loanPays.length + billPays.length === 0 && (
             <p className="text-[10.84px] text-gray-400 pt-1">{payFailed ? "Couldn't load the payments just now." : `No payments recorded with ${dn(row.name)} yet.`}</p>
           )}
           {payments === null && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
-          {history && [...timeline].reverse().map((row2) => {
-            if (row2.kind === 'payment' || row2.kind === 'loanpay') {
-              const p = row2.data
-              // A plain line rather than a boxed row: money that moved, not
-              // another debt. Wraps on a narrow screen.
-              const what = p.netted || isSetOff(p) ? `Set off ${INR(p.amount)}`
-                : `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`
-              return (
-                <div key={row2.key} className="flex items-start gap-1.5 py-1 px-1 text-[10.84px] border-l-2 border-green-300 pl-2">
-                  <svg className="w-3 h-3 flex-shrink-0 mt-0.5 text-green-700" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span className="flex-1 min-w-0">
-                    <span className="block">
-                      <span className="font-bold text-green-700">{what}</span>
-                      <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
-                    </span>
-                    {p.paid_for?.length > 0 && <HowSettled p={p} />}
-                    {row2.kind === 'payment' && <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>}
-                  </span>
-                </div>
-              )
-            }
-            if (row2.kind === 'loan') {
-              const h = row2.data
-              return (
-                <div key={row2.key} className="w-full flex items-center gap-2 px-3 py-1.5 border border-orange-200 bg-orange-50">
-                  <span className="text-[0.739rem] text-gray-600 flex-1 min-w-0">
-                    <span className="block truncate">
-                      {h.overpaid ? (h.iOwe ? `Extra from ${dn(row.name)}'s payment` : 'Extra from your payment')
-                        : h.iOwe ? `You borrowed from ${dn(row.name)}` : `Lent to ${dn(row.name)}`}
-                      <span className="text-gray-400"> · {shortDate(row2.at)}</span>
-                    </span>
-                    <span className={`block text-[9.85px] ${h.left > 0.01 ? 'text-orange-700 font-semibold' : 'text-gray-400'}`}>
-                      {h.left > 0.01 ? `${INR(h.left)} of ${INR(h.principal)} still owed` : 'repaid in full'}
-                      {(h.cash > 0.01 || h.netted > 0.01) && ` · ${[h.cash > 0.01 && `${INR(h.cash)} paid back`, h.netted > 0.01 && `${INR(h.netted)} set off against groups`].filter(Boolean).join(', ')}`}
-                    </span>
-                  </span>
-                  <span className="text-[0.739rem] font-semibold text-gray-600 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
-                </div>
-              )
-            }
-            // History: grey, so it doesn't read as part of the figure.
-            return (
-              <button key={row2.key} onClick={() => nav(`/groups/${row2.data.group_id}`)}
-                className="w-full text-left flex items-center gap-2 px-3 py-1.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 transition-colors">
-                <span className="text-[0.739rem] text-gray-500 flex-1 min-w-0 truncate">{row2.data.name}
-                  {!row2.named && <span className="text-gray-400"> · {shortDate(row2.at)}</span>}</span>
-                <span className="text-[0.739rem] font-semibold text-gray-500 flex-shrink-0">{row2.amt < 0 ? '−' : '+'}{INR(Math.abs(row2.amt))}</span>
-              </button>
-            )
-          })}
+          {history && payments !== null && (
+            <BalanceHistory timeline={timeline} groupsNow={groupsNet} owing={owing} name={dn(row.name)}
+              byMe={(p) => same(p.from_member, me)} onGroup={(id) => nav(`/groups/${id}`)} />
+          )}
 
           {owedNow.length === 0 && same_.length === 0 && opposite.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
             <p className="text-[0.739rem] text-gray-400 text-center py-2">No shared groups — only Loans & bills</p>
