@@ -1,3 +1,4 @@
+import { nameDate } from '../utils/nameDate'
 import { Fragment, useEffect, useState } from 'react'
 import PaymentList from '../components/PaymentList'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -118,8 +119,8 @@ function DueBy({ emis, positive }) {
 
 /** "What makes up" as one table - what, details, amount - each row
  *  coloured by kind: groups green (owed to you) or red (you owe), loans and
- *  bills orange, groups taken off amber. + adds to the figure, − takes off. */
-function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
+ *  bills orange. + adds to the figure, − takes off. */
+function BreakdownTable({ owing, row, nav, groups, older }) {
   const sign = (plus, v) => `${plus ? '+' : '−'}${INR(Math.abs(v))}`
   const go = (it) => {
     const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
@@ -133,17 +134,16 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
   const rows = [
     ...row.loanItems.filter((it) => it.tag === 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-50', what: `Bill · ${it.label}`,
       detail: loanDetail(it), amt: sign(it.positive !== owing, it.amount), onClick: () => go(it) })),
-    ...owedNow.map(({ g, part, full }) => ({ key: `g${g.group_id}`, cls: owing ? 'bg-red-50' : 'bg-green-50', what: g.name,
-      detail: full - part >= 1 ? `${INR(part)} of ${INR(full)} still owed` : 'group', amt: sign(true, part),
+    ...groups.map((g) => ({ key: `g${g.group_id}`, cls: g.net < 0 ? 'bg-red-50' : 'bg-green-50', what: g.name,
+      detail: g.net < 0 ? `you owe ${dn(row.name)} here` : `${dn(row.name)} owes you here`, amt: sign((g.net < 0) === owing, g.net),
       onClick: () => nav(`/groups/${g.group_id}`) })),
+    ...(older.count ? [{ key: 'older', cls: 'bg-gray-50', what: `${older.count} older groups`, detail: 'see each in the running balance ›',
+      amt: sign(older.amt >= 0, older.amt), onClick: () => nav(`/friends/${encodeURIComponent(row.name)}`) }] : []),
     ...row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-100/70',
       what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
       amt: sign(it.positive !== owing, it.amount), onClick: () => go(it),
       // the EMI schedule, as on the cards: every instalment, paid ones struck through
       emis: it.emis?.length ? (it.allEmis?.length ? it.allEmis : it.emis) : null, positive: it.positive })),
-    ...takenOff.map(({ g, part, full }) => ({ key: `t${g.group_id}`, cls: 'bg-amber-50', what: g.name,
-      detail: `${owing ? `${dn(row.name)} owes you here` : `you owe ${dn(row.name)} here`}${full - part >= 1 ? ` (${INR(part)} of ${INR(full)})` : ''}`,
-      amt: sign(false, part), onClick: () => nav(`/groups/${g.group_id}`) })),
   ]
   return (
     <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
@@ -235,16 +235,17 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     }
   }, [expanded])
 
-  // What makes up the figure now: what's still owed in each group after
-  // payments (liveGroups), newest group first. A group a payment has
-  // cleared drops out, so these rows plus the loans & bills below add up
-  // to the number on the card. Payments are listed after, as history.
-  const groups = (row.liveGroups ?? row.groups).filter((g) => Math.abs(g.net) >= 1)   // paisa residue isn't a debt
-  // Oldest group first - the order a payment pays them in (settle_up.py).
-  const since = (g) => g.since || groupDates[g.group_id] || ''
-  const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
-  const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
-  const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
+  // What makes up the figure now: every group with something still open
+  // between you after payments (liveGroups), whichever way it goes, newest
+  // first - they, the loans and the bills add up to the number on the card.
+  // Past 8, the older ones are one line; each is on the person's own page.
+  const dir = owing ? -1 : 1
+  const groupDay = (g) => nameDate(g.name) || g.since || groupDates[g.group_id] || ''
+  const open = (row.liveGroups ?? row.groups).filter((g) => Math.abs(g.net) >= 1)   // paisa residue isn't a debt
+    .sort((a, b) => groupDay(b).localeCompare(groupDay(a)) || b.group_id - a.group_id)
+  const shownGroups = open.length > 8 ? open.slice(0, 6) : open
+  const groupsNet = row.net - row.loanItems.reduce((s, it) => s + (it.positive ? it.amount : -it.amount), 0)
+  const older = { count: open.length - shownGroups.length, amt: (groupsNet - shownGroups.reduce((s, g) => s + g.net, 0)) * dir }
   // Repayments recorded on a loan or a bill itself, not from the dashboard:
   // no payment stands for them, so each is a line of its own. Waits for `payments`, to count none twice.
   const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
@@ -263,33 +264,6 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const pays = [...loanPays, ...billPays,
     ...(payments || []).filter((p) => p.amount >= 0.5).map((p) => ({ key: `p${p.id}`, at: (p.date || p.recorded_at || '').slice(0, 10), data: p })),
   ].sort((a, b) => b.at.localeCompare(a.at))
-  // What the figure is made of: payments and the other-way groups clear the
-  // oldest groups first, so only the newest groups make up what's owed now -
-  // walk back from the newest until the loans/bills plus these reach the
-  // card's figure. The oldest one kept may be only partly owed.
-  const dir = owing ? -1 : 1
-  const fromLoans = row.loanItems.reduce((s, it) => s + (it.positive ? it.amount : -it.amount) * dir, 0)
-  let left = Math.max(0, Math.abs(row.net) - fromLoans)
-  const owedNow = []
-  for (const g of [...same_].reverse()) {
-    if (left < 1) break
-    const full = Math.abs(g.net)
-    const part = Math.min(full, left)
-    owedNow.push({ g, part, full })            // newest first, as shown
-    left -= part
-  }
-  // Groups pulling the other way (they owe you in groups while you owe them
-  // a loan): newest first, up to what the groups part of the figure is, shown
-  // as "−" so the rows still add up to the card.
-  const groupsNet = (row.net - row.loanItems.reduce((s, it) => s + (it.positive ? it.amount : -it.amount), 0)) * dir
-  let back = groupsNet < -1 ? -groupsNet : 0
-  const takenOff = []
-  for (const g of [...opposite].reverse()) {
-    if (back < 1) break
-    const part = Math.min(Math.abs(g.net), back)
-    takenOff.push({ g, part, full: Math.abs(g.net) })
-    back -= part
-  }
   const [history, setHistory] = useState(false)
 
 
@@ -404,7 +378,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           <p className="text-[9.85px] font-bold text-gray-400 uppercase tracking-widest">
             What makes up {INR(Math.abs(row.net))}
           </p>
-          <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
+          <BreakdownTable owing={owing} row={row} nav={nav} groups={shownGroups} older={older} />
 
           {pays.length > 0 && payments !== null && (
             <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] pt-2 font-bold text-brand-600">
@@ -419,7 +393,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
             <PaymentList pays={pays} name={dn(row.name)} person={row.name} byMe={(p) => same(p.from_member, me)} nav={nav} />
           )}
 
-          {owedNow.length === 0 && same_.length === 0 && opposite.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
+          {open.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
             <p className="text-[0.739rem] text-gray-400 text-center py-2">No shared groups — only Loans & bills</p>
           )}
         </div>
