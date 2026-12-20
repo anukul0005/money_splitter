@@ -188,7 +188,11 @@ def _bill_out(bill: RecurringBill) -> dict:
         "charges": [
             {"id": c.id, "period": c.period, "member": c.member, "share": c.share,
              "paid": c.paid, "paid_on": c.paid_on, "due": c.due,
-             "paid_so_far": round(c.share - c.due, 2) if not c.paid else c.share}
+             "paid_so_far": round(c.share - c.due, 2) if not c.paid else c.share,
+             # each payment towards it; one ticked paid by hand is a single payment of the share
+             "payments": [{"id": f"cp{p.id}", "amount": p.amount, "date": p.date, "ref": p.settlement_ref}
+                          for p in c.payments]
+             or ([{"id": f"c{c.id}", "amount": c.share, "date": c.paid_on, "ref": c.settlement_ref}] if c.paid else [])}
             for c in sorted(bill.charges, key=lambda c: (c.period, c.member), reverse=True)
         ],
     }

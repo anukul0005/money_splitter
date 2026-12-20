@@ -76,6 +76,8 @@ def payments_between(b: str, db: Session = Depends(get_db),
         "note": p.note,
         "recorded_at": p.created_at.isoformat() if p.created_at else None,
         "ref": None, "in_groups": p.amount,
+        "paid_for": [{"kind": "group", "id": p.group_id, "title": groups.get(p.group_id, ""),
+                      "amount": p.amount, "set_off": False}],
     } for p in single]
     leads = {ref: min((p for p in ps if p.settlement_amount is not None), key=lambda p: p.id, default=None)
              for ref, ps in pieces.items()}

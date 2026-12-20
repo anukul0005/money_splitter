@@ -199,6 +199,10 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
 
 /** What one payment paid, a bold point each: loans (cleared, or what was left
  *  right after it), bill shares, groups, and any extra - adding up to it. */
+const paidNet = (p) => (p.paid_for || []).reduce((s, x) => s + (x.set_off ? -x.amount : x.amount), 0)
+// One debt cancelled against another, no money moved: its two sides come to nothing
+const isSetOff = (p) => (p.paid_for || []).some((x) => x.set_off) && Math.abs(paidNet(p)) < 1
+
 function HowSettled({ p }) {
   const month = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
   const point = (x) => {
@@ -217,10 +221,10 @@ function HowSettled({ p }) {
     if (x.kind === 'extra') return { what: 'Extra', state: 'more than was owed, now a loan' }
     return { what: x.title, state: 'group' }
   }
-  const gap = p.amount - p.paid_for.reduce((s, x) => s + (x.set_off ? -x.amount : x.amount), 0)
+  const gap = isSetOff(p) ? 0 : p.amount - paidNet(p)
   return (
     <span className="block my-1">
-      <span className="block text-gray-500">How this {INR(p.amount)} settled:</span>
+      <span className="block text-gray-500">{isSetOff(p) ? 'Cancelled against each other, no money moved:' : `How this ${INR(p.amount)} settled:`}</span>
       {p.paid_for.map((x, i) => {
         const { what, state, done, more } = point(x)
         return (
@@ -242,6 +246,7 @@ function HowSettled({ p }) {
 
 function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastNudge, onNudged }) {
   const [payments, setPayments] = useState(null)
+  const [payFailed, setPayFailed] = useState(false)
 
   // The bell: a "settle up" reminder by email + app push. A confirm step
   // first - it reaches a real person - then the server works out the
@@ -293,7 +298,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
       // a side of.
       paymentsBetween(me, row.name)
         .then((r) => setPayments(r.data.filter((p) => same(p.from_member, me) || same(p.to_member, me))))
-        .catch(() => setPayments([]))
+        .catch(() => { setPayFailed(true); setPayments([]) })
     }
   }, [expanded])
 
@@ -317,8 +322,22 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   // direction: + adds to the figure, − takes off.
   const debtor = owing ? me : row.name
   const histGroups = (row.groups || []).filter((g) => Math.abs(g.net) >= 1)
-  const loanName = (h) => `${h.overpaid ? 'extra from a payment' : h.iOwe ? 'loan you took' : 'loan to them'} on ${shortDate((h.date || '').slice(0, 10))}`
+  // Repayments recorded on a loan or a bill itself, not from the dashboard:
+  // no payment above stands for them, so each is a line of its own. They
+  // change nothing in groups (amt 0). Waits for `payments`, to count none twice.
+  const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
+  const own = (x) => payments !== null && !(x.ref && payRefs.has(x.ref)) && x.amount >= 0.5
+  const who = (iOwe) => ({ from_member: iOwe ? me : row.name, to_member: iOwe ? row.name : me })
+  const loanPays = (row.loanHistory || []).flatMap((h) => {
+    const last = Math.max(0, ...h.payments.map((lp) => lp.id))
+    return h.payments.filter(own).map((lp) => ({ kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), amt: 0,
+      data: { ...lp, ...who(h.iOwe), what: h.overpaid ? `Extra from a payment on ${shortDate((h.date || '').slice(0, 10))}` : `Loan of ${shortDate((h.date || '').slice(0, 10))}`,
+              done: h.left < 0.01 && lp.id === last } }))
+  })
+  const billPays = (row.billPays || []).filter(own).map((bp) => ({ kind: 'loanpay', key: `b${bp.id}`, at: (bp.date || '').slice(0, 10), amt: 0,
+    data: { ...bp, ...who(bp.iOwe), what: `${bp.title}, ${shortDate(`${bp.period}-01`).replace(/^\S+ /, '')}`, done: bp.share - bp.amount < 1 } }))
   const timeline = [
+    ...loanPays, ...billPays,
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: nameDate(g.name) || since(g), named: !!nameDate(g.name), data: g,
                                 amt: g.net * (owing ? -1 : 1) })),
     ...(payments || []).map((p) => {
@@ -481,22 +500,24 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           </p>
           <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
 
-          {(cleared > 0 || opposite.length > 0 || payments?.length > 0) && (
+          {payments !== null && (timeline.length > 0 || cleared > 0) && (
             <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
               {cleared > 0 && <>{cleared} older group{cleared > 1 ? 's' : ''} already cleared · </>}
               <span className="font-bold text-brand-600">{history ? 'Hide' : 'Show'} payments & history</span>
-              {history && <span className="text-gray-400"> · groups only, newest first</span>}
+              {history && <span className="text-gray-400"> · newest first</span>}
             </button>
           )}
-          {payments === null && history && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
+          {payments?.length === 0 && loanPays.length + billPays.length === 0 && (
+            <p className="text-[10.84px] text-gray-400 pt-1">{payFailed ? "Couldn't load the payments just now." : `No payments recorded with ${dn(row.name)} yet.`}</p>
+          )}
+          {payments === null && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
           {history && [...timeline].reverse().map((row2) => {
             if (row2.kind === 'payment' || row2.kind === 'loanpay') {
               const p = row2.data
               // A plain line rather than a boxed row: money that moved, not
               // another debt. Wraps on a narrow screen.
-              const what = row2.kind === 'payment'
-                ? `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`
-                : `${p.netted ? 'Loan set off' : 'Loan repaid'} ${INR(p.amount)}`
+              const what = p.netted || isSetOff(p) ? `Set off ${INR(p.amount)}`
+                : `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`
               return (
                 <div key={row2.key} className="flex items-start gap-1.5 py-1 px-1 text-[10.84px] border-l-2 border-green-300 pl-2">
                   <svg className="w-3 h-3 flex-shrink-0 mt-0.5 text-green-700" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
@@ -508,8 +529,14 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                       <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
                     </span>
                     {row2.kind === 'payment' && p.paid_for?.length > 0 && <HowSettled p={p} />}
-                    {row2.kind === 'loanpay' && <span className="block text-gray-500">On the {loanName(p.h)}</span>}
-                    <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>
+                    {row2.kind === 'loanpay' && (
+                      <span className="flex items-start gap-1.5 mt-0.5">
+                        <span className="text-gray-700 font-bold">•</span>
+                        <span className="min-w-0 break-words"><b className="text-gray-800">{p.what}</b>
+                          <b className={p.done ? 'text-green-700' : 'text-gray-500'}> · {p.done ? 'cleared' : 'part paid'}</b></span>
+                      </span>
+                    )}
+                    {row2.kind === 'payment' && <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>}
                   </span>
                 </div>
               )

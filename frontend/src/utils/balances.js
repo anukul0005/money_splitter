@@ -80,6 +80,17 @@ export function loanContributions(loansData, me) {
   }
 
   for (const b of loansData?.bills ?? []) {
+    // Bill shares already paid, between me and the other person - history
+    for (const c of b.charges) {
+      const iOwe = same(c.member, me)
+      if (iOwe === same(b.payer, me)) continue          // neither of us, or my own share of my bill
+      const other = iOwe ? b.payer : c.member
+      const k = key(other)
+      const row0 = byPerson[k] || { name: other, net: 0, items: [] }
+      row0.billPays = [...(row0.billPays || []), ...(c.payments || []).map((p) => ({
+        ...p, iOwe, bill: b.id, title: b.title, period: c.period, share: c.share }))]
+      byPerson[k] = row0
+    }
     const item = (open, positive) => {
       const due = open.reduce((s, c) => s + (c.due ?? c.share), 0)
       return [due, { key: `bill${b.id}`, tag: 'Bill', label: b.title, amount: due, positive,
@@ -115,6 +126,7 @@ export function combinedBalances(friends, loansData, me) {
     row.net += l.net
     row.loanItems = l.items
     row.loanHistory = l.history || []
+    row.billPays = l.billPays || []
     rows[k] = row
   }
   return Object.values(rows)
