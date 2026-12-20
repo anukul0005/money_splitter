@@ -1,26 +1,17 @@
 import { useEffect, useState } from 'react'
-import HowSettled from '../components/HowSettled'
+import GroupsTable from '../components/GroupsTable'
+import { isSetOff } from '../components/HowSettled'
+import { nameDate } from '../utils/nameDate'
+import { paymentTitle } from '../utils/paymentTitle'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getGroups, getFriends, paymentsBetween } from '../api'
 import RecordPaymentModal from '../components/RecordPaymentModal'
-import GroupCard from '../components/GroupCard'
 import LoadingSpinner from '../components/LoadingSpinner'
 import { useUser } from '../UserContext'
 import { isSettled } from '../utils/money'
-import { dn } from '../utils/displayName'
+import { dn, dnList } from '../utils/displayName'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
-
-/** "28 Aug 2026, 6:20 pm" — when the payment was actually entered. */
-function stamp(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric',
-    hour: 'numeric', minute: '2-digit', hour12: true,
-  })
-}
 
 /** A payment can be corrected from here for a month after it was recorded. */
 function editable(p) {
@@ -38,9 +29,9 @@ export default function FriendDetail() {
 
   const [groups,  setGroups]  = useState([])
   const [net,     setNet]     = useState(0)
-  // group_id -> what that group contributes to the balance with this friend
+  // group_id -> what that group's expenses came to with this friend, and when it began
   const [byGroup, setByGroup] = useState({})
-  const [payments, setPayments] = useState([])
+  const [payments, setPayments] = useState(null)       // null: not in yet, or couldn't be read
   const [payOpen, setPayOpen]   = useState(false)
   const [editingPayment, setEditingPayment] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -56,14 +47,14 @@ export default function FriendDetail() {
         const match = f.data.find((x) => x.name.toLowerCase() === friendName.toLowerCase())
         setNet(match?.net ?? 0)
         setByGroup(
-          Object.fromEntries((match?.groups ?? []).map((x) => [x.group_id, x.net]))
+          Object.fromEntries((match?.groups ?? []).map((x) => [x.group_id, x]))
         )
       })
       .finally(() => setLoading(false))
     if (user?.name) {
       paymentsBetween(user.name, friendName)
         .then((r) => setPayments(r.data))
-        .catch(() => setPayments([]))
+        .catch(() => setPayments(null))
     }
   }
 
@@ -76,17 +67,37 @@ export default function FriendDetail() {
     (g.member_names ?? []).some((n) => n.toLowerCase() === friendName.toLowerCase())
   )
 
-  // One timeline: the date-named groups, with each payment slotted in at the
-  // point it was recorded, rather than a separate payments list at the bottom.
-  const timeline = [
-    ...shared.map((g) => ({
-      kind: 'group', key: `g${g.id}`, at: g.last_activity || '', data: g,
-    })),
-    ...payments.map((p) => ({
-      kind: 'payment', key: `p${p.id}`,
-      at: (p.recorded_at || p.date || '').slice(0, 10), data: p,
-    })),
-  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  // One statement, oldest first: each group at what its expenses came to
+  // between the two, on its day, and each payment for the part of it that
+  // went on groups. + they owe me, − I owe them.
+  const is = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
+  const name = dn(friendName)
+  const rows = [
+    ...shared.map((g) => {
+      const named = nameDate(g.name)
+      return {
+        key: `g${g.id}`, order: 0, amt: byGroup[g.id]?.net ?? 0,
+        at: named || (byGroup[g.id]?.since || g.last_activity || '').slice(0, 10),
+        label: named ? null : g.name,
+        small: `${INR(g.total_amount)} spent · ${dnList(g.member_names.filter((n) => !is(n, user?.name))).join(', ')}`,
+        onClick: () => nav(`/groups/${g.id}`),
+      }
+    }),
+    ...(payments || []).filter((p) => p.amount >= 0.5).map((p) => {
+      const mine = is(p.from_member, user?.name)
+      const between = mine || is(p.to_member, user?.name)
+      const part = p.in_groups ?? p.amount
+      const all = Math.abs(Math.abs(part) - p.amount) < 1
+      return {
+        key: `p${p.id}`, order: 1, pay: true, at: (p.date || p.recorded_at || '').slice(0, 10),
+        amt: between ? (mine ? part : -part) : null,
+        label: between ? paymentTitle(p, name, mine) : `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`,
+        small: !between ? p.group_name : all || isSetOff(p) ? null
+          : Math.abs(part) < 0.5 ? 'all of it on loans & bills' : `${INR(Math.abs(part))} on groups, the rest on loans & bills`,
+        pencil: editable(p), onClick: editable(p) ? () => setEditingPayment(p) : undefined,
+      }
+    }),
+  ].sort((a, b) => a.at.localeCompare(b.at) || a.order - b.order)
 
   const settled = isSettled(net)
   const owes = net < 0
@@ -106,51 +117,16 @@ export default function FriendDetail() {
             Record
           </button>
         </div>
-        <h1 className="text-xl font-black tracking-tight">{dn(friendName)}</h1>
+        <h1 className="text-xl font-black tracking-tight">{name}</h1>
         <p className={`text-sm font-bold mt-1 ${settled ? 'text-gray-400' : owes ? 'text-red-500' : 'text-green-600'}`}>
           {settled ? 'Settled up' : owes ? `You owe ${INR(Math.abs(net))}` : `Owes you ${INR(net)}`}
         </p>
-        <p className="text-xs text-gray-400 mt-0.5">{shared.length} shared group{shared.length !== 1 ? 's' : ''}</p>
+        <p className="text-xs text-gray-400 mt-0.5">in {shared.length} shared group{shared.length !== 1 ? 's' : ''}</p>
       </div>
 
       <div className="px-5 mt-4 space-y-3">
-        {timeline.map((row) =>
-          row.kind === 'group' ? (
-            <GroupCard
-              key={row.key}
-              group={row.data}
-              friendBalance={{ net: byGroup[row.data.id] ?? 0 }}
-            />
-          ) : (
-            /* A settlement, sitting between the groups at the time it happened.
-               For a month, tap it to correct an amount, a date or who paid whom. */
-            <div key={row.key}>
-            <button
-              onClick={() => setEditingPayment(row.data)}
-              disabled={!editable(row.data)}
-              title={editable(row.data) ? 'Edit this payment' : undefined}
-              className="w-full flex items-center gap-2 py-0.5 group"
-            >
-              <span className="h-px flex-1 bg-green-200" />
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-green-700 whitespace-nowrap group-hover:text-green-800">
-                <svg className="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-                {row.data.from_member} paid {row.data.to_member} {INR(row.data.amount)}
-                <span className="font-normal text-gray-400">· {stamp(row.data.recorded_at)}</span>
-                {editable(row.data) && (
-                <svg className="w-2.5 h-2.5 text-gray-300 group-hover:text-gray-500" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                </svg>
-                )}
-              </span>
-              <span className="h-px flex-1 bg-green-200" />
-            </button>
-            {row.data.paid_for?.length > 0 && <div className="text-[10.84px] px-3"><HowSettled p={row.data} /></div>}
-            </div>
-          )
-        )}
-        {timeline.length === 0 && (
+        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Groups, from the start</p>
+        {rows.length > 0 ? <GroupsTable rows={rows} now={payments ? net : null} name={name} /> : (
           <div className="text-center py-16 text-gray-400">
             <p className="text-sm">No shared groups</p>
           </div>

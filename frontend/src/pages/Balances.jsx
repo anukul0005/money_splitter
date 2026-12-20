@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import BalanceHistory from '../components/BalanceHistory'
+import PaymentList from '../components/PaymentList'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getFriends, getGroups, getLoans, paymentsBetween, listUpiIdsFor, listMyUpiIds, createPaymentClaim,
@@ -31,18 +31,6 @@ const shortDate = (iso) => {
   const d = iso ? new Date(`${iso}T00:00:00`) : null
   return d && !Number.isNaN(d.getTime())
     ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : iso || ''
-}
-
-/** A group named for its day ("27 oct 26", "05 Jun 26", "17 November 2026")
- *  as "2026-10-27"; null for any other name. Such a group sits in the
- *  history on that day - the day people know it by. */
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-function nameDate(name) {
-  const m = /^\s*(\d{1,2})\s+([a-z]{3})[a-z]*\.?\s+(\d{2}|\d{4})\s*$/i.exec(name || '')
-  const mon = m && MONTHS.indexOf(m[2].toLowerCase())
-  if (!m || mon < 0) return null
-  const y = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3])
-  return `${y}-${String(mon + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`
 }
 
 /** 1st, 2nd, 3rd, 23rd */
@@ -257,46 +245,24 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const byDate = (a, b) => (since(a) > since(b) ? 1 : -1)
   const same_ = groups.filter((g) => (owing ? g.net < 0 : g.net > 0)).sort(byDate)
   const opposite = groups.filter((g) => (owing ? g.net > 0 : g.net < 0)).sort(byDate)
-  // One dated timeline, worked out oldest first (so each "Then:" is what was left at that point) and shown that way (BalanceHistory) -
-  // adding up to the figure on the card: each group at what its expenses
-  // came to (before any payment), on the day it began; each loan on the day
-  // it was taken; each payment on its day, counted once for all it did - in
-  // groups (in_groups) and on loans (its loan repayments share its ref);
-  // loan repayments of their own (by hand, set off loan against loan) on
-  // their day. After each payment, what was left. Amounts are in the card's
-  // direction: + adds to the figure, − takes off.
-  const debtor = owing ? me : row.name
-  const histGroups = (row.groups || []).filter((g) => Math.abs(g.net) >= 1)
   // Repayments recorded on a loan or a bill itself, not from the dashboard:
-  // no payment above stands for them, so each is a line of its own. They
-  // change nothing in groups (amt 0). Waits for `payments`, to count none twice.
+  // no payment stands for them, so each is a line of its own. Waits for `payments`, to count none twice.
   const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const own = (x) => payments !== null && !(x.ref && payRefs.has(x.ref)) && x.amount >= 0.5
   const who = (iOwe) => ({ from_member: iOwe ? me : row.name, to_member: iOwe ? row.name : me })
   const loanPays = (row.loanHistory || []).flatMap((h) => h.payments.filter(own).map((lp) => ({
-    kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), amt: 0,
+    key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10),
     data: { ...lp, ...who(h.iOwe), paid_for: [{ kind: 'loan', id: h.id, date: h.date, note: h.note, amount: lp.amount,
                                                left: lp.left, emis: lp.emis, set_off: false }] } })))
   const billPays = (row.billPays || []).filter(own).map((bp) => ({
-    kind: 'loanpay', key: `b${bp.id}`, at: (bp.date || '').slice(0, 10), amt: 0,
+    key: `b${bp.id}`, at: (bp.date || '').slice(0, 10),
     data: { ...bp, ...who(bp.iOwe), paid_for: [{ kind: 'bill', id: bp.bill, title: bp.title, period: bp.period,
                                                 amount: bp.amount, share: bp.share, set_off: false }] } }))
-  const timeline = [
-    ...loanPays, ...billPays,
-    ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: nameDate(g.name) || since(g), named: !!nameDate(g.name), data: g,
-                                amt: g.net * (owing ? -1 : 1) })),
-    ...(payments || []).map((p) => {
-      const g = p.in_groups ?? p.amount
-      const amt = same(p.from_member, debtor) ? -g : g      // groups only: loans are above, not here
-      return { kind: 'payment', key: `p${p.id}`, at: (p.date || p.recorded_at || '').slice(0, 10), data: p, amt }
-    }).filter((t) => t.data.amount >= 0.5),
-  ].sort((a, b) => {
-    if (a.at !== b.at) return a.at < b.at ? -1 : 1
-    const order = { group: 0, loan: 1, loanpay: 2, payment: 3 }
-    return order[a.kind] - order[b.kind]
-  })
-  let runningTotal = 0
-  for (const t of timeline) { runningTotal = Math.round((runningTotal + t.amt) * 100) / 100; t.after = runningTotal }
+  // Every payment with them, latest first. How the groups went from the start
+  // is on their own page (the name opens it).
+  const pays = [...loanPays, ...billPays,
+    ...(payments || []).filter((p) => p.amount >= 0.5).map((p) => ({ key: `p${p.id}`, at: (p.date || p.recorded_at || '').slice(0, 10), data: p })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
   // What the figure is made of: payments and the other-way groups clear the
   // oldest groups first, so only the newest groups make up what's owed now -
   // walk back from the newest until the loans/bills plus these reach the
@@ -312,7 +278,6 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
     owedNow.push({ g, part, full })            // newest first, as shown
     left -= part
   }
-  const cleared = same_.length - owedNow.length
   // Groups pulling the other way (they owe you in groups while you owe them
   // a loan): newest first, up to what the groups part of the figure is, shown
   // as "−" so the rows still add up to the card.
@@ -441,19 +406,17 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           </p>
           <BreakdownTable owing={owing} row={row} nav={nav} owedNow={owedNow} takenOff={takenOff} />
 
-          {payments !== null && (timeline.length > 0 || cleared > 0) && (
-            <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] text-gray-500 pt-2">
-              {cleared > 0 && <>{cleared} older group{cleared > 1 ? 's' : ''} already cleared · </>}
-              <span className="font-bold text-brand-600">{history ? 'Hide' : 'Show'} payments & history</span>
+          {pays.length > 0 && payments !== null && (
+            <button onClick={() => setHistory((h) => !h)} className="w-full text-left text-[10.84px] pt-2 font-bold text-brand-600">
+              {history ? 'Hide' : 'Show'} payments
             </button>
           )}
-          {payments?.length === 0 && loanPays.length + billPays.length === 0 && (
+          {payments !== null && (payFailed || !pays.length) && (
             <p className="text-[10.84px] text-gray-400 pt-1">{payFailed ? "Couldn't load the payments just now." : `No payments recorded with ${dn(row.name)} yet.`}</p>
           )}
           {payments === null && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
-          {history && payments !== null && (
-            <BalanceHistory timeline={timeline} groupsNow={groupsNet} owing={owing} name={dn(row.name)}
-              byMe={(p) => same(p.from_member, me)} onGroup={(id) => nav(`/groups/${id}`)} />
+          {history && payments !== null && pays.length > 0 && (
+            <PaymentList pays={pays} name={dn(row.name)} byMe={(p) => same(p.from_member, me)} />
           )}
 
           {owedNow.length === 0 && same_.length === 0 && opposite.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
