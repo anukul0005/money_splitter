@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
+import HowSettled, { isSetOff } from '../components/HowSettled'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getFriends, getGroups, getLoans, paymentsBetween, listUpiIdsFor, listMyUpiIds, createPaymentClaim,
@@ -197,53 +198,6 @@ function BreakdownTable({ owing, row, nav, owedNow, takenOff }) {
   )
 }
 
-/** What one payment paid, a bold point each: loans (cleared, or what was left
- *  right after it), bill shares, groups, and any extra - adding up to it. */
-const paidNet = (p) => (p.paid_for || []).reduce((s, x) => s + (x.set_off ? -x.amount : x.amount), 0)
-// One debt cancelled against another, no money moved: its two sides come to nothing
-const isSetOff = (p) => (p.paid_for || []).some((x) => x.set_off) && Math.abs(paidNet(p)) < 1
-
-function HowSettled({ p }) {
-  const month = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })
-  const point = (x) => {
-    if (x.kind === 'loan') {
-      const done = x.left != null && x.left < 1
-      return {
-        what: `Loan of ${shortDate((x.date || '').slice(0, 10))}`,
-        state: done ? 'cleared' : x.left == null ? 'part paid' : `part paid, ${INR(x.left)} left`, done,
-        more: [x.note, !done && x.emis?.length > 0 && `EMI${x.emis.length > 1 ? 's' : ''} of ${x.emis.map(shortDate).join(', ')} cleared`].filter(Boolean).join(' · '),
-      }
-    }
-    if (x.kind === 'bill') {
-      const done = x.share - x.amount < 1
-      return { what: `${x.title}, ${month(x.period)}`, state: done ? 'bill share cleared' : `towards a ${INR(x.share)} bill share`, done }
-    }
-    if (x.kind === 'extra') return { what: 'Extra', state: 'more than was owed, now a loan' }
-    return { what: x.title, state: 'group' }
-  }
-  const gap = isSetOff(p) ? 0 : p.amount - paidNet(p)
-  return (
-    <span className="block my-1">
-      <span className="block text-gray-500">{isSetOff(p) ? 'Cancelled against each other, no money moved:' : `How this ${INR(p.amount)} settled:`}</span>
-      {p.paid_for.map((x, i) => {
-        const { what, state, done, more } = point(x)
-        return (
-          <span key={i} className="flex items-start gap-1.5 mt-0.5">
-            <span className="text-gray-700 font-bold">•</span>
-            <span className="flex-1 min-w-0 break-words">
-              <b className="text-gray-800">{what}</b>
-              <b className={done && !x.set_off ? 'text-green-700' : 'text-gray-500'}> · {x.set_off ? 'set off' : state}</b>
-              {more && <span className="block text-gray-400">{more}</span>}
-            </span>
-            <b className="text-gray-800 tabular-nums whitespace-nowrap">{x.set_off ? '−' : ''}{INR(x.amount)}</b>
-          </span>
-        )
-      })}
-      {Math.abs(gap) >= 1 && <span className="block mt-0.5 text-gray-400">{INR(Math.abs(gap))} was on something since changed or deleted</span>}
-    </span>
-  )
-}
-
 function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastNudge, onNudged }) {
   const [payments, setPayments] = useState(null)
   const [payFailed, setPayFailed] = useState(false)
@@ -328,14 +282,14 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
   const payRefs = new Set((payments || []).map((p) => p.ref).filter(Boolean))
   const own = (x) => payments !== null && !(x.ref && payRefs.has(x.ref)) && x.amount >= 0.5
   const who = (iOwe) => ({ from_member: iOwe ? me : row.name, to_member: iOwe ? row.name : me })
-  const loanPays = (row.loanHistory || []).flatMap((h) => {
-    const last = Math.max(0, ...h.payments.map((lp) => lp.id))
-    return h.payments.filter(own).map((lp) => ({ kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), amt: 0,
-      data: { ...lp, ...who(h.iOwe), what: h.overpaid ? `Extra from a payment on ${shortDate((h.date || '').slice(0, 10))}` : `Loan of ${shortDate((h.date || '').slice(0, 10))}`,
-              done: h.left < 0.01 && lp.id === last } }))
-  })
-  const billPays = (row.billPays || []).filter(own).map((bp) => ({ kind: 'loanpay', key: `b${bp.id}`, at: (bp.date || '').slice(0, 10), amt: 0,
-    data: { ...bp, ...who(bp.iOwe), what: `${bp.title}, ${shortDate(`${bp.period}-01`).replace(/^\S+ /, '')}`, done: bp.share - bp.amount < 1 } }))
+  const loanPays = (row.loanHistory || []).flatMap((h) => h.payments.filter(own).map((lp) => ({
+    kind: 'loanpay', key: `lp${lp.id}`, at: (lp.date || '').slice(0, 10), amt: 0,
+    data: { ...lp, ...who(h.iOwe), paid_for: [{ kind: 'loan', id: h.id, date: h.date, note: h.note, amount: lp.amount,
+                                               left: lp.left, emis: lp.emis, set_off: false }] } })))
+  const billPays = (row.billPays || []).filter(own).map((bp) => ({
+    kind: 'loanpay', key: `b${bp.id}`, at: (bp.date || '').slice(0, 10), amt: 0,
+    data: { ...bp, ...who(bp.iOwe), paid_for: [{ kind: 'bill', id: bp.bill, title: bp.title, period: bp.period,
+                                                amount: bp.amount, share: bp.share, set_off: false }] } }))
   const timeline = [
     ...loanPays, ...billPays,
     ...histGroups.map((g) => ({ kind: 'group', key: `g${g.group_id}`, at: nameDate(g.name) || since(g), named: !!nameDate(g.name), data: g,
@@ -528,14 +482,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
                       <span className="font-bold text-green-700">{what}</span>
                       <span className="text-gray-400"> · {stamp(p.date || p.recorded_at)}</span>
                     </span>
-                    {row2.kind === 'payment' && p.paid_for?.length > 0 && <HowSettled p={p} />}
-                    {row2.kind === 'loanpay' && (
-                      <span className="flex items-start gap-1.5 mt-0.5">
-                        <span className="text-gray-700 font-bold">•</span>
-                        <span className="min-w-0 break-words"><b className="text-gray-800">{p.what}</b>
-                          <b className={p.done ? 'text-green-700' : 'text-gray-500'}> · {p.done ? 'cleared' : 'part paid'}</b></span>
-                      </span>
-                    )}
+                    {p.paid_for?.length > 0 && <HowSettled p={p} />}
                     {row2.kind === 'payment' && <span className="block text-gray-500">Then, in groups: <b className="text-gray-700">{leftTxt(row2.after)}</b></span>}
                   </span>
                 </div>

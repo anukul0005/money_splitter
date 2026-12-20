@@ -272,21 +272,29 @@ def describe(db, ref: str) -> str:
     return ", ".join(parts)
 
 
-def _loan_then(loan: Loan, upto: LoanPayment | None, ref: str, day: str) -> dict | None:
-    """The loan as it stood on `day`, with the payments made before this
-    settlement's (upto None) or through its last one. None when it can't be
-    told: its balance was set by hand on a later date."""
+def _loan_at(loan: Loan, day: str, keep) -> dict | None:
+    """The loan as it stood on `day` with only the payments keep() accepts.
+    None when it can't be told: its balance was set by hand on a later date."""
     from types import SimpleNamespace
     from loan_calc import emi_plan, outstanding
     if any((x.get("opening_date") or "") >= day for x in emi_plan(loan)):
         return None
-    mine = [p for p in loan.payments if p.settlement_ref == ref]
-    edge = (upto or min(mine, key=lambda p: p.id)).id
-    kept = [p for p in loan.payments if (p.date or "")[:10] < day
-            or ((p.date or "")[:10] == day and (p.id <= edge if upto else p.id < edge))]
     snap = SimpleNamespace(principal=loan.principal, has_interest=loan.has_interest, rate_pct=loan.rate_pct,
-                           due_date=loan.due_date, emi_plan=loan.emi_plan, payments=kept)
+                           due_date=loan.due_date, emi_plan=loan.emi_plan, payments=[p for p in loan.payments if keep(p)])
     return outstanding(snap, _date.fromisoformat(day))
+
+
+def loan_effect(loan: Loan, pays: list[LoanPayment]) -> dict:
+    """What these payments (one transfer's) did to the loan: what was left
+    on it right after them, and the EMIs they finished."""
+    ids = {p.id for p in pays}
+    last = max(pays, key=lambda p: p.id)
+    day = (last.date or "")[:10]
+    upto = lambda p: ((p.date or "")[:10], p.id) <= (day, last.id)      # noqa: E731
+    now, was = _loan_at(loan, day, upto), _loan_at(loan, day, lambda p: upto(p) and p.id not in ids)
+    emis = [a["date"] for b, a in zip(was["installments"], now["installments"])
+            if a["paid"] and not b["paid"]] if now and was else []
+    return {"left": now["total_due"] if now else None, "emis": emis}
 
 
 def breakdown(db, leads: list[Payment]) -> dict[str, list[dict]]:
@@ -305,14 +313,10 @@ def breakdown(db, leads: list[Payment]) -> dict[str, list[dict]]:
     for lp in db.query(LoanPayment).filter(LoanPayment.settlement_ref.in_(refs)).all():
         loans.setdefault((lp.settlement_ref, lp.loan_id), []).append(lp)
     for (ref, _), lps in loans.items():
-        loan, last = lps[0].loan, max(lps, key=lambda p: p.id)
-        day = (last.date or "")[:10]
-        now, was = _loan_then(loan, last, ref, day), _loan_then(loan, None, ref, day)
-        emis = [a["date"] for b, a in zip(was["installments"], now["installments"])
-                if a["paid"] and not b["paid"]] if now and was else []
+        loan = lps[0].loan
         out[ref].append({"kind": "loan", "id": loan.id, "date": loan.start_date, "note": loan.note,
                          "amount": round(sum(p.amount for p in lps), 2), "principal": loan.principal,
-                         "left": now["total_due"] if now else None, "emis": emis,
+                         **loan_effect(loan, lps),
                          "set_off": _same(loan.lender, by_ref[ref].from_member)})
 
     bills: dict[tuple[str, int], list] = {}        # (ref, charge) -> [charge, amount]

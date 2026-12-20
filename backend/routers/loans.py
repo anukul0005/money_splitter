@@ -165,6 +165,7 @@ def _netted(loan: Loan, ref: str | None) -> bool:
 
 
 def _loan_out(loan: Loan) -> dict:
+    from settle_up import loan_effect
     o = outstanding(loan)
     return {
         "id": loan.id, "lender": loan.lender, "borrower": loan.borrower,
@@ -176,7 +177,7 @@ def _loan_out(loan: Loan) -> dict:
         "paid": o["total_due"] <= 0.01,
         "payments": [{"id": p.id, "amount": p.amount, "date": p.date, "ref": p.settlement_ref,
                       "set_off": (p.settlement_ref or "").startswith("setoff:"),
-                      "netted": _netted(loan, p.settlement_ref)} for p in loan.payments],
+                      "netted": _netted(loan, p.settlement_ref), **loan_effect(loan, [p])} for p in loan.payments],
     }
 
 

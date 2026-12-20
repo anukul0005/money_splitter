@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import HowSettled from '../components/HowSettled'
 import { useParams, useNavigate } from 'react-router-dom'
 import { getGroups, getFriends, paymentsBetween } from '../api'
 import RecordPaymentModal from '../components/RecordPaymentModal'
@@ -115,8 +116,8 @@ export default function FriendDetail() {
           ) : (
             /* A settlement, sitting between the groups at the time it happened.
                Tap it to correct an amount, a date or who paid whom. */
+            <div key={row.key}>
             <button
-              key={row.key}
               onClick={() => setEditingPayment(row.data)}
               title="Edit this payment"
               className="w-full flex items-center gap-2 py-0.5 group"
@@ -134,6 +135,8 @@ export default function FriendDetail() {
               </span>
               <span className="h-px flex-1 bg-green-200" />
             </button>
+            {row.data.paid_for?.length > 0 && <div className="text-[10.84px] px-3"><HowSettled p={row.data} /></div>}
+            </div>
           )
         )}
         {timeline.length === 0 && (
