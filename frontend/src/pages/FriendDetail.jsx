@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import GroupsTable from '../components/GroupsTable'
 import { nameDate } from '../utils/nameDate'
-import { isSetOff, paymentTitle } from '../utils/paymentTitle'
-import { useParams, useNavigate } from 'react-router-dom'
+import { day, isSetOff, paymentTitle } from '../utils/paymentTitle'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { getGroups, getFriends, paymentsBetween } from '../api'
 import RecordPaymentModal from '../components/RecordPaymentModal'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -25,6 +25,8 @@ export default function FriendDetail() {
   const friendName = decodeURIComponent(rawName)
   const nav = useNavigate()
   const user = useUser()
+  // ?payment=12 - from Balances: that payment is scrolled to, its groups marked
+  const [params] = useSearchParams()
 
   const [groups,  setGroups]  = useState([])
   const [net,     setNet]     = useState(0)
@@ -71,6 +73,11 @@ export default function FriendDetail() {
   // went on groups. + they owe me, − I owe them.
   const is = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
   const name = dn(friendName)
+  const focus = (payments || []).find((p) => String(p.id) === params.get('payment'))
+  const did = {}                                  // group_id -> what the payment arrived at did there
+  for (const x of focus?.paid_for || []) {
+    if (x.kind === 'group') did[x.id] = (did[x.id] || 0) + (x.set_off ? -x.amount : x.amount)
+  }
   const rows = [
     ...shared.map((g) => {
       const named = nameDate(g.name)
@@ -79,6 +86,7 @@ export default function FriendDetail() {
         at: named || (byGroup[g.id]?.since || g.last_activity || '').slice(0, 10),
         label: named ? null : g.name,
         small: `${INR(g.total_amount)} spent · ${dnList(g.member_names.filter((n) => !is(n, user?.name))).join(', ')}`,
+        mark: did[g.id] == null ? null : did[g.id] < 0 ? `${INR(-did[g.id])} the other way, set off` : `${INR(did[g.id])} settled by this payment`,
         onClick: () => nav(`/groups/${g.id}`),
       }
     }),
@@ -88,11 +96,12 @@ export default function FriendDetail() {
       const part = p.in_groups ?? p.amount
       const all = Math.abs(Math.abs(part) - p.amount) < 1
       return {
-        key: `p${p.id}`, order: 1, pay: true, at: (p.date || p.recorded_at || '').slice(0, 10),
+        key: `p${p.id}`, order: 1, pay: true, focus: p === focus, at: (p.date || p.recorded_at || '').slice(0, 10),
         amt: between ? (mine ? part : -part) : null,
         label: between ? paymentTitle(p, name, mine) : `${dn(p.from_member)} paid ${dn(p.to_member)} ${INR(p.amount)}`,
         small: !between ? p.group_name : all || isSetOff(p) ? null
-          : Math.abs(part) < 0.5 ? 'all of it on loans & bills' : `${INR(Math.abs(part))} on groups, the rest on loans & bills`,
+          : Math.abs(part) < 0.5 ? 'all of it on loans & bills'
+          : part < 0 || part > p.amount ? `${INR(Math.abs(part))} settled in groups, with loans or bills set off` : `${INR(Math.abs(part))} on groups, the rest on loans & bills`,
         pencil: editable(p), onClick: editable(p) ? () => setEditingPayment(p) : undefined,
       }
     }),
@@ -125,6 +134,12 @@ export default function FriendDetail() {
 
       <div className="px-5 mt-4 space-y-3">
         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Groups, from the start</p>
+        {focus && (
+          <p className="text-xs text-gray-600">
+            The {INR(focus.amount)} of {day(focus.date || focus.recorded_at)} is outlined in green.
+            {Object.keys(did).length > 0 && ' The groups it settled are in yellow, with how much.'}
+          </p>
+        )}
         {rows.length > 0 ? <GroupsTable rows={rows} now={payments ? net : null} name={name} /> : (
           <div className="text-center py-16 text-gray-400">
             <p className="text-sm">No shared groups</p>

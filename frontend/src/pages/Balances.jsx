@@ -416,7 +416,7 @@ function PersonCard({ row, owing, expanded, onToggle, nav, me, groupDates, lastN
           )}
           {payments === null && <p className="text-[10.84px] text-gray-300 pt-2">Loading payment history…</p>}
           {history && payments !== null && pays.length > 0 && (
-            <PaymentList pays={pays} name={dn(row.name)} byMe={(p) => same(p.from_member, me)} nav={nav} />
+            <PaymentList pays={pays} name={dn(row.name)} person={row.name} byMe={(p) => same(p.from_member, me)} nav={nav} />
           )}
 
           {owedNow.length === 0 && same_.length === 0 && opposite.length === 0 && row.loanItems.length === 0 && payments?.length === 0 && (
