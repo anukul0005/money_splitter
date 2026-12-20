@@ -22,6 +22,14 @@ function stamp(iso) {
   })
 }
 
+/** A payment can be corrected from here for a month after it was recorded. */
+function editable(p) {
+  const d = new Date(p.recorded_at || p.date || '')
+  if (Number.isNaN(d.getTime())) return false
+  d.setMonth(d.getMonth() + 1)
+  return d > new Date()
+}
+
 export default function FriendDetail() {
   const { name: rawName } = useParams()
   const friendName = decodeURIComponent(rawName)
@@ -111,15 +119,16 @@ export default function FriendDetail() {
             <GroupCard
               key={row.key}
               group={row.data}
-              friendBalance={{ name: dn(friendName), net: byGroup[row.data.id] ?? 0 }}
+              friendBalance={{ net: byGroup[row.data.id] ?? 0 }}
             />
           ) : (
             /* A settlement, sitting between the groups at the time it happened.
-               Tap it to correct an amount, a date or who paid whom. */
+               For a month, tap it to correct an amount, a date or who paid whom. */
             <div key={row.key}>
             <button
               onClick={() => setEditingPayment(row.data)}
-              title="Edit this payment"
+              disabled={!editable(row.data)}
+              title={editable(row.data) ? 'Edit this payment' : undefined}
               className="w-full flex items-center gap-2 py-0.5 group"
             >
               <span className="h-px flex-1 bg-green-200" />
@@ -129,9 +138,11 @@ export default function FriendDetail() {
                 </svg>
                 {row.data.from_member} paid {row.data.to_member} {INR(row.data.amount)}
                 <span className="font-normal text-gray-400">· {stamp(row.data.recorded_at)}</span>
+                {editable(row.data) && (
                 <svg className="w-2.5 h-2.5 text-gray-300 group-hover:text-gray-500" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
+                )}
               </span>
               <span className="h-px flex-1 bg-green-200" />
             </button>

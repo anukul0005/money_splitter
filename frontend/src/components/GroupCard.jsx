@@ -1,16 +1,24 @@
 import { useNavigate } from 'react-router-dom'
 import { isSettled } from '../utils/money'
+import { useUser } from '../UserContext'
+import { dnList } from '../utils/displayName'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 /**
- * `friendBalance` — optional { name, net } describing what this group
+ * Who's in the group is listed small on the card, without the person looking.
+ *
+ * `friendBalance` — optional { net } describing what this group
  * contributes to the running balance with one specific friend. Shown when the
  * card is reached from that friend's page, so the overall figure is traceable
- * back to the individual groups that make it up. net < 0 means you owe them.
+ * back to the individual groups that make it up. + they owe you,
+ * − you owe them (the page's heading says it in words).
  */
 export default function GroupCard({ group, friendBalance }) {
   const nav = useNavigate()
+
+  const me = useUser()?.name?.trim().toLowerCase()
+  const people = dnList((group.member_names || []).filter((n) => n.trim().toLowerCase() !== me))
 
   const fb = friendBalance && !isSettled(friendBalance.net) ? friendBalance : null
 
@@ -42,15 +50,17 @@ export default function GroupCard({ group, friendBalance }) {
           )}
         </div>
 
+        {people.length > 0 && (
+          <p className="text-[10px] text-gray-400 mt-1 leading-snug break-words">{people.join(', ')}</p>
+        )}
+
         {fb && (
           <p
             className={`text-xs font-semibold mt-1.5 ${
               fb.net < 0 ? 'text-red-600' : 'text-green-600'
             }`}
           >
-            {fb.net < 0
-              ? `You owe ${fb.name} ${INR(Math.abs(fb.net))} here`
-              : `${fb.name} owes you ${INR(fb.net)} here`}
+            {fb.net < 0 ? '−' : '+'}{INR(Math.abs(fb.net))}
           </p>
         )}
       </div>
