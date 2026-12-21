@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import {
   Chart, BarElement, CategoryScale, LinearScale, Tooltip, Legend,
-  ArcElement, DoughnutController, BarController,
+  ArcElement, DoughnutController, PieController, BarController,
   LineElement, PointElement, LineController, Filler,
 } from 'chart.js'
-import { Bar, Doughnut, Line } from 'react-chartjs-2'
+import { Bar, Pie, Line } from 'react-chartjs-2'
 import { dn } from '../utils/displayName'
 
-Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, BarController, LineElement, PointElement, LineController, Filler)
+Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, BarController, LineElement, PointElement, LineController, Filler)
 Chart.defaults.font.family = "Num, 'IBM Plex Sans', system-ui, sans-serif"
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -17,7 +17,7 @@ const PALETTE = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8
 const donutPctPlugin = {
   id: 'donutPct',
   afterDatasetsDraw(chart) {
-    if (chart.config.type !== 'doughnut') return
+    if (chart.config.type !== 'doughnut' && chart.config.type !== 'pie') return
     const { ctx } = chart
     chart.data.datasets.forEach((dataset, di) => {
       const meta = chart.getDatasetMeta(di)
@@ -112,6 +112,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   // The day-by-day line: 0 = this month, 1-3 = the months before it.
   const [monthBack, setMonthBack] = useState(0)
   const [hoveredMonthDay, setHoveredMonthDay] = useState(null)
+  const [catSel, setCatSel] = useState(null)   // the pie slice tapped
 
   if (!stats) return null
 
@@ -139,11 +140,16 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     labels: catData.map((c) => c.category.toUpperCase()),
     datasets: [{
       data: catData.map((c) => c.total),
-      backgroundColor: PALETTE,
-      borderWidth: 0,
+      // the tapped slice pulls out; the rest fade back
+      backgroundColor: catData.map((_, i) => (catSel === null || catSel === i ? PALETTE[i % PALETTE.length] : shade(PALETTE[i % PALETTE.length], 0.3))),
+      offset: catData.map((_, i) => (catSel === i ? 14 : 0)),
+      borderColor: '#fff',
+      borderWidth: 2,
       hoverOffset: 6,
     }],
   }
+  const catTotal = catData.reduce((s, c) => s + c.total, 0)
+  const pickCat = (i) => setCatSel((cur) => (cur === i ? null : i))
 
   const hBarOptions = {
     indexAxis: 'y',
@@ -161,7 +167,9 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   }
 
   const donutOptions = {
-    cutout: '60%',
+    animation: { duration: 250 },
+    layout: { padding: 14 },
+    onClick: (evt, elements) => { if (elements.length) pickCat(elements[0].index); else setCatSel(null) },
     plugins: {
       legend: { display: false },
       tooltip: { callbacks: { label: (c) => ` ${INR(c.parsed)}` } },
@@ -567,25 +575,37 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     )
   }
 
-  const CategoryCard = () => (
-    <div className="card">
-      <h3 className="text-xs font-bold text-gray-500 mb-3">Spending by category</h3>
-      <div className="flex items-start gap-4">
-        <div className="w-36 h-36 flex-shrink-0">
-          <Doughnut data={catChartData} options={donutOptions} />
+  // Called as a function so tapping a slice doesn't rebuild the chart.
+  const categoryCard = () => {
+    const sel = catSel !== null && catSel < catData.length ? catData[catSel] : null
+    return (
+      <div className="card">
+        <h3 className="text-xs font-bold text-gray-500 mb-1">Spending by category</h3>
+        <p className="text-[11px] mb-2 min-h-[1rem]">
+          {sel
+            ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {Math.round((sel.total / catTotal) * 100)}% of {INR(catTotal)}</span></>
+            : <span className="text-gray-400">Tap a slice or a category to focus it</span>}
+        </p>
+        <div className="flex items-center gap-3">
+          <div className="w-40 h-40 flex-shrink-0">
+            <Pie data={catChartData} options={donutOptions} />
+          </div>
+          <ul className="flex-1 space-y-0.5">
+            {catData.map((c, i) => (
+              <li key={c.category}>
+                <button type="button" onClick={() => pickCat(i)}
+                  className={`w-full flex items-start gap-2 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
+                  <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i % PALETTE.length] }} />
+                  <span className={`text-xs flex-1 leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
+                  <span className="text-xs font-black flex-shrink-0">{INR(c.total)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
-        <ul className="flex-1 space-y-2">
-          {catData.map((c, i) => (
-            <li key={c.category} className="flex items-start gap-2">
-              <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i % PALETTE.length] }} />
-              <span className="text-xs text-gray-600 flex-1 leading-tight">{c.category}</span>
-              <span className="text-xs font-black flex-shrink-0">{INR(c.total)}</span>
-            </li>
-          ))}
-        </ul>
       </div>
-    </div>
-  )
+    )
+  }
 
   // More than one calendar month of data - a master group's combined
   // history, most often - reads far better as a month-on-month bar chart
@@ -605,7 +625,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
             <p className="text-xs text-gray-400 text-center py-6">No dated expenses yet</p>
           )}
           {hasMultipleMonths && <MonthlyCard />}
-          {catData.length > 0 && <CategoryCard />}
+          {catData.length > 0 && categoryCard()}
         </>
       ) : (
         <>
@@ -655,7 +675,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
 
           {chartView === 'category' && (
             <>
-              {catData.length > 0 && <CategoryCard />}
+              {catData.length > 0 && categoryCard()}
               {dailyEntries.length > 0 && <DailyCard title="Spend" />}
             </>
           )}
