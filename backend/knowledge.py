@@ -558,6 +558,13 @@ def index_expense(db: Session, expense, group_id: int | None = None) -> str | No
 
     t = expense_text(expense)
     venue = canonical(db, getattr(expense, "venue", None))
+    if not venue:
+        # "SOCIAL Cyberhub Gurgaon" under Alcohol > Bar, typed by hand: the
+        # AI named no venue, so the visit was filed as a drink ("with vodka"
+        # in the notes) and never reached Social's page. A place already on
+        # file named in the description is the venue.
+        from merchant_memory import name_known_place
+        venue = name_known_place(db, expense)
     # A named restaurant, cafe or bar is a place to eat - whatever the regexes
     # make of the words around it. (A liquor shop's bottles stay drinks.)
     is_place = bool(venue) and (expense.category == "Food & Dining"

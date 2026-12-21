@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { SuggestList, useFoodSuggestions } from './SuggestInput'
 import { useVoice, canRecord as micWorks } from './useVoice'
 
 // New expense's chat box: type or say what was spent ("rs 400 spent with
@@ -59,6 +60,7 @@ export default function ExpenseChat({ ask, onScan }) {
     }
   }
 
+  const [placeList, pickPlace] = useFoodSuggestions(text, { placesOnly: true })
   const openTyping = () => { setTyping(true); setTimeout(() => inputRef.current?.focus(), 30) }
   const submitTyped = () => { if (text.trim()) { send(text); setTyping(false) } }
   const idle = !rec && !typing && !busy && msgs.length === 0
@@ -79,6 +81,7 @@ export default function ExpenseChat({ ask, onScan }) {
             <p className="text-[11px] text-gray-500 mt-0.5">{seconds}s · tap ■ when you're done</p>
           </div>
         ) : typing ? (
+          <div className="relative">
           <textarea
             ref={inputRef}
             rows={3}
@@ -88,6 +91,9 @@ export default function ExpenseChat({ ask, onScan }) {
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitTyped() } }}
           />
+          {/* "…at Nut" offers the places already on file, spelt as before */}
+          <SuggestList list={placeList} className="top-full mt-1" onPick={(n) => { setText(pickPlace(n)); inputRef.current?.focus() }} />
+          </div>
         ) : msgs.length > 0 ? (
           <div ref={listRef} className="max-h-64 overflow-y-auto space-y-2">
             {msgs.map((m, i) => (

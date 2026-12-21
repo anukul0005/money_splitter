@@ -51,6 +51,7 @@ async def lifespan(app: FastAPI):
             import merchant_memory
             merchant_memory.backfill()
             merchant_memory.repair_autopay()
+            merchant_memory.place_visits_once()
             import places
             places.tidy_once()
             import one_off

@@ -206,6 +206,56 @@ def recognise_place(db, e) -> bool:
     return True
 
 
+def name_known_place(db, e) -> str | None:
+    """Give e the place on file its own words name, when e is a meal or a
+    bar visit that names none - typed by hand or not. Returns the venue
+    set, else None. The caller commits."""
+    from places import known_place_in
+    if e.venue or e.parts or not is_food(e.category, e.subcategory):
+        return None
+    hit = known_place_in(db, f"{e.title or ''} {e.notes or ''}")
+    if not hit:
+        return None
+    e.venue = hit[0]
+    if e.id:
+        _touched(db, [e.id])
+    return hit[0]
+
+
+_PLACES_MARK = "#places-in-descriptions-v1"
+
+
+def place_visits_once() -> int:
+    """Once: every meal or bar visit with no venue whose description names
+    a place on file gets it, and is re-indexed - so it shows on that place's
+    page. Returns how many changed."""
+    from database import get_session_factory
+    from models import Expense, MerchantLabel
+
+    db = get_session_factory()()
+    try:
+        if db.query(MerchantLabel.id).filter(MerchantLabel.merchant_key == _PLACES_MARK).first():
+            return 0
+        rows = (db.query(Expense)
+                .filter(Expense.venue.is_(None),
+                        or_(Expense.category == "Food & Dining",
+                            (Expense.category == "Alcohol") & (Expense.subcategory == "Bar")))
+                .all())
+        for e in rows:
+            name_known_place(db, e)
+        db.add(MerchantLabel(merchant_key=_PLACES_MARK, owner="#system", merchant="-",
+                             category="-", taught_by="#system"))
+        changed = touched(db)
+        db.commit()
+        print(f"[places] named the place on {len(changed)} visit(s) from their descriptions")
+    finally:
+        db.close()
+    if changed:
+        from routers.expenses import _index_many_bg
+        _index_many_bg(changed)
+    return len(changed)
+
+
 def learn_from(db, e) -> None:
     """Remember what e's payee is, when e is a statement payment a person
     described and that description has been categorised. Call after the
