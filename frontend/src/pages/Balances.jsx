@@ -131,19 +131,24 @@ function BreakdownTable({ owing, row, nav, groups, older }) {
     if (it.tag === 'Bill') return (it.months || []).map((m) => (m.due ? `due ${shortDate(m.due)}` : `billed ${shortDate(m.billed)}`)).join(', ')
     return [it.about, it.dueDate && `due ${shortDate(it.dueDate)}`].filter(Boolean).join(' · ')
   }
+  const loanRow = (it) => ({ key: it.key, cls: 'bg-orange-100/70',
+    what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
+    amt: sign(it.positive !== owing, it.amount), onClick: () => go(it),
+    // the EMI schedule, as on the cards: every instalment, paid ones struck through
+    emis: it.emis?.length ? (it.allEmis?.length ? it.allEmis : it.emis) : null, positive: it.positive })
+  const loans = row.loanItems.filter((it) => it.tag !== 'Bill')
+  // In the order a payment settles them: subscriptions (bills), EMI loans,
+  // other loans, then groups.
   const rows = [
     ...row.loanItems.filter((it) => it.tag === 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-50', what: `Bill · ${it.label}`,
       detail: loanDetail(it), amt: sign(it.positive !== owing, it.amount), onClick: () => go(it) })),
+    ...loans.filter((it) => it.emis?.length).map(loanRow),
+    ...loans.filter((it) => !it.emis?.length).map(loanRow),
     ...groups.map((g) => ({ key: `g${g.group_id}`, cls: g.net < 0 ? 'bg-red-50' : 'bg-green-50', what: g.name,
       detail: g.net < 0 ? `you owe ${dn(row.name)} here` : `${dn(row.name)} owes you here`, amt: sign((g.net < 0) === owing, g.net),
       onClick: () => nav(`/groups/${g.group_id}`) })),
     ...(older.count ? [{ key: 'older', cls: 'bg-gray-50', what: `${older.count} older groups`, detail: 'see each in the running balance ›',
       amt: sign(older.amt >= 0, older.amt), onClick: () => nav(`/friends/${encodeURIComponent(row.name)}`) }] : []),
-    ...row.loanItems.filter((it) => it.tag !== 'Bill').map((it) => ({ key: it.key, cls: 'bg-orange-100/70',
-      what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
-      amt: sign(it.positive !== owing, it.amount), onClick: () => go(it),
-      // the EMI schedule, as on the cards: every instalment, paid ones struck through
-      emis: it.emis?.length ? (it.allEmis?.length ? it.allEmis : it.emis) : null, positive: it.positive })),
   ]
   return (
     <table className="w-full table-fixed border-collapse text-[10.84px] tabular-nums">
