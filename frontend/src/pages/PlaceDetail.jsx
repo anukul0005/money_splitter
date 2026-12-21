@@ -30,7 +30,7 @@ export default function PlaceDetail() {
 
   if (error && !p) return (
     <div className="px-5 pt-10">
-      <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Places</button>
+      <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Where to eat</button>
       <p className="text-sm text-red-600">{error}</p>
     </div>
   )
@@ -45,7 +45,7 @@ export default function PlaceDetail() {
   return (
     <div className="pb-28 md:pb-10">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Places</button>
+        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Where to eat</button>
         <h1 className="text-xl font-black tracking-tight break-words">{p.name}</h1>
         <p className="text-xs text-gray-500 mt-1 break-words">{p.address}</p>
       </div>

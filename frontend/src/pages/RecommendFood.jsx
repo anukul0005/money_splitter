@@ -8,6 +8,7 @@ import LoadingSpinner from '../components/LoadingSpinner'
 import PeoplePicker from '../components/PeoplePicker'
 import PlaceEditForm from '../components/PlaceEditForm'
 import RecommendTabs from '../components/RecommendTabs'
+import GooglePlacesSearch from '../components/GooglePlacesSearch'
 import AskBox from '../components/AskBox'
 import { hasFullAccess, useUser } from '../UserContext'
 
@@ -649,6 +650,9 @@ export default function RecommendFood({ tab, setTab }) {
             </div>
           )}
         </div>
+
+        {/* Places and Food were two tabs; Google's search now sits here. */}
+        <GooglePlacesSearch />
 
         {error && (
           <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-md px-3 py-2">{error}</p>

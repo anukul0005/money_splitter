@@ -14,12 +14,10 @@ export default function RecommendTabs({ tab, setTab }) {
   const tabs = full ? [
     ['drinks',   'Drinks'],
     ['food',     'Food'],
-    ['places',   'Places'],
     ['recipes',  'Recipes'],
     ['forecast', 'Forecast'],
   ] : [
     ['food',     'Food'],
-    ['places',   'Places'],
     ['recipes',  'Recipes'],
   ]
   return (

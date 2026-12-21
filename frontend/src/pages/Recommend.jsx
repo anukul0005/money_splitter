@@ -12,7 +12,6 @@ import AskBox from '../components/AskBox'
 import PriceEditForm from '../components/PriceEditForm'
 import ProductReviewForm from '../components/ProductReviewForm'
 import RecommendTabs from '../components/RecommendTabs'
-import Places from './Places'
 import RecommendFood from './RecommendFood'
 import Forecast from './Forecast'
 import Recipes from './Recipes'
@@ -263,7 +262,8 @@ export default function Recommend() {
 // page lands on the tab it was opened from
 function useTab(fallback) {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || fallback
+  const raw = params.get('tab') || fallback
+  const tab = raw === 'places' ? 'food' : raw     // Places is part of Food now
   const setTab = (t) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n }, { replace: true })
   return [tab, setTab]
 }
@@ -271,7 +271,6 @@ function useTab(fallback) {
 function BasicRecommend() {
   const [tab, setTab] = useTab('food')
   if (tab === 'recipes') return <Recipes tab={tab} setTab={setTab} />
-  if (tab === 'places') return <Places tab={tab} setTab={setTab} />
   return <RecommendFood tab={tab} setTab={setTab} />
 }
 
@@ -577,7 +576,6 @@ function DrinksRecommend() {
   if (tab === 'food') return <RecommendFood tab={tab} setTab={setTab} />
   if (tab === 'forecast') return <Forecast tab={tab} setTab={setTab} />
   if (tab === 'recipes') return <Recipes tab={tab} setTab={setTab} />
-  if (tab === 'places') return <Places tab={tab} setTab={setTab} />
 
   if (!meta) return <LoadingSpinner />
 
