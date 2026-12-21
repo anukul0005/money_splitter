@@ -1,0 +1,1172 @@
+{
+ "place": "McDonald's",
+ "area": "Nehru Place",
+ "city": "Delhi",
+ "sale_type": "Dine in",
+ "source": "dotpe-mcdonalds-nehru-place",
+ "as_of": "2026-12",
+ "items": [
+  {
+   "name": "Cappuccino",
+   "category": "McCafe Drinks",
+   "price": 119,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Americano",
+   "category": "McCafe Drinks",
+   "price": 139,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Espresso Small",
+   "category": "McCafe Drinks",
+   "price": 99,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Velvety Chocolate Cup",
+   "category": "McCafe Drinks",
+   "price": 169,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Latte",
+   "category": "McCafe Drinks",
+   "price": 149,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Macchiato Small",
+   "category": "McCafe Drinks",
+   "price": 129,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Mocha",
+   "category": "McCafe Drinks",
+   "price": 179,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Peach Iced Tea",
+   "category": "McCafe Drinks",
+   "price": 174,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Chocolate Shake",
+   "category": "McCafe Drinks",
+   "price": 175,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Strawberry Shake",
+   "category": "McCafe Drinks",
+   "price": 175,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Vanilla Oreo Shake",
+   "category": "McCafe Drinks",
+   "price": 189,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Watermelon Cooler",
+   "category": "McCafe Drinks",
+   "price": 109,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Vietnamese Iced Coffee",
+   "category": "McCafe Drinks",
+   "price": 139,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Iced Latte",
+   "category": "McCafe Drinks",
+   "price": 129,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Iced Americano",
+   "category": "McCafe Drinks",
+   "price": 139,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Strawberry Matcha",
+   "category": "McCafe Drinks",
+   "price": 189,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Passion Fruit Cooler",
+   "category": "McCafe Drinks",
+   "price": 109,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Masala Chai",
+   "category": "McCafe Drinks",
+   "price": 119,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Chilled Chai Latte",
+   "category": "McCafe Drinks",
+   "price": 119,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Salted Caramel Latte",
+   "category": "McCafe Drinks",
+   "price": 174,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Affogato",
+   "category": "McCafe Drinks",
+   "price": 139,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Buddy Meal: McAloo Tikki+Veg Surprise+Fries+Beverage",
+   "category": "Value Meal",
+   "price": 139,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Non Veg Buddy Meal",
+   "category": "Value Meal",
+   "price": 159,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McVeggie Buddy Meal",
+   "category": "Value Meal",
+   "price": 205,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Veg 4Pc Meal",
+   "category": "Value Meal",
+   "price": 149,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Non Veg 4Pc Meal",
+   "category": "Value Meal",
+   "price": 149,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Veg Surprise VM",
+   "category": "Value Meal",
+   "price": 119,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McAloo VM",
+   "category": "Value Meal",
+   "price": 99,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chicken McGrill VM",
+   "category": "Value Meal",
+   "price": 169,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McEgg VM",
+   "category": "Value Meal",
+   "price": 99,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McVeggie VM",
+   "category": "Value Meal",
+   "price": 169,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McChicken VM",
+   "category": "Value Meal",
+   "price": 189,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Aloo Wrap VM",
+   "category": "Value Meal",
+   "price": 139,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Egg Wrap VM",
+   "category": "Value Meal",
+   "price": 149,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Tandoori Chicken Wrap VM",
+   "category": "Value Meal",
+   "price": 159,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Veg Surprise Protein VM",
+   "category": "Value Meal",
+   "price": 154,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Cheesy Chicken VM",
+   "category": "Value Meal",
+   "price": 334,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McAloo Protein VM",
+   "category": "Value Meal",
+   "price": 134,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McVeggie Protein VM",
+   "category": "Value Meal",
+   "price": 204,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McChicken Protein VM",
+   "category": "Value Meal",
+   "price": 224,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McEgg Protein VM",
+   "category": "Value Meal",
+   "price": 134,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "KING's MOVIE McSpicy Paneer Meal With KING's DROP",
+   "category": "Medium Extra Value Meal",
+   "price": 329,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "KING's MOVIE McSpicy Chicken Meal with KING's DROP",
+   "category": "Medium Extra Value Meal",
+   "price": 329,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "KING's MOVIE Spicy Chicken Wrap Meal With KING'S DROP",
+   "category": "Medium Extra Value Meal",
+   "price": 385,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Veg Surprise",
+   "category": "Medium Extra Value Meal",
+   "price": 198,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM McVeggie",
+   "category": "Medium Extra Value Meal",
+   "price": 238,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM McChicken",
+   "category": "Medium Extra Value Meal",
+   "price": 264,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM McNuggets 6pc",
+   "category": "Medium Extra Value Meal",
+   "price": 284,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM McNuggets 9pc",
+   "category": "Medium Extra Value Meal",
+   "price": 328,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Filet O Fish",
+   "category": "Medium Extra Value Meal",
+   "price": 308,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM McSpicy Chicken",
+   "category": "Medium Extra Value Meal",
+   "price": 311,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Big Spicy Chicken Wrap",
+   "category": "Medium Extra Value Meal",
+   "price": 358,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM McSpicy Paneer",
+   "category": "Medium Extra Value Meal",
+   "price": 306,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM Big Spicy Paneer Wrap",
+   "category": "Medium Extra Value Meal",
+   "price": 348,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM McEgg",
+   "category": "Medium Extra Value Meal",
+   "price": 189,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM McAloo Tikki Burger",
+   "category": "Medium Extra Value Meal",
+   "price": 185,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM Chicken McGrill",
+   "category": "Medium Extra Value Meal",
+   "price": 226,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Aloo Wrap",
+   "category": "Medium Extra Value Meal",
+   "price": 213,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM Egg Wrap",
+   "category": "Medium Extra Value Meal",
+   "price": 223,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Tandoori Chicken Wrap",
+   "category": "Medium Extra Value Meal",
+   "price": 235,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Veg Maharaja Mac",
+   "category": "Medium Extra Value Meal",
+   "price": 348,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "EVM Chicken Maharaja Mac",
+   "category": "Medium Extra Value Meal",
+   "price": 358,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "EVM Pizza McPuff",
+   "category": "Medium Extra Value Meal",
+   "price": 174,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "KING's MOVIE Spicy Paneer Wrap Meal With KING's DROP",
+   "category": "Medium Extra Value Meal",
+   "price": 385,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Veg Surprise",
+   "category": "Large Extra Value Meal",
+   "price": 223,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McVeggie",
+   "category": "Large Extra Value Meal",
+   "price": 263,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McChicken",
+   "category": "Large Extra Value Meal",
+   "price": 289,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McNuggets 6pc",
+   "category": "Large Extra Value Meal",
+   "price": 309,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McNuggets 9pc",
+   "category": "Large Extra Value Meal",
+   "price": 353,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Filet O Fish",
+   "category": "Large Extra Value Meal",
+   "price": 333,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McSpicy Chicken",
+   "category": "Large Extra Value Meal",
+   "price": 336,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Big Spicy Chicken Wrap",
+   "category": "Large Extra Value Meal",
+   "price": 383,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McSpicy Paneer",
+   "category": "Large Extra Value Meal",
+   "price": 331,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Big Spicy Paneer Wrap",
+   "category": "Large Extra Value Meal",
+   "price": 373,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McEgg",
+   "category": "Large Extra Value Meal",
+   "price": 214,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM McAloo Tikki Burger",
+   "category": "Large Extra Value Meal",
+   "price": 210,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Chicken McGrill",
+   "category": "Large Extra Value Meal",
+   "price": 251,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Aloo Wrap",
+   "category": "Large Extra Value Meal",
+   "price": 238,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Egg Wrap",
+   "category": "Large Extra Value Meal",
+   "price": 248,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Tandoori Chicken Wrap",
+   "category": "Large Extra Value Meal",
+   "price": 260,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Veg Maharaja Mac",
+   "category": "Large Extra Value Meal",
+   "price": 373,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Chicken Maharaja Mac",
+   "category": "Large Extra Value Meal",
+   "price": 383,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Large EVM Pizza McPuff",
+   "category": "Large Extra Value Meal",
+   "price": 199,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McAlooTikki Burger",
+   "category": "Burgers & Wrap",
+   "price": 56,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chicken McGrill",
+   "category": "Burgers & Wrap",
+   "price": 97,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McVeggie Burger",
+   "category": "Burgers & Wrap",
+   "price": 109,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McChicken",
+   "category": "Burgers & Wrap",
+   "price": 135,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Filet O Fish",
+   "category": "Burgers & Wrap",
+   "price": 179,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Veg Maharaja Mac",
+   "category": "Burgers & Wrap",
+   "price": 219,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chicken Maharaja Mac",
+   "category": "Burgers & Wrap",
+   "price": 229,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McSpicy Chicken",
+   "category": "Burgers & Wrap",
+   "price": 182,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Big Spicy Chicken Wrap",
+   "category": "Burgers & Wrap",
+   "price": 229,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McSpicy Paneer",
+   "category": "Burgers & Wrap",
+   "price": 177,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Big Spicy Paneer Wrap",
+   "category": "Burgers & Wrap",
+   "price": 219,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McEgg",
+   "category": "Burgers & Wrap",
+   "price": 60,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Aloo Wrap",
+   "category": "Burgers & Wrap",
+   "price": 84,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Egg Wrap",
+   "category": "Burgers & Wrap",
+   "price": 94,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Tandoori Chicken Wrap",
+   "category": "Burgers & Wrap",
+   "price": 106,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McCrispy Chicken",
+   "category": "Burgers & Wrap",
+   "price": 214,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Crispy Veggie Burger",
+   "category": "Burgers & Wrap",
+   "price": 194,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McAloo Tikki Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 91,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Veg Surprise Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 104,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McChicken Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 170,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McEgg Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 95,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "McVeggie Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 144,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McSpicy Paneer Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 212,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McSpicy Chicken Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 217,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Crispy Veg Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 229,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Butter Paneer Protein",
+   "category": "Burgers & Wrap",
+   "price": 164,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chicken McGrill Protein Burger",
+   "category": "Burgers & Wrap",
+   "price": 132,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Crispy Veggie Deluxe Burger",
+   "category": "Burgers & Wrap",
+   "price": 229,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McCrispy Chicken Deluxe Burger",
+   "category": "Burgers & Wrap",
+   "price": 249,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Crispy Veggie Wrap",
+   "category": "Burgers & Wrap",
+   "price": 239,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Butter Paneer Burger",
+   "category": "Burgers & Wrap",
+   "price": 129,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Veg Surprise",
+   "category": "Burgers & Wrap",
+   "price": 69,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "McEgg Cheese",
+   "category": "Burgers & Wrap",
+   "price": 85,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Happy Meal McAloo Tikki Burger",
+   "category": "Happy Meal",
+   "price": 175,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Happy Meal Chicken McGrill",
+   "category": "Happy Meal",
+   "price": 160,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "HappyMeal McVeggie",
+   "category": "Happy Meal",
+   "price": 160,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "HappyMeal Chicken McNuggets Meal",
+   "category": "Happy Meal",
+   "price": 160,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Small Coke",
+   "category": "Drinks",
+   "price": 79,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Medium Coke",
+   "category": "Drinks",
+   "price": 90,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Large Coke",
+   "category": "Drinks",
+   "price": 95,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Small Fanta",
+   "category": "Drinks",
+   "price": 79,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Medium Fanta",
+   "category": "Drinks",
+   "price": 90,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Large Fanta",
+   "category": "Drinks",
+   "price": 95,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Small Sprite",
+   "category": "Drinks",
+   "price": 79,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Large Sprite",
+   "category": "Drinks",
+   "price": 95,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cold Coffee",
+   "category": "Drinks",
+   "price": 114,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Schweppes Bottled Water",
+   "category": "Drinks",
+   "price": 67,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Med Ice Tea",
+   "category": "Drinks",
+   "price": 90,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Minute Maid Pulpy Orange",
+   "category": "Drinks",
+   "price": 95,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Coke Zero",
+   "category": "Drinks",
+   "price": 90,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Coke McFloat",
+   "category": "Drinks",
+   "price": 94,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Fanta McFloat",
+   "category": "Drinks",
+   "price": 94,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Sprite McFloat",
+   "category": "Drinks",
+   "price": 94,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "McSwirl Chocolate",
+   "category": "Desserts",
+   "price": 47,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Strawberry Sundae",
+   "category": "Desserts",
+   "price": 46,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Strawberry Sundae (large)",
+   "category": "Desserts",
+   "price": 80,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Chocolate Sundae",
+   "category": "Desserts",
+   "price": 46,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Chocolate Brownie Sundae",
+   "category": "Desserts",
+   "price": 70,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "McFlurry Oreo",
+   "category": "Desserts",
+   "price": 123,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "McFlurry Choc Crunch",
+   "category": "Desserts",
+   "price": 123,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Soft Serve Cone",
+   "category": "Desserts",
+   "price": 30,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "McSwirl ButterScotch",
+   "category": "Desserts",
+   "price": 47,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Sml Choc SServe",
+   "category": "Desserts",
+   "price": 46,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Mango Soft Serve Sundae",
+   "category": "Desserts",
+   "price": 92,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Sml Mango Soft Serve Sundae",
+   "category": "Desserts",
+   "price": 47,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Vanila Waffle Cone",
+   "category": "Desserts",
+   "price": 41,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Vanila Mini Waffle Cone",
+   "category": "Desserts",
+   "price": 20,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Choco Waffle Cone",
+   "category": "Desserts",
+   "price": 51,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Choco Mini Waffle Cone",
+   "category": "Desserts",
+   "price": 30,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Mango Waffle Cone",
+   "category": "Desserts",
+   "price": 55,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Mango Mini Waffle Cone",
+   "category": "Desserts",
+   "price": 31,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Small Fries",
+   "category": "Sides",
+   "price": 85,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Medium Fries",
+   "category": "Sides",
+   "price": 110,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Large Fries",
+   "category": "Sides",
+   "price": 125,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Jumbo Chicken Nuggets 2pc",
+   "category": "Sides",
+   "price": 69,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Jumbo Chicken Nuggets 4pc",
+   "category": "Sides",
+   "price": 138,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Pizza McPuff",
+   "category": "Sides",
+   "price": 45,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken Puff",
+   "category": "Sides",
+   "price": 65,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "McFlavor Fries (Med.)",
+   "category": "Sides",
+   "price": 140,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "McFlavor Fries (Reg.)",
+   "category": "Sides",
+   "price": 115,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken McNuggets 20pc",
+   "category": "Sides",
+   "price": 369,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken McNuggets 6pc",
+   "category": "Sides",
+   "price": 155,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken McNuggets 9pc",
+   "category": "Sides",
+   "price": 199,
+   "veg": false,
+   "course": "starter"
+  }
+ ]
+}

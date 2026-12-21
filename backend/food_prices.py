@@ -32,10 +32,18 @@ To extend: add rows with a real source. `python food_prices.py` prints coverage.
 
 from __future__ import annotations
 
+import json
+import os
+
 from dataclasses import dataclass
 
 # ── Sources, cited per row below ──────────────────────────────────────────────
 SOURCES = {
+    "dotpe-mcdonalds-nehru-place": {
+        "url": "https://mcdonalds.dotpe.in/store/23/1/8",
+        "as_of": "2026-12",
+        "note": "McDonald's Nehru Place own ordering page, dine-in prices - every item on the menu",
+    },
     "fabhotels-cyberhub": {
         "url": "https://www.fabhotels.com/blog/cyber-hub-restaurants-cafes-pubs/",
         "as_of": "2026-09",
@@ -137,6 +145,7 @@ ITALIAN, CONTINENTAL, CAFE, BBQ, STREET = (
     "Italian", "Continental", "Cafe", "Barbecue", "Street food")
 BAKERY, SEAFOOD, MEDITERRANEAN, FUSION, REGIONAL = (
     "Bakery", "Seafood", "Mediterranean", "Fusion", "Regional Indian")
+FAST_FOOD = "Fast food"
 
 # What kind of outing it is. People choose this before they choose a cuisine —
 # "somewhere for a proper dinner" and "something quick" are different questions.
@@ -404,7 +413,29 @@ _DELHI = [
     Place("Castle's Barbeque", "Pitampura", "Delhi", (BBQ, NORTH), 2200, ("magicpin-datenights",), kind=BUFFET),
 ]
 
-PLACES: list[Place] = _GURUGRAM + _NOIDA + _DELHI
+# Whole menus read off a restaurant's own ordering page (backend/menus/*.json):
+# the place, and every item on it at the price it charged that day.
+_MENU_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "menus")
+
+
+def _menus() -> list[dict]:
+    if not os.path.isdir(_MENU_DIR):
+        return []
+    out = []
+    for f in sorted(os.listdir(_MENU_DIR)):
+        if f.endswith(".json"):
+            with open(os.path.join(_MENU_DIR, f), encoding="utf-8") as fh:
+                out.append(json.load(fh))
+    return out
+
+
+_MENUS = _menus()
+_MENU_PLACES = [
+    # McDonald's: a burger meal each is the usual bill for two
+    Place("McDonald's", "Nehru Place", "Delhi", (FAST_FOOD,), 500, ("dotpe-mcdonalds-nehru-place",), kind=CAFE_KIND),
+]
+
+PLACES: list[Place] = _GURUGRAM + _NOIDA + _DELHI + _MENU_PLACES
 
 # ── Dishes ────────────────────────────────────────────────────────────────────
 # Two different things, kept in one table because they answer the same question.
@@ -455,7 +486,10 @@ _DISHES = [
     Dish("Kathi Roll", "Delhi", 30, ("comfortmytrip-street",), price_max=50, veg=False),
 ]
 
-DISHES: list[Dish] = _DISHES
+DISHES: list[Dish] = _DISHES + [
+    Dish(i["name"], m["city"], int(i["price"]), (m["source"],), m["place"], veg=bool(i["veg"]), course=i["course"])
+    for m in _MENUS for i in m["items"]
+]
 
 CITIES = sorted({p.city for p in PLACES})
 CUISINES = sorted({c for p in PLACES for c in p.cuisines})
