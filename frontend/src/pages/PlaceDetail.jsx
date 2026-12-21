@@ -146,8 +146,80 @@ export default function PlaceDetail() {
           )}
         </div>
 
+        {p.menu && <MenuCard menu={p.menu} />}
+
         <PlacesUsage usage={p.usage} />
       </div>
+    </div>
+  )
+}
+
+/** The price list's menu for this place, by the menu's own sections, with
+ *  a search and a veg-only switch - shown whenever the place is in the list. */
+function MenuCard({ menu }) {
+  const [q, setQ] = useState('')
+  const [veg, setVeg] = useState(false)
+  const [open, setOpen] = useState(() => new Set([menu.sections[0]?.name]))
+  const term = q.trim().toLowerCase()
+  const sections = menu.sections
+    .map((s) => ({ ...s, items: s.items.filter((i) => (!veg || i.veg) && (!term || i.name.toLowerCase().includes(term))) }))
+    .filter((s) => s.items.length)
+  const toggle = (n) => setOpen((o) => { const x = new Set(o); x.has(n) ? x.delete(n) : x.add(n); return x })
+  const src = menu.sources?.[0]
+  return (
+    <div className="card">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">Menu</p>
+        <p className="text-[10px] text-gray-400">{menu.count} item{menu.count === 1 ? '' : 's'}</p>
+      </div>
+      <p className="text-[11px] text-gray-500 mt-0.5">
+        {menu.place}, {menu.area}{menu.same_branch ? '' : ` - prices from that branch, this one may differ`}
+      </p>
+      <div className="flex items-center gap-2 mt-2">
+        <input className="input !py-1.5 text-xs flex-1 min-w-0" placeholder="Search the menu" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" onClick={() => setVeg((v) => !v)}
+          className={`px-2.5 py-1.5 text-[11px] font-bold border shrink-0 ${veg ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-600 border-gray-200'}`}>
+          Veg only
+        </button>
+      </div>
+      <div className="mt-2 divide-y divide-amber-100">
+        {sections.map((s) => {
+          const shown = term || open.has(s.name)
+          return (
+            <div key={s.name}>
+              <button type="button" onClick={() => toggle(s.name)} className="w-full flex items-center justify-between py-2 text-left">
+                <span className="text-[12px] font-bold text-gray-800">{s.name} <span className="font-normal text-gray-400">· {s.items.length}</span></span>
+                <span className="text-gray-400 text-xs">{shown ? '▴' : '▾'}</span>
+              </button>
+              {shown && (
+                <table className="w-full text-[11px] mb-2">
+                  <tbody>
+                    {s.items.map((i) => (
+                      <tr key={i.name} className="border-t border-gray-50">
+                        <td className="py-1 pr-2 w-4 align-top">
+                          <span className={`inline-block w-2.5 h-2.5 border mt-0.5 ${i.veg ? 'border-green-600' : 'border-red-600'} relative`}>
+                            <span className={`absolute inset-[2px] rounded-full ${i.veg ? 'bg-green-600' : 'bg-red-600'}`} />
+                          </span>
+                        </td>
+                        <td className="py-1 pr-2 text-gray-800">{i.name}</td>
+                        <td className="py-1 text-right font-bold tabular-nums whitespace-nowrap">
+                          {INR(i.price)}{i.price_max && i.price_max !== i.price ? `–${INR(i.price_max)}` : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )
+        })}
+        {sections.length === 0 && <p className="text-xs text-gray-400 py-3">Nothing on the menu matches.</p>}
+      </div>
+      {src && (
+        <p className="text-[10px] text-gray-400 mt-2">
+          Prices from <a href={src.url} target="_blank" rel="noreferrer" className="underline">{src.note || 'the source'}</a>{src.as_of ? `, ${src.as_of}` : ''}.
+        </p>
+      )}
     </div>
   )
 }

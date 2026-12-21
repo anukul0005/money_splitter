@@ -215,6 +215,7 @@ class Dish:
     price_max: int | None = None
     veg: bool = True
     course: str = "main"     # starter | main | bread | rice | dessert | drink
+    section: str = ""        # the menu's own heading ("Burgers & Wrap"), for whole menus
 
     @property
     def is_range(self) -> bool:
@@ -487,7 +488,8 @@ _DISHES = [
 ]
 
 DISHES: list[Dish] = _DISHES + [
-    Dish(i["name"], m["city"], int(i["price"]), (m["source"],), m["place"], veg=bool(i["veg"]), course=i["course"])
+    Dish(i["name"], m["city"], int(i["price"]), (m["source"],), m["place"], veg=bool(i["veg"]), course=i["course"],
+         section=i.get("category", ""))
     for m in _MENUS for i in m["items"]
 ]
 

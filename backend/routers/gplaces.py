@@ -234,6 +234,36 @@ def search(q: str, lat: float | None = None, lon: float | None = None,
     return {"results": results, "from_cache": from_cache, "usage": _usage(db)}
 
 
+_COURSE_NAMES = {"starter": "Starters & sides", "main": "Mains", "bread": "Breads", "rice": "Rice",
+                 "dessert": "Desserts", "drink": "Drinks"}
+
+
+def _menu(name: str | None, address: str | None) -> dict | None:
+    """The price list's menu for this Google place: a listed restaurant with
+    dishes whose brand is the same ("McDonald's - Nehru Place, Delhi" ->
+    McDonald's). The branch named in the address wins when there are several."""
+    import food_prices as fp
+    core = _core(name or "")
+    if len(core) < 3:
+        return None
+    hits = [pl for pl in fp.PLACES if _core(pl.name) == core and fp.dishes_at(pl.name, pl.city)]
+    if not hits:
+        return None
+    where = _norm(f"{name} {address}")
+    hits.sort(key=lambda pl: (_norm(pl.area) not in where, _norm(pl.city) not in where))
+    pl = hits[0]
+    dishes = fp.dishes_at(pl.name, pl.city)
+    sections: dict[str, list] = {}
+    for d in dishes:
+        sections.setdefault(d.section or _COURSE_NAMES.get(d.course, "Other"), []).append(
+            {"name": d.name, "price": d.price, "price_max": d.price_max, "veg": d.veg})
+    srcs = [fp.SOURCES[s] for s in {s for d in dishes for s in d.sources} if s in fp.SOURCES]
+    return {"place": pl.name, "area": pl.area, "city": pl.city, "count": len(dishes),
+            "same_branch": _norm(pl.area) in where,
+            "sections": [{"name": k, "items": v} for k, v in sections.items()],
+            "sources": [{"url": s.get("url"), "as_of": s.get("as_of"), "note": s.get("note")} for s in srcs]}
+
+
 @router.get("/place/{place_id}")
 def place(place_id: str, refresh: bool = False,
           db: Session = Depends(get_db), caller: User = Depends(current_user)):
@@ -278,6 +308,7 @@ def place(place_id: str, refresh: bool = False,
             # Google's "open now" holds only when it was asked - an older answer shows the hours instead
             "open_now": d.get("open_now") if p.details_at > now - timedelta(hours=1) else None,
             "history": _history(db, p.name or "", rows, groups),
+            "menu": _menu(p.name, p.address),
             "usage": _usage(db)}
 
 
