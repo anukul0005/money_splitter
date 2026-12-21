@@ -193,15 +193,8 @@ def _save(db: Session, h: dict) -> GooglePlace:
     return p
 
 
-@router.get("/search")
-def search(q: str, lat: float | None = None, lon: float | None = None,
-           db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    q = " ".join(q.split())
-    if len(q) < 2:
-        raise HTTPException(400, "Type at least 2 letters to search")
-    if len(q) > 120:
-        raise HTTPException(400, "That's a long name - shorten it a little")
-    near = (round(lat, 2), round(lon, 2)) if lat is not None and lon is not None else None
+def _find(db: Session, q: str, near: tuple[float, float] | None) -> tuple[list, bool]:
+    """Google's text search for `q`, saved for a week - (results, from_cache)."""
     qkey = f"{_norm(q)}@{near[0]},{near[1]}" if near else _norm(q)
     cached = db.get(GooglePlaceSearch, qkey)
     fresh = cached and cached.at and cached.at > datetime.now(timezone.utc) - timedelta(days=SEARCH_TTL_DAYS)
@@ -228,6 +221,19 @@ def search(q: str, lat: float | None = None, lon: float | None = None,
         db.commit()
         results = hits
         from_cache = False
+    return results, from_cache
+
+
+@router.get("/search")
+def search(q: str, lat: float | None = None, lon: float | None = None,
+           db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    q = " ".join(q.split())
+    if len(q) < 2:
+        raise HTTPException(400, "Type at least 2 letters to search")
+    if len(q) > 120:
+        raise HTTPException(400, "That's a long name - shorten it a little")
+    near = (round(lat, 2), round(lon, 2)) if lat is not None and lon is not None else None
+    results, from_cache = _find(db, q, near)
     groups, rows = _candidates(db, caller)
     for r in results:
         r["my_visits"] = len(_visits(_core(r["name"]), rows))
@@ -264,9 +270,36 @@ def _menu(name: str | None, address: str | None) -> dict | None:
             "sources": [{"url": s.get("url"), "as_of": s.get("as_of"), "note": s.get("note")} for s in srcs]}
 
 
+# Searches from "Places I've eaten at" lean towards Delhi NCR, where the expenses are
+_NCR = (28.55, 77.15)
+
+
+@router.get("/by-name")
+def by_name(name: str, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """A place from your expenses ("Patiala Seekh Kabab") on Google: its place
+    id when Google's top results include one with the same name, else your
+    visits, the price list's menu and Google's nearest results to pick from."""
+    name = " ".join(name.split())[:120]
+    core = _core(name)
+    cands: list = []
+    if len(core) >= 3:
+        try:
+            cands, _ = _find(db, name, _NCR)
+        except HTTPException:
+            cands = []                      # Google off or out of calls today
+    for r in cands:
+        if _matches(core, [r["name"]]) or _matches(_core(r["name"]), [name]):
+            return {"place_id": r["place_id"]}
+    groups, rows = _candidates(db, caller)
+    return {"place_id": None, "name": name, "history": _history(db, name, rows, groups),
+            "menu": _menu(name, ""), "candidates": cands[:5], "usage": _usage(db)}
+
+
 @router.get("/place/{place_id}")
-def place(place_id: str, refresh: bool = False,
+def place(place_id: str, refresh: bool = False, as_name: str | None = None,
           db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """`as_name`: the name you file it under, when opened from your own
+    places - your visits are matched by that, so they agree with the list."""
     p = db.get(GooglePlace, place_id)
     now = datetime.now(timezone.utc)
     have = p is not None and bool(p.details_json) and p.details_at is not None
@@ -307,8 +340,8 @@ def place(place_id: str, refresh: bool = False,
             "from_cache": not called,
             # Google's "open now" holds only when it was asked - an older answer shows the hours instead
             "open_now": d.get("open_now") if p.details_at > now - timedelta(hours=1) else None,
-            "history": _history(db, p.name or "", rows, groups),
-            "menu": _menu(p.name, p.address),
+            "history": _history(db, as_name or p.name or "", rows, groups),
+            "menu": _menu(p.name, p.address) or (as_name and _menu(as_name, p.address)) or None,
             "usage": _usage(db)}
 
 

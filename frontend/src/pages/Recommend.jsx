@@ -13,8 +13,6 @@ import PriceEditForm from '../components/PriceEditForm'
 import ProductReviewForm from '../components/ProductReviewForm'
 import RecommendTabs from '../components/RecommendTabs'
 import RecommendFood from './RecommendFood'
-import Forecast from './Forecast'
-import Recipes from './Recipes'
 import { useUser, hasFullAccess } from '../UserContext'
 
 // A missing number renders as a dash, never as "₹NaN". Number(undefined) is
@@ -249,8 +247,8 @@ function YourBottles() {
   )
 }
 
-/** Drinks, food, recipes and the party forecast for people with full access;
- *  everyone else gets food and recipes (no mention of the rest) - see
+/** Drinks and F&B for people with full access; everyone else gets F&B
+ *  (no mention of drinks) - see
  *  UserContext.hasFullAccess. */
 export default function Recommend() {
   const user = useUser()
@@ -258,19 +256,19 @@ export default function Recommend() {
   return <DrinksRecommend />
 }
 
-// The tab lives in the address (?tab=recipes): coming back from a dish's own
+// The tab lives in the address (?tab=food): coming back from a place's own
 // page lands on the tab it was opened from
 function useTab(fallback) {
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab') || fallback
-  const tab = raw === 'places' ? 'food' : raw     // Places is part of Food now
+  // Places is part of F&B now; Recipes and the party Forecast are gone
+  const tab = ['places', 'recipes', 'forecast'].includes(raw) ? 'food' : raw
   const setTab = (t) => setParams((p) => { const n = new URLSearchParams(p); n.set('tab', t); return n }, { replace: true })
   return [tab, setTab]
 }
 
 function BasicRecommend() {
   const [tab, setTab] = useTab('food')
-  if (tab === 'recipes') return <Recipes tab={tab} setTab={setTab} />
   return <RecommendFood tab={tab} setTab={setTab} />
 }
 
@@ -569,13 +567,10 @@ function DrinksRecommend() {
     return `${a.reply || 'Here you go.'}\nRecommendations below ↓`
   }
 
-  // Below every hook, so switching tabs never changes the hook order. Food
-  // and Forecast return before the drinks meta check because each loads its
-  // own data and shouldn't sit behind a spinner waiting for prices it
-  // doesn't use.
+  // Below every hook, so switching tabs never changes the hook order. F&B
+  // returns before the drinks meta check because it loads its own data and
+  // shouldn't sit behind a spinner waiting for prices it doesn't use.
   if (tab === 'food') return <RecommendFood tab={tab} setTab={setTab} />
-  if (tab === 'forecast') return <Forecast tab={tab} setTab={setTab} />
-  if (tab === 'recipes') return <Recipes tab={tab} setTab={setTab} />
 
   if (!meta) return <LoadingSpinner />
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { getGPlace } from '../api'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { getGPlace, getPlaceByName } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
 import PlacesUsage from '../components/PlacesUsage'
 
@@ -14,9 +14,15 @@ const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 
  * rating, price, hours, contact, and your own visits there - how often,
  * what it cost you, what you ordered. Details are saved for two weeks, so
  * opening a place again costs no Google call.
+ *
+ * /places/name/:name - a place from "Places I've eaten at": found on Google
+ * by name and opened as above (?as=name keeps your visits matched by your
+ * own name for it); when Google has no such place, your visits and the
+ * price list's menu alone, with Google's nearest results to pick from.
  */
 export default function PlaceDetail() {
-  const { pid } = useParams()
+  const { pid, name } = useParams()
+  const asName = useSearchParams()[0].get('as') || ''
   const nav = useNavigate()
   const [p, setP] = useState(null)
   const [error, setError] = useState('')
@@ -24,13 +30,20 @@ export default function PlaceDetail() {
   const [showAll, setShowAll] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
 
-  const load = (refresh) => getGPlace(pid, refresh).then((r) => setP(r.data))
-    .catch((e) => setError(e.response?.data?.detail || 'Could not load this place'))
-  useEffect(() => { load(false) }, [pid])
+  const fail = (e) => setError(e.response?.data?.detail || 'Could not load this place')
+  const load = (refresh) => getGPlace(pid, refresh, asName).then((r) => setP(r.data)).catch(fail)
+  useEffect(() => {
+    setP(null); setError('')
+    if (pid) { load(false); return }
+    getPlaceByName(name).then((r) => {
+      if (r.data.place_id) nav(`/places/${encodeURIComponent(r.data.place_id)}?as=${encodeURIComponent(name)}`, { replace: true })
+      else setP(r.data)
+    }).catch(fail)
+  }, [pid, name])
 
   if (error && !p) return (
     <div className="px-5 pt-10">
-      <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Where to eat</button>
+      <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
       <p className="text-sm text-red-600">{error}</p>
     </div>
   )
@@ -45,13 +58,34 @@ export default function PlaceDetail() {
   return (
     <div className="pb-28 md:pb-10">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Where to eat</button>
+        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
         <h1 className="text-xl font-black tracking-tight break-words">{p.name}</h1>
-        <p className="text-xs text-gray-500 mt-1 break-words">{p.address}</p>
+        {p.address && <p className="text-xs text-gray-500 mt-1 break-words">{p.address}</p>}
       </div>
 
       <div className="px-5 mt-4 space-y-4 max-w-2xl">
-        {/* Google's side */}
+        {/* Google's side - or, for a place Google doesn't know by this name, its nearest results */}
+        {!p.place_id ? (
+          <div className="card">
+            <p className="text-xs font-bold text-gray-500 uppercase tracking-widest">On Google</p>
+            {p.candidates?.length ? (
+              <>
+                <p className="text-[11px] text-gray-500 mt-1">No place called this on Google. Is it one of these?</p>
+                <div className="mt-2 space-y-1.5">
+                  {p.candidates.map((c) => (
+                    <button key={c.place_id} onClick={() => nav(`/places/${encodeURIComponent(c.place_id)}?as=${encodeURIComponent(p.name)}`)}
+                      className="w-full text-left">
+                      <p className="text-xs font-bold text-gray-800">{c.name}</p>
+                      <p className="text-[10px] text-gray-400 truncate">{c.address}</p>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-gray-500 mt-1">Not found on Google - a stall or a small place, likely.</p>
+            )}
+          </div>
+        ) : (
         <div className="card space-y-2">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {p.rating != null && (
@@ -93,6 +127,7 @@ export default function PlaceDetail() {
               className="font-bold text-brand-600">{refreshing ? 'Refreshing…' : 'Refresh'}</button>
           </p>
         </div>
+        )}
 
         {/* Yours */}
         <div className="card">
@@ -148,7 +183,7 @@ export default function PlaceDetail() {
 
         {p.menu && <MenuCard menu={p.menu} />}
 
-        <PlacesUsage usage={p.usage} />
+        {p.usage && <PlacesUsage usage={p.usage} />}
       </div>
     </div>
   )

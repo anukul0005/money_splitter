@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getMyPlaceVisits } from '../api'
 import { cachedPlaces, loadMyPlaces } from '../components/myPlacesCache'
 import Dropdown from '../components/Dropdown'
 
@@ -13,16 +12,11 @@ const SORTS = [
   { value: 'cheap', label: 'Cheapest per person' },
 ]
 
+// A tap opens the place's own page (Google's details, your visits, the menu)
 function Place({ p, nav }) {
-  const [open, setOpen] = useState(false)
-  const [visits, setVisits] = useState(null)
-  const toggle = () => {
-    setOpen((o) => !o)
-    if (!visits) getMyPlaceVisits(p.name).then((r) => setVisits(r.data)).catch(() => setVisits([]))
-  }
   return (
     <div className="card">
-      <button onClick={toggle} className="w-full text-left flex items-start justify-between gap-3">
+      <button onClick={() => nav(`/places/name/${encodeURIComponent(p.name)}`)} className="w-full text-left flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-bold text-gray-900 break-words">
             {p.name}
@@ -37,22 +31,7 @@ function Place({ p, nav }) {
           <p className="text-[10px] text-gray-400">per person{p.avg_bill !== p.avg_per_head ? ` · bill ${INR(p.avg_bill)}` : ''}</p>
         </div>
       </button>
-      {open && (
-        <div className="mt-3 pt-2 border-t border-amber-100 space-y-1.5">
-          {visits === null && <p className="text-[11px] text-gray-400">Loading visits…</p>}
-          {visits?.map((v) => (
-            <button key={v.id} onClick={() => nav(`/groups/${v.group_id}`)} className="w-full text-left flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs text-gray-800 break-words">{v.title || 'No description'}</p>
-                <p className="text-[10px] text-gray-400">{fmtDate(v.date)} · {v.group}</p>
-              </div>
-              <p className="text-xs font-bold text-gray-900 shrink-0">
-                {INR(v.amount)}{v.per_head !== v.amount && <span className="font-normal text-gray-400"> · {INR(v.per_head)} each</span>}
-              </p>
-            </button>
-          ))}
-        </div>
-      )}
+
     </div>
   )
 }
@@ -60,7 +39,7 @@ function Place({ p, nav }) {
 /**
  * /food/places - every restaurant, stall and cafe you've paid at, read from
  * your expenses (backend /food/my-places): visits, average per person and
- * per bill, last visit; tap one for each visit. Opened from Where to eat.
+ * per bill, last visit; tap one for its page (Google, your visits, the menu).
  */
 export default function MyPlaces() {
   const nav = useNavigate()

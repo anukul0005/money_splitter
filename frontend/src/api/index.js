@@ -75,7 +75,7 @@ export const setMyEmail         = (data)     => api.post('/users/me/email', data
 export const setMyBirthday      = (data)     => api.post('/users/me/birthday', data)
 export const setMyDailySummary  = (enabled)  => api.post('/users/me/daily-summary', { enabled })
 export const setMyNewsAlerts    = (sport, enabled) => api.post('/users/me/news-alerts', { sport, enabled })
-// Admin: who sees the drinks side (Recommend's Drinks, the party forecast)
+// Admin: who sees the drinks side (Recommend's Drinks)
 export const listDrinksAccess   = ()          => api.get('/users/admin/drinks-access')
 export const listNewMembers     = (limit = 10) => api.get('/users/admin/new-members', { params: { limit } })
 export const listBetAccess     = ()          => api.get('/users/admin/bet-access')
@@ -240,18 +240,6 @@ export const updateExpense = (id, data)  => api.put(`/expenses/${id}`, data)
 export const deleteExpense = (id)        => api.delete(`/expenses/${id}`)
 // Recommend's chat box (Drinks, Food): a message read into the page's settings, or a lookup answered from the data
 export const understandRecommend = (data) => api.post('/ask/understand', data)
-// Recipes (Recommend → Recipes): ask, plan, and your profile and kitchen
-export const recipesMe     = ()       => api.get('/recipes/me')
-export const saveRecipesMe = (data)   => api.put('/recipes/me', data)
-export const askRecipes    = (question) => api.post('/recipes/ask', { question })
-export const planRecipes   = (days = 7, diet = 'any') => api.post('/recipes/plan', { days, diet })
-export const logMeal       = (data)   => api.post('/recipes/log', data)
-export const unlogMeal     = (day, meal) => api.post('/recipes/log/remove', { day, meal })
-export const reworkMeal    = (day, meal) => api.post('/recipes/log/rework', { day, meal })
-export const myFoods       = ()       => api.get('/recipes/foods')
-export const readMealPhoto = (image)  => api.post('/recipes/photo', { image }, { timeout: 90000 })
-export const fixMealItem   =(day, meal, index, kcal, protein) => api.post('/recipes/log/fix', { day, meal, index, kcal, protein })
-export const recipeDish    =(name, servings = 1, recipe = null) => api.post('/recipes/dish', { name, servings, recipe })
 // Add Expense's chat box and mic: a message read into the form's fields
 export const understandExpense  = (data) => api.post('/expenses/understand', data)
 export const transcribeExpense  = (blob) => {
@@ -474,14 +462,6 @@ export const getMyBottles      = ()     => api.get('/drinks/my-bottles')
 export const nameBottle       = (body) => api.post('/drinks/my-bottles/name', body)
 export const getBottlePurchases =(name, size) => api.get('/drinks/my-bottles/purchases', { params: { name, size } })
 
-// ── Forecast ───────────────────────────────────────────────────────────────────
-// Two directions on the same question. /budget splits one total into a
-// drinks share and a food share, using your own historical ratio between
-// the two. /items goes the other way: told exactly what's being bought, it
-// prices it out against the same cross-state catalogue /recommend uses.
-export const getForecastBudget = (p)    => api.get('/forecast/budget', { params: p })
-export const getForecastItems  = (body) => api.post('/forecast/items', body)
-
 // ── Product reviews ──────────────────────────────────────────────────────────
 // A real person's own opinion of a bottle - separate from the knowledge
 // base's own rating/estimate, and averaged across everyone who has reviewed
@@ -557,7 +537,8 @@ export const sqlLabSolution  = (qid)         => api.post(`/sql-lab/q/${qid}/solu
 // routers/gplaces.py). Every Google call is counted - getPlacesUsage.
 export const getPlacesUsage  = ()             => api.get('/gplaces/usage')
 export const searchGPlaces   = (q, near)      => api.get('/gplaces/search', { params: { q, ...(near || {}) } })
-export const getGPlace       = (id, refresh)  => api.get(`/gplaces/place/${encodeURIComponent(id)}`, { params: refresh ? { refresh: true } : {} })
+export const getGPlace       = (id, refresh, asName) => api.get(`/gplaces/place/${encodeURIComponent(id)}`, { params: { ...(refresh ? { refresh: true } : {}), ...(asName ? { as_name: asName } : {}) } })
+export const getPlaceByName  = (name)         => api.get('/gplaces/by-name', { params: { name } })
 export const getRecentGPlaces = ()            => api.get('/gplaces/recent')
 
 // Treats - someone not in the group paid (backend routers/treats.py)

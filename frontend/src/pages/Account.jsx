@@ -883,7 +883,7 @@ function NewMembers() {
 
 /**
  * Admin only: every user, with a switch for the drinks side - the Drinks
- * section of Recommend and the party forecast (full access). Admins always
+ * section of Recommend (full access). Admins always
  * have it.
  */
 function DrinksAccess() {
@@ -909,7 +909,7 @@ function DrinksAccess() {
     <div className="card">
       <h2 className="text-sm font-bold text-gray-800">Who sees Drinks</h2>
       <p className="text-xs text-gray-500 leading-relaxed mt-1 mb-2">
-        Turn on the people who should see the Drinks section of Recommend (and the party forecast). Everyone else gets
+        Turn on the people who should see the Drinks section of Recommend. Everyone else gets
         food only. Admins always see it.{rows ? ` ${onCount} turned on.` : ''}
       </p>
       {rows && rows.length > 8 && (

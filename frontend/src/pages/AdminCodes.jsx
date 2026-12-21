@@ -111,7 +111,7 @@ export default function AdminCodes() {
           </div>
           <p className="text-xs text-gray-500 leading-relaxed mb-4">
             {kind === 'access'
-              ? 'Full access turns on the drinks recommender, party forecast and drink prices for them. It works once and expires in 24 hours.'
+              ? 'Full access turns on the drinks recommender and drink prices for them. It works once and expires in 24 hours.'
               : 'The code lets them set a new password and choose their own security question — after that they can reset themselves without you. It works once and expires in 24 hours.'}
           </p>
 

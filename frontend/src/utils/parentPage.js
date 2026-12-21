@@ -12,7 +12,6 @@ const RULES = [
   [/^\/my-bets$/, () => '/betting'],
   [/^\/(betting|football)\/[^/]+/, () => '/betting'],
   [/^\/tennis\/news\/[^/]+$/, () => '/tennis/news'],
-  [/^\/recipes\//, () => '/recommend?tab=recipes'],
   [/^\/(places|food|drinks)\//, () => '/recommend'],
   [/^\/insights$/, () => '/ml-analysis'],
 ]

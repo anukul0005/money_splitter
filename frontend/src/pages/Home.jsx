@@ -10,7 +10,6 @@ import MasterGroupCard from '../components/MasterGroupCard'
 import SpendingPatterns from '../components/SpendingPatterns'
 import GroupCard from '../components/GroupCard'
 import NotificationBell from '../components/NotificationBell'
-import MealCheck from '../components/MealCheck'
 import { MONEY_CHANGED } from '../components/PaymentClaimsInbox'
 import { useStatementUpload } from '../components/StatementUpload'
 
@@ -196,9 +195,6 @@ export default function Home() {
       </div>
 
       <div className="px-5 mt-5 space-y-5">
-        {/* A meal of this week's plan that's over and not logged yet */}
-        <MealCheck />
-
         {syncOpen && (syncAsk || mailImport.panel) && (
           <div className="card bg-amber-50 border-brand-400 space-y-2.5">
             <div className="flex items-start gap-3">

@@ -30,10 +30,6 @@ const CricketPlayer = page(() => import('./pages/CricketMatch'), 'CricketPlayer'
 const TennisNews = page(() => import('./pages/TennisNews'))
 const TennisArticle = page(() => import('./pages/TennisArticle'))
 const NewGroup = page(() => import('./pages/NewGroup'))
-const RecipeDish = page(() => import('./pages/RecipeDish'))
-const RecipeWeek = page(() => import('./pages/RecipeWeek'))
-const RecipeMeal = page(() => import('./pages/RecipeMeal'))
-const RecipeDay = page(() => import('./pages/RecipeDay'))
 const MonthlyGroup = page(() => import('./pages/MonthlyGroup'))
 const EditGroup = page(() => import('./pages/EditGroup'))
 const History = page(() => import('./pages/History'))
@@ -189,10 +185,6 @@ export default function App() {
                 <Route path="/groups/:id/ledger" element={<LedgerImport />} />
                 <Route path="/add"        element={<AddExpense />} />
                 <Route path="/recommend"  element={<Recommend />} />
-                <Route path="/recipes/dish" element={<RecipeDish />} />
-                <Route path="/recipes/week" element={<RecipeWeek />} />
-                <Route path="/recipes/meal" element={<RecipeMeal />} />
-                <Route path="/recipes/day" element={<RecipeDay />} />
                 <Route path="/history"    element={<History />} />
                 <Route path="/salary"     element={<SalaryDashboard />} />
                 <Route path="/discuss"    element={<Discussions />} />
@@ -203,6 +195,7 @@ export default function App() {
                 <Route path="/credit-cards/card/:id" element={<CardBill />} />
                 <Route path="/food/places" element={<MyPlaces />} />
                 <Route path="/places/:pid" element={<PlaceDetail />} />
+                <Route path="/places/name/:name" element={<PlaceDetail />} />
                 <Route path="/drinks/bottles" element={<MyBottles />} />
                 <Route path="/master/:key" element={<MasterGroupDetail />} />
                 <Route path="/friends/:name" element={<FriendDetail />} />

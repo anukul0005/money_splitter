@@ -1,7 +1,7 @@
 import { hasFullAccess, useUser } from '../UserContext'
 
 /**
- * Drinks / food / places / recipes / forecast switch, shared by all three halves of the
+ * Drinks / F&B switch, shared by both halves of the
  * recommender.
  *
  * It lives in its own file rather than in any one page because each page
@@ -9,16 +9,12 @@ import { hasFullAccess, useUser } from '../UserContext'
  * between them would read as the page jumping on every switch.
  */
 export default function RecommendTabs({ tab, setTab }) {
-  // Without full access: food, places and recipes only
+  // Without full access there's only F&B, so no switch at all
   const full = hasFullAccess(useUser())
-  const tabs = full ? [
-    ['drinks',   'Drinks'],
-    ['food',     'Food'],
-    ['recipes',  'Recipes'],
-    ['forecast', 'Forecast'],
-  ] : [
-    ['food',     'Food'],
-    ['recipes',  'Recipes'],
+  if (!full) return null
+  const tabs = [
+    ['drinks', 'Drinks'],
+    ['food',   'F&B'],
   ]
   return (
     <div className="flex gap-1 mt-3 bg-amber-100/60 rounded-lg p-0.5">
