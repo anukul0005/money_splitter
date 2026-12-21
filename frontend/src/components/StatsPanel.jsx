@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import {
   Chart, BarElement, CategoryScale, LinearScale, Tooltip, Legend,
-  ArcElement, DoughnutController, PieController, PolarAreaController, RadialLinearScale, BarController,
+  ArcElement, DoughnutController, PieController, BarController,
   LineElement, PointElement, LineController, Filler,
 } from 'chart.js'
-import { Bar, Line, PolarArea } from 'react-chartjs-2'
+import { Bar, Line, Pie } from 'react-chartjs-2'
 import { dn } from '../utils/displayName'
 
-Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, PolarAreaController, RadialLinearScale, BarController, LineElement, PointElement, LineController, Filler)
+Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, BarController, LineElement, PointElement, LineController, Filler)
 Chart.defaults.font.family = "Num, 'IBM Plex Sans', system-ui, sans-serif"
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -26,7 +26,7 @@ const donutPctPlugin = {
       if (total === 0) return
       meta.data.forEach((el, idx) => {
         const pct = Math.round((dataset.data[idx] / total) * 100)
-        if (pct < 7) return   // a thin slice's label would run into its neighbours'
+        if (pct < 6) return   // a thin slice's label would run into its neighbours'
         const pos = el.tooltipPosition()
         ctx.save()
         ctx.fillStyle = '#fff'
@@ -135,33 +135,36 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     if (!catMerge[key]) catMerge[key] = { category: c.category, total: 0 }
     catMerge[key].total += c.total
   })
-  // Eight wedges at most - one per palette colour; past that the smallest
-  // share one "Other" wedge rather than a colour coming round again.
+  // Categories under 5% of the total - and any past the 7th - go into one
+  // "Other" slice, which says which categories it holds. Thin slivers were
+  // unreadable, and a colour never comes round twice.
   const catSorted = Object.values(catMerge).sort((a, b) => b.total - a.total)
-  const catData = catSorted.length > 8
-    ? [...catSorted.slice(0, 7), { category: `Other (${catSorted.length - 7})`, total: catSorted.slice(7).reduce((s, c) => s + c.total, 0) }]
-    : catSorted
-  const catTotal = catData.reduce((s, c) => s + c.total, 0)
+  const catAll = catSorted.reduce((s, c) => s + c.total, 0)
+  const catMain = catSorted.filter((c, i) => i < 7 && c.total / catAll >= 0.05)
+  const catRest = catSorted.slice(catMain.length)
+  const catData = catRest.length > 1
+    ? [...catMain, { category: 'Other', total: catRest.reduce((s, c) => s + c.total, 0), parts: catRest }]
+    : catSorted.slice(0, 8)
+  const catTotal = catAll
   const pickCat = (i) => setCatSel((cur) => (cur === i ? null : i))
-  // Polar area: every category gets the same angle and the amount sets how
-  // far its wedge reaches, so a small one is never a sliver. The radius is
-  // the square root of the amount, which makes each wedge's area match it -
-  // ₹1,000 looks a 35th of ₹35,000, not a 35th as long.
   const catChartData = {
     labels: catData.map((c) => c.category),
     datasets: [{
-      data: catData.map((c) => Math.sqrt(c.total)),
-      backgroundColor: catData.map((_, i) => (catSel === null || catSel === i ? PALETTE[i] : shade(PALETTE[i], 0.25))),
+      data: catData.map((c) => c.total),
+      // the tapped slice pulls out; the rest fade back
+      backgroundColor: catData.map((c, i) => {
+        const col = c.parts ? '#94a3b8' : PALETTE[i]
+        return catSel === null || catSel === i ? col : shade(col, 0.3)
+      }),
+      offset: catData.map((_, i) => (catSel === i ? 14 : 0)),
       borderColor: '#fff',
-      borderWidth: catData.map((_, i) => (catSel === i ? 0 : 2)),
-      offset: catData.map((_, i) => (catSel === i ? 10 : 0)),
+      borderWidth: 2,
+      hoverOffset: 6,
     }],
   }
-  const polarOptions = {
-    responsive: true,
-    maintainAspectRatio: true,
+  const pieOptions = {
     animation: { duration: 250 },
-    layout: { padding: 12 },
+    layout: { padding: 14 },
     onClick: (evt, elements) => { if (elements.length) pickCat(elements[0].index); else setCatSel(null) },
     plugins: {
       legend: { display: false },
@@ -169,8 +172,8 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
         displayColors: false,
         callbacks: { label: (c) => ` ${INR(catData[c.dataIndex].total)} · ${Math.round((catData[c.dataIndex].total / catTotal) * 100)}%` },
       },
+      donutPct: {},
     },
-    scales: { r: { beginAtZero: true, ticks: { display: false }, grid: { display: false }, angleLines: { display: false }, pointLabels: { display: false } } },
   }
 
   const hBarOptions = {
@@ -586,31 +589,42 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     )
   }
 
-  // Called as a function so tapping a wedge doesn't rebuild the chart.
+  // Called as a function so tapping a slice doesn't rebuild the chart.
   const categoryCard = () => {
     const sel = catSel !== null && catSel < catData.length ? catData[catSel] : null
     const pct = (v) => {
       const p = (v / catTotal) * 100
       return p >= 1 ? `${Math.round(p)}%` : '<1%'
     }
+    const colour = (c, i) => (c.parts ? '#94a3b8' : PALETTE[i])
     return (
       <div className="card">
         <h3 className="text-xs font-bold text-gray-500 mb-1">Spending by category</h3>
         <p className="text-[11px] mb-2 min-h-[1rem]">
           {sel
-            ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {pct(sel.total)} of {INR(catTotal)}</span></>
-            : <span className="text-gray-400">Each wedge's area is its share · tap one to focus it</span>}
+            ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {pct(sel.total)} of {INR(catTotal)}</span>
+                {sel.parts && <span className="block text-gray-500">{sel.parts.map((p) => `${p.category} ${INR(p.total)}`).join(' · ')}</span>}</>
+            : <span className="text-gray-400">Tap a slice or a category to focus it</span>}
         </p>
         <div className="w-60 h-60 md:w-72 md:h-72 mx-auto">
-          <PolarArea data={catChartData} options={polarOptions} />
+          <Pie data={catChartData} options={pieOptions} />
         </div>
         <ul className="mt-3 grid grid-cols-2 gap-x-2 gap-y-0.5">
           {catData.map((c, i) => (
-            <li key={c.category}>
+            <li key={c.category} className={c.parts ? 'col-span-2' : ''}>
               <button type="button" onClick={() => pickCat(i)}
                 className={`w-full flex items-start gap-1.5 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
-                <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i] }} />
-                <span className={`text-[11px] flex-1 min-w-0 truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
+                <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: colour(c, i) }} />
+                <span className="flex-1 min-w-0">
+                  <span className={`block text-[11px] truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>
+                    {c.category}{c.parts && <span className="text-gray-400"> · {pct(c.total)}, each under 5%</span>}
+                  </span>
+                  {c.parts && (
+                    <span className="block text-[10px] text-gray-500 leading-snug mt-0.5">
+                      {c.parts.map((p) => `${p.category} ${INR(p.total)}`).join(' · ')}
+                    </span>
+                  )}
+                </span>
                 <span className="text-[11px] font-black flex-shrink-0">{INR(c.total)}</span>
               </button>
             </li>
