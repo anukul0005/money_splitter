@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import {
   Chart, BarElement, CategoryScale, LinearScale, Tooltip, Legend,
-  ArcElement, DoughnutController, PieController, BarController,
+  ArcElement, DoughnutController, PieController, PolarAreaController, RadialLinearScale, BarController,
   LineElement, PointElement, LineController, Filler,
 } from 'chart.js'
-import { Bar, Line } from 'react-chartjs-2'
+import { Bar, Line, PolarArea } from 'react-chartjs-2'
 import { dn } from '../utils/displayName'
 
-Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, BarController, LineElement, PointElement, LineController, Filler)
+Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, PolarAreaController, RadialLinearScale, BarController, LineElement, PointElement, LineController, Filler)
 Chart.defaults.font.family = "Num, 'IBM Plex Sans', system-ui, sans-serif"
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -135,11 +135,43 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     if (!catMerge[key]) catMerge[key] = { category: c.category, total: 0 }
     catMerge[key].total += c.total
   })
-  // Every category: on bars the small ones stay readable, so none is cut.
-  const catData = Object.values(catMerge).sort((a, b) => b.total - a.total)
+  // Eight wedges at most - one per palette colour; past that the smallest
+  // share one "Other" wedge rather than a colour coming round again.
+  const catSorted = Object.values(catMerge).sort((a, b) => b.total - a.total)
+  const catData = catSorted.length > 8
+    ? [...catSorted.slice(0, 7), { category: `Other (${catSorted.length - 7})`, total: catSorted.slice(7).reduce((s, c) => s + c.total, 0) }]
+    : catSorted
   const catTotal = catData.reduce((s, c) => s + c.total, 0)
-  const catMax = catData[0]?.total || 1
   const pickCat = (i) => setCatSel((cur) => (cur === i ? null : i))
+  // Polar area: every category gets the same angle and the amount sets how
+  // far its wedge reaches, so a small one is never a sliver. The radius is
+  // the square root of the amount, which makes each wedge's area match it -
+  // ₹1,000 looks a 35th of ₹35,000, not a 35th as long.
+  const catChartData = {
+    labels: catData.map((c) => c.category),
+    datasets: [{
+      data: catData.map((c) => Math.sqrt(c.total)),
+      backgroundColor: catData.map((_, i) => (catSel === null || catSel === i ? PALETTE[i] : shade(PALETTE[i], 0.25))),
+      borderColor: '#fff',
+      borderWidth: catData.map((_, i) => (catSel === i ? 0 : 2)),
+      offset: catData.map((_, i) => (catSel === i ? 10 : 0)),
+    }],
+  }
+  const polarOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 250 },
+    layout: { padding: 12 },
+    onClick: (evt, elements) => { if (elements.length) pickCat(elements[0].index); else setCatSel(null) },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        displayColors: false,
+        callbacks: { label: (c) => ` ${INR(catData[c.dataIndex].total)} · ${Math.round((catData[c.dataIndex].total / catTotal) * 100)}%` },
+      },
+    },
+    scales: { r: { beginAtZero: true, ticks: { display: false }, grid: { display: false }, angleLines: { display: false }, pointLabels: { display: false } } },
+  }
 
   const hBarOptions = {
     indexAxis: 'y',
@@ -554,9 +586,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     )
   }
 
-  // Ranked bars instead of a pie: each category gets its own row and a bar
-  // measured against the biggest, so a ₹1,000 one is as easy to read as a
-  // ₹35,000 one. Tapping a row focuses it.
+  // Called as a function so tapping a wedge doesn't rebuild the chart.
   const categoryCard = () => {
     const sel = catSel !== null && catSel < catData.length ? catData[catSel] : null
     const pct = (v) => {
@@ -566,32 +596,25 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     return (
       <div className="card">
         <h3 className="text-xs font-bold text-gray-500 mb-1">Spending by category</h3>
-        <p className="text-[11px] mb-3 min-h-[1rem]">
+        <p className="text-[11px] mb-2 min-h-[1rem]">
           {sel
             ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {pct(sel.total)} of {INR(catTotal)}</span></>
-            : <span className="text-gray-400">{INR(catTotal)} across {catData.length} categories · tap one to focus it</span>}
+            : <span className="text-gray-400">Each wedge's area is its share · tap one to focus it</span>}
         </p>
-        <ul className="space-y-1">
-          {catData.map((c, i) => {
-            const on = catSel === i
-            const dim = catSel !== null && !on
-            return (
-              <li key={c.category}>
-                <button type="button" onClick={() => pickCat(i)}
-                  className={`w-full text-left px-1.5 py-1 transition-opacity ${on ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${dim ? 'opacity-35' : ''}`}>
-                  <span className="flex items-baseline gap-2">
-                    <span className={`text-[11px] flex-1 min-w-0 truncate ${on ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
-                    <span className="text-[11px] font-black tabular-nums flex-shrink-0">{INR(c.total)}</span>
-                    <span className="text-[10px] text-gray-400 tabular-nums w-8 text-right flex-shrink-0">{pct(c.total)}</span>
-                  </span>
-                  <span className="block mt-1 h-2 bg-gray-100">
-                    <span className="block h-full rounded-r-[3px]"
-                      style={{ width: `${Math.max((c.total / catMax) * 100, 1.5)}%`, background: on ? '#ea580c' : '#f97316' }} />
-                  </span>
-                </button>
-              </li>
-            )
-          })}
+        <div className="w-60 h-60 md:w-72 md:h-72 mx-auto">
+          <PolarArea data={catChartData} options={polarOptions} />
+        </div>
+        <ul className="mt-3 grid grid-cols-2 gap-x-2 gap-y-0.5">
+          {catData.map((c, i) => (
+            <li key={c.category}>
+              <button type="button" onClick={() => pickCat(i)}
+                className={`w-full flex items-start gap-1.5 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
+                <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i] }} />
+                <span className={`text-[11px] flex-1 min-w-0 truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
+                <span className="text-[11px] font-black flex-shrink-0">{INR(c.total)}</span>
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
     )
