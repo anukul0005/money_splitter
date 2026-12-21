@@ -4,7 +4,7 @@ import {
   ArcElement, DoughnutController, PieController, BarController,
   LineElement, PointElement, LineController, Filler,
 } from 'chart.js'
-import { Bar, Pie, Line } from 'react-chartjs-2'
+import { Bar, Line } from 'react-chartjs-2'
 import { dn } from '../utils/displayName'
 
 Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, PieController, BarController, LineElement, PointElement, LineController, Filler)
@@ -135,20 +135,10 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     if (!catMerge[key]) catMerge[key] = { category: c.category, total: 0 }
     catMerge[key].total += c.total
   })
-  const catData = Object.values(catMerge).sort((a, b) => b.total - a.total).slice(0, 8)
-  const catChartData = {
-    labels: catData.map((c) => c.category.toUpperCase()),
-    datasets: [{
-      data: catData.map((c) => c.total),
-      // the tapped slice pulls out; the rest fade back
-      backgroundColor: catData.map((_, i) => (catSel === null || catSel === i ? PALETTE[i % PALETTE.length] : shade(PALETTE[i % PALETTE.length], 0.3))),
-      offset: catData.map((_, i) => (catSel === i ? 14 : 0)),
-      borderColor: '#fff',
-      borderWidth: 2,
-      hoverOffset: 6,
-    }],
-  }
+  // Every category: on bars the small ones stay readable, so none is cut.
+  const catData = Object.values(catMerge).sort((a, b) => b.total - a.total)
   const catTotal = catData.reduce((s, c) => s + c.total, 0)
+  const catMax = catData[0]?.total || 1
   const pickCat = (i) => setCatSel((cur) => (cur === i ? null : i))
 
   const hBarOptions = {
@@ -163,17 +153,6 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
       // room past the longest bar for its amount
       x: { grace: '30%', ticks: { callback: (v) => compactINR(v), font: { size: 11, family: "Num, 'IBM Plex Sans'" } }, grid: { color: '#f1f5f9' } },
       y: { ticks: { font: { size: 12, family: "Num, 'IBM Plex Sans'" } }, grid: { display: false } },
-    },
-  }
-
-  const donutOptions = {
-    animation: { duration: 250 },
-    layout: { padding: 14 },
-    onClick: (evt, elements) => { if (elements.length) pickCat(elements[0].index); else setCatSel(null) },
-    plugins: {
-      legend: { display: false },
-      tooltip: { callbacks: { label: (c) => ` ${INR(c.parsed)}` } },
-      donutPct: {},
     },
   }
 
@@ -575,31 +554,44 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     )
   }
 
-  // Called as a function so tapping a slice doesn't rebuild the chart.
+  // Ranked bars instead of a pie: each category gets its own row and a bar
+  // measured against the biggest, so a ₹1,000 one is as easy to read as a
+  // ₹35,000 one. Tapping a row focuses it.
   const categoryCard = () => {
     const sel = catSel !== null && catSel < catData.length ? catData[catSel] : null
+    const pct = (v) => {
+      const p = (v / catTotal) * 100
+      return p >= 1 ? `${Math.round(p)}%` : '<1%'
+    }
     return (
       <div className="card">
         <h3 className="text-xs font-bold text-gray-500 mb-1">Spending by category</h3>
-        <p className="text-[11px] mb-2 min-h-[1rem]">
+        <p className="text-[11px] mb-3 min-h-[1rem]">
           {sel
-            ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {Math.round((sel.total / catTotal) * 100)}% of {INR(catTotal)}</span></>
-            : <span className="text-gray-400">Tap a slice or a category to focus it</span>}
+            ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {pct(sel.total)} of {INR(catTotal)}</span></>
+            : <span className="text-gray-400">{INR(catTotal)} across {catData.length} categories · tap one to focus it</span>}
         </p>
-        <div className="w-56 h-56 md:w-64 md:h-64 mx-auto">
-          <Pie data={catChartData} options={donutOptions} />
-        </div>
-        <ul className="mt-3 grid grid-cols-2 gap-x-2 gap-y-0.5">
-            {catData.map((c, i) => (
+        <ul className="space-y-1">
+          {catData.map((c, i) => {
+            const on = catSel === i
+            const dim = catSel !== null && !on
+            return (
               <li key={c.category}>
                 <button type="button" onClick={() => pickCat(i)}
-                  className={`w-full flex items-start gap-1.5 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
-                  <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i % PALETTE.length] }} />
-                  <span className={`text-[11px] flex-1 min-w-0 truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
-                  <span className="text-[11px] font-black flex-shrink-0">{INR(c.total)}</span>
+                  className={`w-full text-left px-1.5 py-1 transition-opacity ${on ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${dim ? 'opacity-35' : ''}`}>
+                  <span className="flex items-baseline gap-2">
+                    <span className={`text-[11px] flex-1 min-w-0 truncate ${on ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
+                    <span className="text-[11px] font-black tabular-nums flex-shrink-0">{INR(c.total)}</span>
+                    <span className="text-[10px] text-gray-400 tabular-nums w-8 text-right flex-shrink-0">{pct(c.total)}</span>
+                  </span>
+                  <span className="block mt-1 h-2 bg-gray-100">
+                    <span className="block h-full rounded-r-[3px]"
+                      style={{ width: `${Math.max((c.total / catMax) * 100, 1.5)}%`, background: on ? '#ea580c' : '#f97316' }} />
+                  </span>
                 </button>
               </li>
-            ))}
+            )
+          })}
         </ul>
       </div>
     )
