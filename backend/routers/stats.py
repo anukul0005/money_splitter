@@ -414,7 +414,8 @@ def get_aggregate_stats(ids: str, db: Session = Depends(get_db),
             key = raw.lower()
             by_cat_display.setdefault(key, raw)
             by_cat[key] += e.amount
-            expenses.append({"date": e.date, "amount": e.amount})
+            expenses.append({"id": e.id, "group_id": g.id, "group": g.name, "date": e.date,
+                             "amount": e.amount, "category": raw, "title": e.title, "paid_by": e.paid_by})
 
     return {
         "total": round(sum(x["amount"] for x in expenses), 2),

@@ -113,6 +113,8 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   const [monthBack, setMonthBack] = useState(0)
   const [hoveredMonthDay, setHoveredMonthDay] = useState(null)
   const [catSel, setCatSel] = useState(null)   // the pie slice tapped
+  // The pie's month: 0 = this month, 1-3 = the months before, 'all' = everything.
+  const [catMonth, setCatMonth] = useState(0)
 
   if (!stats) return null
 
@@ -128,13 +130,32 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     }],
   }
 
-  const rawCats = stats.by_category || []
-  const catMerge = {}
-  rawCats.forEach((c) => {
-    const key = c.category.trim().toLowerCase()
-    if (!catMerge[key]) catMerge[key] = { category: c.category, total: 0 }
-    catMerge[key].total += c.total
+  // This month and the three before it, for the month chips on both cards.
+  const now0 = new Date()
+  const monthChoices = [0, 1, 2, 3].map((back) => {
+    const d = new Date(now0.getFullYear(), now0.getMonth() - back, 1)
+    return { back, key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, y: d.getFullYear(), m: d.getMonth() }
   })
+  const catKey = (c) => (c || 'Other').trim().toLowerCase()
+  // Expenses carry their category when the server sends it; then the pie
+  // can be cut to one month. Without it only the all-time split exists.
+  const byMonth = expenses.some((e) => e.category !== undefined)
+  const catMonthKey = catMonth === 'all' || !byMonth ? null : monthChoices[catMonth].key
+  const catExpenses = byMonth ? expenses.filter((e) => !catMonthKey || (e.date || '').startsWith(catMonthKey)) : []
+  const catMerge = {}
+  if (byMonth) {
+    catExpenses.forEach((e) => {
+      const key = catKey(e.category)
+      if (!catMerge[key]) catMerge[key] = { category: (e.category || 'Other').trim(), total: 0 }
+      catMerge[key].total += e.amount
+    })
+  } else {
+    (stats.by_category || []).forEach((c) => {
+      const key = catKey(c.category)
+      if (!catMerge[key]) catMerge[key] = { category: c.category, total: 0 }
+      catMerge[key].total += c.total
+    })
+  }
   // Categories under 5% of the total - and any past the 7th - go into one
   // "Other" slice, which says which categories it holds. Thin slivers were
   // unreadable, and a colour never comes round twice.
@@ -143,7 +164,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   const catMain = catSorted.filter((c, i) => i < 7 && c.total / catAll >= 0.05)
   const catRest = catSorted.slice(catMain.length)
   const catData = catRest.length > 1
-    ? [...catMain, { category: 'Other', total: catRest.reduce((s, c) => s + c.total, 0), parts: catRest }]
+    ? [...catMain, { category: catMain.some((c) => catKey(c.category) === 'other') ? 'Rest' : 'Other', total: catRest.reduce((s, c) => s + c.total, 0), parts: catRest }]
     : catSorted.slice(0, 8)
   const catTotal = catAll
   const pickCat = (i) => setCatSel((cur) => (cur === i ? null : i))
@@ -381,10 +402,6 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   }
 
   // ── One month, day by day ─────────────────────────────────────────────
-  const monthChoices = [0, 1, 2, 3].map((back) => {
-    const d = new Date(today.getFullYear(), today.getMonth() - back, 1)
-    return { back, key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, y: d.getFullYear(), m: d.getMonth() }
-  })
   const picked = monthChoices[monthBack]
   const daysInPicked = new Date(picked.y, picked.m + 1, 0).getDate()
   // This month runs to today; earlier ones to their last day.
@@ -597,14 +614,33 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
       return p >= 1 ? `${Math.round(p)}%` : '<1%'
     }
     const colour = (c, i) => (c.parts ? '#94a3b8' : PALETTE[i])
+    const mName = catMonthKey ? new Date(monthChoices[catMonth].y, monthChoices[catMonth].m, 1).toLocaleString('en-IN', { month: 'long' }) : null
+    // The tapped category's transactions in the month, newest first.
+    const selKeys = sel ? new Set((sel.parts || [sel]).map((c) => catKey(c.category))) : null
+    const txns = sel && catMonthKey
+      ? catExpenses.filter((e) => selKeys.has(catKey(e.category))).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.amount - a.amount)
+      : []
     return (
       <div className="card">
-        <h3 className="text-xs font-bold text-gray-500 mb-1">Spending by category</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <h3 className="text-xs font-bold text-gray-500">Spending by category{mName ? ` · ${mName}` : ''}</h3>
+          {byMonth && (
+            <div className="flex gap-1">
+              {monthChoices.map((c) => (
+                <Chip key={c.key} active={catMonth === c.back} onClick={() => { setCatMonth(c.back); setCatSel(null) }}>{MONTH_ABBR[c.m]}</Chip>
+              ))}
+              <Chip active={catMonth === 'all'} onClick={() => { setCatMonth('all'); setCatSel(null) }}>All</Chip>
+            </div>
+          )}
+        </div>
+        {catData.length === 0 ? (
+          <p className="text-xs text-gray-400 text-center py-8">No spending in {mName || 'this period'}</p>
+        ) : (<>
         <p className="text-[11px] mb-2 min-h-[1rem]">
           {sel
             ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {pct(sel.total)} of {INR(catTotal)}</span>
                 {sel.parts && <span className="block text-gray-500">{sel.parts.map((p) => `${p.category} ${INR(p.total)}`).join(' · ')}</span>}</>
-            : <span className="text-gray-400">Tap a slice or a category to focus it</span>}
+            : <span className="text-gray-400">{INR(catTotal)} in all · tap a slice or a category{catMonthKey ? ' to see its transactions' : ' to focus it'}</span>}
         </p>
         <div className="w-60 h-60 md:w-72 md:h-72 mx-auto">
           <Pie data={catChartData} options={pieOptions} />
@@ -617,7 +653,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
                 <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: colour(c, i) }} />
                 <span className="flex-1 min-w-0">
                   <span className={`block text-[11px] truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>
-                    {c.category}{c.parts && <span className="text-gray-400"> · {pct(c.total)}, each under 5%</span>}
+                    {c.category}{c.parts && <span className="text-gray-400"> · each under 5%</span>}
                   </span>
                   {c.parts && (
                     <span className="block text-[10px] text-gray-500 leading-snug mt-0.5">
@@ -630,6 +666,46 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
             </li>
           ))}
         </ul>
+        {sel && catMonthKey && (
+          <div className="mt-3 pt-3 border-t border-amber-100">
+            <p className="text-[11px] font-bold text-gray-700 mb-1.5">
+              {sel.category} in {mName} · {txns.length} transaction{txns.length === 1 ? '' : 's'}
+            </p>
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="text-[10px] uppercase tracking-wider text-gray-400 border-b border-gray-200">
+                  <th className="text-left font-bold py-1 pr-2">Date</th>
+                  <th className="text-left font-bold py-1 pr-2">What</th>
+                  <th className="text-right font-bold py-1">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {txns.map((e, i) => (
+                  <tr key={e.id ?? i} className="border-b border-gray-100 align-top">
+                    <td className="py-1.5 pr-2 whitespace-nowrap text-gray-500 tabular-nums">{e.date ? fmtDayLabel(e.date.slice(0, 10)) : '—'}</td>
+                    <td className="py-1.5 pr-2">
+                      <span className="block text-gray-800 leading-tight">{e.title || e.category || 'Expense'}</span>
+                      <span className="block text-[10px] text-gray-400 leading-tight">
+                        {[sel.parts && e.category, e.paid_by && `${dn(e.paid_by)} paid`, e.group].filter(Boolean).join(' · ')}
+                      </span>
+                    </td>
+                    <td className="py-1.5 text-right font-bold tabular-nums whitespace-nowrap">{INR(e.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td className="pt-1.5 font-bold text-gray-700" colSpan={2}>Total</td>
+                  <td className="pt-1.5 text-right font-black tabular-nums">{INR(txns.reduce((s, e) => s + e.amount, 0))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+        {sel && !catMonthKey && byMonth && (
+          <p className="mt-2 text-[10px] text-gray-400">Pick a month to see this category's transactions.</p>
+        )}
+        </>)}
       </div>
     )
   }
@@ -652,7 +728,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
             <p className="text-xs text-gray-400 text-center py-6">No dated expenses yet</p>
           )}
           {hasMultipleMonths && <MonthlyCard />}
-          {catData.length > 0 && categoryCard()}
+          {(catData.length > 0 || byMonth) && categoryCard()}
         </>
       ) : (
         <>
@@ -702,7 +778,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
 
           {chartView === 'category' && (
             <>
-              {catData.length > 0 && categoryCard()}
+              {(catData.length > 0 || byMonth) && categoryCard()}
               {dailyEntries.length > 0 && <DailyCard title="Spend" />}
             </>
           )}

@@ -683,7 +683,7 @@ export default function GroupDetail() {
       {tab === 'stats' && (
         <StatsPanel
           stats={stats}
-          expenses={group.expenses.map((e) => ({ date: e.date, amount: e.amount }))}
+          expenses={group.expenses.map((e) => ({ id: e.id, date: e.date, amount: e.amount, category: e.category, title: e.title, paid_by: e.paid_by }))}
           isSolo={isSolo}
         />
       )}
