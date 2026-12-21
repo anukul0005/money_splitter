@@ -324,6 +324,19 @@ export default function Home() {
           </button>
         </div>
 
+        {/* Places I've paid at: shops and services, not F&B (pages/Places.jsx) */}
+        <button
+          onClick={() => nav('/places')}
+          className="w-full flex items-center gap-3 bg-white border border-amber-200 hover:border-brand-300 px-3 py-3 rounded-md active:scale-[0.99] transition-all text-left"
+        >
+          <span className="text-2xl leading-none">🛍️</span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-bold text-gray-900">Places</span>
+            <span className="block text-[10px] text-gray-500 leading-snug">Shops and services you've paid, and how much</span>
+          </span>
+          <span className="text-brand-500 text-lg font-bold">›</span>
+        </button>
+
         {/* Discussions: planning with the group - enquiries, invites, quotes (pages/Discussions.jsx) */}
         <button
           onClick={() => nav('/discuss')}

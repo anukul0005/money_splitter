@@ -539,6 +539,9 @@ export const getPlacesUsage  = ()             => api.get('/gplaces/usage')
 export const searchGPlaces   = (q, near)      => api.get('/gplaces/search', { params: { q, ...(near || {}) } })
 export const getGPlace       = (id, refresh, asName) => api.get(`/gplaces/place/${encodeURIComponent(id)}`, { params: { ...(refresh ? { refresh: true } : {}), ...(asName ? { as_name: asName } : {}) } })
 export const getPlaceByName  = (name)         => api.get('/gplaces/by-name', { params: { name } })
+// Places I've paid at (pages/Places.jsx, routers/merchants.py): shops and services, not F&B
+export const getMyMerchants  = ()             => api.get('/merchants/mine')
+export const getMyMerchant   = (key)          => api.get(`/merchants/mine/${encodeURIComponent(key)}`)
 export const getRecentGPlaces = ()            => api.get('/gplaces/recent')
 
 // Treats - someone not in the group paid (backend routers/treats.py)
