@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import SuggestInput from './SuggestInput'
 import { updateExpense } from '../api'
 import { useUser } from '../UserContext'
 import ReceiptInfo from './ReceiptInfo'
@@ -306,7 +307,7 @@ export default function ExpenseEditModal({ expense, group, onSave, onClose }) {
           {/* Title */}
           <div>
             <label className="label">Description</label>
-            <input
+            <SuggestInput
               className={`input ${!title.trim() ? 'ring-2 ring-amber-400' : ''}`}
               autoFocus={!expense.title}
               value={title}

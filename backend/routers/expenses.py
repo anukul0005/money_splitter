@@ -109,6 +109,55 @@ def list_expenses(group_id: int, db: Session = Depends(get_db),
     return db.query(Expense).filter(Expense.group_id == group_id).order_by(Expense.date, Expense.id).all()
 
 
+# Categories whose descriptions name a place to eat or drink.
+_FOOD_CATS = ("food", "dining", "alcohol", "drink", "bar", "cafe", "coffee", "restaurant", "snack", "beverage")
+
+
+def _clean_name(name) -> str | None:
+    """A description or venue fit to suggest: short, not statement noise."""
+    s = " ".join(str(name or "").split())
+    if not s or len(s) > 40 or len(s.split()) > 6 or sum(c.isdigit() for c in s) > 2 or "/" in s:
+        return None
+    return s
+
+
+@router.get("/food-suggestions", response_model=dict)
+def food_suggestions(db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """What the description box suggests while typing, so a place is written
+    the same way each time: the places (venues, and what follows "at" in a
+    description) and the descriptions of the caller's food and drink
+    expenses, commonest first."""
+    gids = [g.id for g in caller_groups(db, caller)]
+    if not gids:
+        return {"places": [], "titles": []}
+    from sqlalchemy import or_
+    food = or_(*[Expense.category.ilike(f"%{w}%") for w in _FOOD_CATS])
+    rows = (db.query(Expense.title, Expense.venue)
+            .filter(Expense.group_id.in_(gids), food).all())
+    places: dict[str, list] = {}
+    titles: dict[str, list] = {}
+
+    def add(bucket, name):
+        s = _clean_name(name)
+        if not s:
+            return
+        k = s.lower()
+        if k in bucket:
+            bucket[k][1] += 1
+        else:
+            bucket[k] = [s, 1]
+
+    for title, venue in rows:
+        add(places, venue)
+        add(titles, title)
+        low = (title or "").lower()
+        i = low.rfind(" at ")
+        if i >= 0:
+            add(places, title[i + 4:])
+    rank = lambda b: [{"name": s, "n": n} for s, n in sorted(b.values(), key=lambda x: -x[1])][:400]
+    return {"places": rank(places), "titles": rank(titles)}
+
+
 def _places(db: Session, group_ids: list[int], limit: int = 300) -> list[str]:
     """The descriptions and venues the user's expenses use, commonest first -
     what the chat box matches a misheard name against. Statement-import

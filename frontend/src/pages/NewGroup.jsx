@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import SuggestInput from '../components/SuggestInput'
 import { useNavigate } from 'react-router-dom'
 import { createBill, createExpense, createGroup, deleteExpense, deleteGroup, getGroup, getGroups, listUsersBasic, scanReceipt, understandExpense, updateExpense } from '../api'
 import ExpenseChat from '../components/ExpenseChat'
@@ -526,8 +527,8 @@ export default function NewGroup() {
             </div>
             <div>
               <label className="label">Description</label>
-              <input className="input" placeholder="e.g. dinner at Punjab Grill" value={title}
-                onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
+              <SuggestInput className="input" placeholder="e.g. dinner at Punjab Grill" value={title}
+                onChange={(e) => setTitle(e.target.value)} />
               {!title.trim() && amt > 0 && (
                 <p className="text-[10px] text-gray-400 mt-1">No description yet? Save it anyway - it stays highlighted in the group until you add one.</p>
               )}

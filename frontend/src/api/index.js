@@ -49,6 +49,7 @@ export const loginUser      = (data)        => api.post('/users/login', data)
 export const signupUser     = (data)        => api.post('/users/signup', data)
 export const listUsers      = ()            => api.get('/users/')
 export const changePassword = (id, data)   => api.patch(`/users/${id}/password`, data)
+export const getFoodSuggestions = ()        => api.get('/expenses/food-suggestions')
 
 // ── Password recovery ─────────────────────────────────────────────────────────
 // A user who set a recovery question can reset from /reset-password on their
