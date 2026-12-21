@@ -4,7 +4,7 @@ import {
   ArcElement, DoughnutController, BarController,
   LineElement, PointElement, LineController, Filler,
 } from 'chart.js'
-import { Bar, Doughnut } from 'react-chartjs-2'
+import { Bar, Doughnut, Line } from 'react-chartjs-2'
 import { dn } from '../utils/displayName'
 
 Chart.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend, ArcElement, DoughnutController, BarController, LineElement, PointElement, LineController, Filler)
@@ -109,6 +109,9 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
   const [dayRange, setDayRange] = useState(30)
   // 'recent' (last 12 months), 'years', or a year ("2024") drilled into from 'years'.
   const [monthView, setMonthView] = useState('recent')
+  // The day-by-day line: 0 = this month, 1-3 = the months before it.
+  const [monthBack, setMonthBack] = useState(0)
+  const [hoveredMonthDay, setHoveredMonthDay] = useState(null)
 
   if (!stats) return null
 
@@ -165,27 +168,6 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
       donutPct: {},
     },
   }
-
-  // Distribution stats
-  const expAmounts = expenses.map((e) => e.amount).sort((a, b) => a - b)
-  const distStats = (() => {
-    const n = expAmounts.length
-    if (n < 2) return null
-    const mean = expAmounts.reduce((s, v) => s + v, 0) / n
-    const median = n % 2 === 0
-      ? (expAmounts[n / 2 - 1] + expAmounts[n / 2]) / 2
-      : expAmounts[Math.floor(n / 2)]
-    const freq = {}
-    expAmounts.forEach((v) => { freq[v] = (freq[v] || 0) + 1 })
-    let mode = expAmounts[0], maxF = 0
-    Object.entries(freq).forEach(([v, f]) => { if (f > maxF) { maxF = f; mode = parseFloat(v) } })
-    const pct = (p) => {
-      const idx = (p / 100) * (n - 1)
-      const lo = Math.floor(idx), hi = Math.ceil(idx)
-      return lo === hi ? expAmounts[lo] : expAmounts[lo] + (expAmounts[hi] - expAmounts[lo]) * (idx - lo)
-    }
-    return { mean, median, mode, p10: pct(10), p25: pct(25), p75: pct(75), p90: pct(90), min: expAmounts[0], max: expAmounts[n - 1] }
-  })()
 
   // ── Daily spend ────────────────────────────────────────────────────────
   const dailyMap = {}
@@ -374,6 +356,113 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
         grid: { color: '#f1f5f9' },
       },
     },
+  }
+
+  // ── One month, day by day ─────────────────────────────────────────────
+  const monthChoices = [0, 1, 2, 3].map((back) => {
+    const d = new Date(today.getFullYear(), today.getMonth() - back, 1)
+    return { back, key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, y: d.getFullYear(), m: d.getMonth() }
+  })
+  const picked = monthChoices[monthBack]
+  const daysInPicked = new Date(picked.y, picked.m + 1, 0).getDate()
+  // This month runs to today; earlier ones to their last day.
+  const shownDays = monthBack === 0 ? today.getDate() : daysInPicked
+  const mDayKeys = Array.from({ length: shownDays }, (_, i) => `${picked.key}-${String(i + 1).padStart(2, '0')}`)
+  const mDayVals = mDayKeys.map((k) => Math.round(dailyMap[k] || 0))
+  const mTotal = mDayVals.reduce((s, v) => s + v, 0)
+  const mActive = mDayVals.filter((v) => v > 0).length
+  const monthName = (c) => new Date(c.y, c.m, 1).toLocaleString('en-IN', { month: 'long' })
+  const monthLineData = {
+    labels: mDayKeys.map((k) => String(parseInt(k.slice(8)))),
+    datasets: [{
+      label: 'Spend',
+      data: mDayVals,
+      borderColor: '#f97316',
+      borderWidth: 2,
+      tension: 0,
+      pointRadius: 2.5,
+      pointBackgroundColor: mDayKeys.map((k) => (isWeekend(k) ? '#f97316' : '#fff')),
+      pointBorderColor: '#f97316',
+      pointHoverRadius: 5,
+      pointHitRadius: 12,
+      fill: false,
+    }],
+  }
+  const monthLineOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        displayColors: false,
+        callbacks: {
+          title: (items) => {
+            const k = mDayKeys[items[0].dataIndex]
+            return fmtDayLabel(k) + (isWeekend(k) ? ' · Weekend' : '')
+          },
+          label: (c) => ` ${INR(mDayVals[c.dataIndex])}`,
+        },
+      },
+    },
+    onHover: (evt, elements) => {
+      const i = elements.length > 0 ? elements[0].index : null
+      if (i !== hoveredMonthDay) setHoveredMonthDay(i)
+    },
+    scales: {
+      x: {
+        ticks: { font: { size: 11, family: "Num, 'IBM Plex Sans'" }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 },
+        grid: { display: false },
+      },
+      y: {
+        beginAtZero: true,
+        ticks: { maxTicksLimit: 5, callback: compactINR, font: { size: 10, family: "Num, 'IBM Plex Sans'" } },
+        grid: { color: '#f1f5f9' },
+      },
+    },
+  }
+
+  // Called as a function, not mounted as <MonthCard />, so the chart isn't
+  // rebuilt every time hovering a day re-renders the panel.
+  const monthCard = () => {
+    if (!expenses.length) return null
+    const h = hoveredMonthDay !== null && hoveredMonthDay < mDayKeys.length ? hoveredMonthDay : null
+    return (
+      <div className="card">
+        <div className="flex items-stretch mb-4 pb-4 border-b border-amber-100">
+          <div className="flex-1 pr-4">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+              {h === null ? `${monthName(picked)}${monthBack === 0 ? ' so far' : ''}` : fmtDayLabel(mDayKeys[h])}
+            </p>
+            <p className="text-2xl font-black text-gray-900 mt-1 tracking-tight">{INR(h === null ? mTotal : mDayVals[h])}</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              {h === null ? `${INR(mTotal / Math.max(shownDays, 1))} a day on average` : isWeekend(mDayKeys[h]) ? 'Weekend' : 'Weekday'}
+            </p>
+          </div>
+          <div className="w-px bg-amber-100" />
+          <div className="flex-1 pl-4">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Days with spending</p>
+            <p className="text-2xl font-black text-brand-600 mt-1 tracking-tight">{mActive} / {shownDays}</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">in {monthName(picked)}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="text-xs font-bold text-gray-500">Spend by day · {monthName(picked)} {picked.y}</h3>
+          <div className="flex gap-1">
+            {monthChoices.map((c) => (
+              <Chip key={c.key} active={monthBack === c.back} onClick={() => { setMonthBack(c.back); setHoveredMonthDay(null) }}>
+                {MONTH_ABBR[c.m]}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        <div className="relative h-56 md:h-72" onMouseLeave={() => setHoveredMonthDay(null)}>
+          <Line data={monthLineData} options={monthLineOptions} />
+        </div>
+        <p className="text-[10px] text-gray-400 mt-2">Each point is a day; filled points are weekends. Tap one for its amount.</p>
+      </div>
+    )
   }
 
   const Chip = ({ active, onClick, children }) => (
@@ -570,30 +659,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
         </>
       )}
 
-      {distStats && (
-        <div className="card">
-          <h3 className="text-xs font-bold text-gray-500 mb-3">Expense Distribution ({expAmounts.length} expenses)</h3>
-          <table className="w-full">
-            <tbody className="divide-y divide-amber-100">
-              {[
-                ['Mean',                 INR(Math.round(distStats.mean))],
-                ['Median',               INR(Math.round(distStats.median))],
-                ['Mode',                 INR(Math.round(distStats.mode))],
-                ['Top 10% (P90–max)',    `${INR(Math.round(distStats.p90))} – ${INR(Math.round(distStats.max))}`],
-                ['P75 – P90',            `${INR(Math.round(distStats.p75))} – ${INR(Math.round(distStats.p90))}`],
-                ['P25 – P75 (IQR)',      `${INR(Math.round(distStats.p25))} – ${INR(Math.round(distStats.p75))}`],
-                ['P10 – P25',            `${INR(Math.round(distStats.p10))} – ${INR(Math.round(distStats.p25))}`],
-                ['Bottom 10% (min–P10)', `${INR(Math.round(distStats.min))} – ${INR(Math.round(distStats.p10))}`],
-              ].map(([label, value]) => (
-                <tr key={label}>
-                  <td className="py-2 text-xs text-gray-500 font-semibold pr-3">{label}</td>
-                  <td className="py-2 text-xs font-black text-gray-900 text-right">{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {monthCard()}
     </div>
   )
 }
