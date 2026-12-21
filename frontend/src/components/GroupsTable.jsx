@@ -9,7 +9,7 @@ import { INR, day } from '../utils/paymentTitle'
  *  null while it can't be checked against the rows. */
 export default function GroupsTable({ rows, now, name }) {
   const balance = (v) => (Math.abs(v) < 0.5 ? { text: 'Square', cls: 'text-gray-500' }
-    : v < 0 ? { text: `You owe ${INR(-v)}`, cls: 'text-red-700' } : { text: `${name} owes ${INR(v)}`, cls: 'text-green-700' })
+    : v < 0 ? { text: `−${INR(-v)}`, cls: 'text-red-700' } : { text: `+${INR(v)}`, cls: 'text-green-700' })
   const change = (v) => (v == null || Math.abs(v) < 0.5 ? '—' : `${v < 0 ? '−' : '+'}${INR(Math.abs(v))}`)
   const at = useRef(null)
   const focused = rows.find((r) => r.focus)?.key
