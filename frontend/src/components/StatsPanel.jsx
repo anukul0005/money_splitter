@@ -376,7 +376,9 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
     labels: mDayKeys.map((k) => String(parseInt(k.slice(8)))),
     datasets: [{
       label: 'Spend',
-      data: mDayVals,
+      // ₹0 days have no point; the line joins the days with spending.
+      data: mDayVals.map((v) => (v > 0 ? v : null)),
+      spanGaps: true,
       borderColor: '#f97316',
       borderWidth: 2,
       tension: 0,
@@ -460,7 +462,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
         <div className="relative h-56 md:h-72" onMouseLeave={() => setHoveredMonthDay(null)}>
           <Line data={monthLineData} options={monthLineOptions} />
         </div>
-        <p className="text-[10px] text-gray-400 mt-2">Each point is a day; filled points are weekends. Tap one for its amount.</p>
+        <p className="text-[10px] text-gray-400 mt-2">Each point is a day with spending; days with ₹0 are skipped. Filled points are weekends. Tap one for its amount.</p>
       </div>
     )
   }
@@ -594,6 +596,7 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
 
   return (
     <div className="px-5 space-y-4 mt-2">
+      {monthCard()}
       {isSolo ? (
         <>
           {dailyEntries.length > 0 ? (
@@ -659,7 +662,6 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
         </>
       )}
 
-      {monthCard()}
     </div>
   )
 }
