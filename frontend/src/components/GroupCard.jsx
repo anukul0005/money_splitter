@@ -5,7 +5,7 @@ import { dnList } from '../utils/displayName'
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
 /** Who's in the group is listed small on the card, without the person looking. */
-export default function GroupCard({ group }) {
+export default function GroupCard({ group, hideNames = false }) {
   const nav = useNavigate()
 
   const me = useUser()?.name?.trim().toLowerCase()
@@ -39,7 +39,7 @@ export default function GroupCard({ group }) {
           )}
         </div>
 
-        {people.length > 0 && (
+        {!hideNames && people.length > 0 && (
           <p className="text-[10px] text-gray-400 mt-1 leading-snug break-words">{people.join(', ')}</p>
         )}
 

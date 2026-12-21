@@ -61,7 +61,7 @@ function MonthlyGroups({ groups }) {
         />
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {shown.map((g) => <GroupCard key={g.id} group={g} />)}
+        {shown.map((g) => <GroupCard key={g.id} group={g} hideNames />)}
       </div>
       {year === 'recent' && moreCount > 0 && (
         <button
@@ -390,7 +390,7 @@ export default function MasterGroupDetail() {
           {monthly.length > 0 && <MonthlyGroups groups={monthly} />}
           {others.length > 0 && (
             <div className="px-5 mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-              {others.map((g) => <GroupCard key={g.id} group={g} />)}
+              {others.map((g) => <GroupCard key={g.id} group={g} hideNames />)}
             </div>
           )}
         </>
