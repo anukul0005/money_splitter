@@ -201,7 +201,10 @@ function MenuCard({ menu }) {
                             <span className={`absolute inset-[2px] rounded-full ${i.veg ? 'bg-green-600' : 'bg-red-600'}`} />
                           </span>
                         </td>
-                        <td className="py-1 pr-2 text-gray-800">{i.name}</td>
+                        <td className="py-1 pr-2 text-gray-800">
+                          {i.name}
+                          {i.note && <span className="block text-[10px] text-gray-400 leading-snug">{i.note}</span>}
+                        </td>
                         <td className="py-1 text-right font-bold tabular-nums whitespace-nowrap">
                           {INR(i.price)}{i.price_max && i.price_max !== i.price ? `–${INR(i.price_max)}` : ''}
                         </td>

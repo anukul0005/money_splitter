@@ -1,0 +1,2779 @@
+{
+ "place": "SOCIAL",
+ "area": "Cyber Hub",
+ "city": "Gurugram",
+ "sale_type": "Dine in",
+ "source": "district-social-cyberhub",
+ "as_of": "2026-12",
+ "items": [
+  {
+   "name": "Dhingra's Punjabi Breakfast",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Divya's Chic Breakfast",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Shams' Breakfast of Champions",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Kiran's Big Apple Breakfast",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Hardy's Bhai Istyle Breakfast",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Riyaaz's English Breakfast",
+   "category": "Breakfast Trays",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Poori Bhaji Nashta",
+   "category": "Breakfast All Day",
+   "price": 275,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Blueberry Pancakes",
+   "category": "Breakfast All Day",
+   "price": 365,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Avocado Toast",
+   "category": "Breakfast All Day",
+   "price": 495,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Stuffed Parantha (Aloo)",
+   "category": "Breakfast All Day",
+   "price": 245,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Stuffed Parantha (Gobhi)",
+   "category": "Breakfast All Day",
+   "price": 245,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Stuffed Parantha (Paneer)",
+   "category": "Breakfast All Day",
+   "price": 275,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Paneer Bhurjee",
+   "category": "Breakfast All Day",
+   "price": 275,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Social Egg Bhurjee",
+   "category": "Breakfast All Day",
+   "price": 245,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Irani Bun Omelette",
+   "category": "Breakfast All Day",
+   "price": 220,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Salli Par Edu",
+   "category": "Breakfast All Day",
+   "price": 295,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Andaaz Apna Apna (eggs)",
+   "category": "Breakfast All Day",
+   "price": 350,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Bun Maska",
+   "category": "Snacks & Chaat",
+   "price": 125,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Khaari",
+   "category": "Snacks & Chaat",
+   "price": 125,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Assorted Biscoots",
+   "category": "Snacks & Chaat",
+   "price": 125,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Golgappa",
+   "category": "Snacks & Chaat",
+   "price": 170,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "OG Bambai Sandwich",
+   "category": "Snacks & Chaat",
+   "price": 190,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Dimaag Ka Dahi Bhalla",
+   "category": "Snacks & Chaat",
+   "price": 190,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Wasabi Hash Brown Chaat",
+   "category": "Snacks & Chaat",
+   "price": 190,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Chinese Bhel",
+   "category": "Snacks & Chaat",
+   "price": 250,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Korean Bun",
+   "category": "Snacks & Chaat",
+   "price": 375,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Guac Sev Puri",
+   "category": "Snacks & Chaat",
+   "price": 355,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Crispy Paneer Bao",
+   "category": "Snacks & Chaat",
+   "price": 375,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Naga Chilli Cheese Toast",
+   "category": "Snacks & Chaat",
+   "price": 410,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Puraani Dilli Chaat Walk",
+   "category": "Snacks & Chaat",
+   "price": 495,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Butter Chicken Pita Bao",
+   "category": "Snacks & Chaat",
+   "price": 390,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Bao Chick(en) Bow Bow",
+   "category": "Snacks & Chaat",
+   "price": 390,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Anda Shami Pao",
+   "category": "Snacks & Chaat",
+   "price": 495,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Kheema Pao",
+   "category": "Snacks & Chaat",
+   "price": 475,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Toast-e-Galawati",
+   "category": "Snacks & Chaat",
+   "price": 495,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Nihari Prashant (croissant)",
+   "category": "Snacks & Chaat",
+   "price": 545,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Classic Momos (veg)",
+   "category": "Momos",
+   "price": 335,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Classic Momos (chicken)",
+   "category": "Momos",
+   "price": 365,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Butter Garlic Chilli Momos (veg)",
+   "category": "Momos",
+   "price": 345,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Butter Garlic Chilli Momos (chicken)",
+   "category": "Momos",
+   "price": 370,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Momos From Hell (veg)",
+   "category": "Momos",
+   "price": 345,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Momos From Hell (chicken)",
+   "category": "Momos",
+   "price": 370,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Tandoori Momos (veg)",
+   "category": "Momos",
+   "price": 345,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Tandoori Momos (chicken)",
+   "category": "Momos",
+   "price": 370,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Cheese Scramble and Avo",
+   "category": "Sandwiches",
+   "price": 450,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Classic Ham and Cheese",
+   "category": "Sandwiches",
+   "price": 450,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Mile High Club Veg",
+   "category": "Sandwiches",
+   "price": 425,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Mile High Club Non-Veg",
+   "category": "Sandwiches",
+   "price": 460,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Samosalicious Smash Burger",
+   "category": "Burgers",
+   "price": 425,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Aloolicious Burger",
+   "category": "Burgers",
+   "price": 425,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Quinoa Burger",
+   "category": "Burgers",
+   "price": 465,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Truffle Shroom Burger",
+   "category": "Burgers",
+   "price": 475,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Paneer Bomba Burger",
+   "category": "Burgers",
+   "price": 485,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Guacamole Black Bean Burger",
+   "category": "Burgers",
+   "price": 495,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Sizzlin' Smash Burger (chicken)",
+   "category": "Burgers",
+   "price": 525,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Sizzlin' Smash Burger (tenderloin)",
+   "category": "Burgers",
+   "price": 575,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Sizzlin' Smash Burger (lamb)",
+   "category": "Burgers",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Ultimate Boss Fried Chicken Burger",
+   "category": "Burgers",
+   "price": 525,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Korean Fried Chicken Burger",
+   "category": "Burgers",
+   "price": 525,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Truffled 3 Cheese Tenderloin Burger",
+   "category": "Burgers",
+   "price": 625,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Tandoori Ratatouille Pizza",
+   "category": "Pizzas",
+   "price": 545,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Charred Malai Broccoli Pizza",
+   "category": "Pizzas",
+   "price": 545,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Paneer Tikka and Bell Pepper Pizza",
+   "category": "Pizzas",
+   "price": 545,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Sausage Masala Pizza",
+   "category": "Pizzas",
+   "price": 545,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Chicken Tikka and Cheddar Pizza",
+   "category": "Pizzas",
+   "price": 545,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Pepperoni and Bacon Pizza",
+   "category": "Pizzas",
+   "price": 585,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Seekh and Onion Pizza",
+   "category": "Pizzas",
+   "price": 565,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Chakana Bitings Tiffin",
+   "category": "Munchies",
+   "price": 235,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "PhD in Papad",
+   "category": "Munchies",
+   "price": 295,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Crispy Corn Chakana",
+   "category": "Munchies",
+   "price": 410,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Awesomosas",
+   "category": "Munchies",
+   "price": 385,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Gochujang Glazed Mushrooms",
+   "category": "Munchies",
+   "price": 395,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Charred Veg Spring Roll",
+   "category": "Munchies",
+   "price": 385,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "K-Krispy Lotus Stems",
+   "category": "Munchies",
+   "price": 395,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Hara Bhara Kebab",
+   "category": "Munchies",
+   "price": 385,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Honey Chilli Fries",
+   "category": "Munchies",
+   "price": 395,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Paneer Chilli",
+   "category": "Munchies",
+   "price": 415,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Tandoori Mushroom",
+   "category": "Munchies",
+   "price": 450,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Jalapeno Cheese Nads",
+   "category": "Munchies",
+   "price": 495,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Achari Paneer Tikka",
+   "category": "Munchies",
+   "price": 495,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Mushroom Quesadilla",
+   "category": "Munchies",
+   "price": 475,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Tandoori Soya Chaap",
+   "category": "Munchies",
+   "price": 445,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Fully Reloaded Nachos",
+   "category": "Munchies",
+   "price": 510,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Prawn Ghee Roast",
+   "category": "Munchies",
+   "price": 545,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Prawn Toast",
+   "category": "Munchies",
+   "price": 515,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Butter Garlic Pepper Prawns",
+   "category": "Munchies",
+   "price": 515,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Butter Garlic Pepper Chicken",
+   "category": "Munchies",
+   "price": 425,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Southall Fish n Chips",
+   "category": "Munchies",
+   "price": 590,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Kasundi Fish Tikka",
+   "category": "Munchies",
+   "price": 525,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Fish Taco",
+   "category": "Munchies",
+   "price": 465,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken Taco",
+   "category": "Munchies",
+   "price": 445,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken Sausage Fries",
+   "category": "Munchies",
+   "price": 325,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chilli Chicken",
+   "category": "Munchies",
+   "price": 470,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "OMO KFC (Korean Fried Chicken)",
+   "category": "Munchies",
+   "price": 475,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chicken Quesadilla",
+   "category": "Munchies",
+   "price": 525,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Tennessee Chicken Wings",
+   "category": "Munchies",
+   "price": 475,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Death Wings",
+   "category": "Munchies",
+   "price": 495,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Magic Kebab",
+   "category": "Munchies",
+   "price": 395,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Old School Chicken Tikka",
+   "category": "Munchies",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Jose Jalapeno Tikka",
+   "category": "Munchies",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Chutney Chicken Tikka",
+   "category": "Munchies",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Aslam Butter Tikka",
+   "category": "Munchies",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Mutton Seekh",
+   "category": "Munchies",
+   "price": 595,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Lucknowee Galawati Kebab",
+   "category": "Munchies",
+   "price": 595,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Couch Potato Platter",
+   "category": "Sharing Platters",
+   "price": 515,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Mezze Platter",
+   "category": "Sharing Platters",
+   "price": 515,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Powerplay Platter",
+   "category": "Sharing Platters",
+   "price": 515,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Abra Kebabra Platter (bada)",
+   "category": "Sharing Platters",
+   "price": 875,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Abra Kebabra Platter (chota)",
+   "category": "Sharing Platters",
+   "price": 565,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Momopalooza Platter (veg)",
+   "category": "Sharing Platters",
+   "price": 515,
+   "veg": true,
+   "course": "starter"
+  },
+  {
+   "name": "Momopalooza Platter (non-veg)",
+   "category": "Sharing Platters",
+   "price": 560,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Shawarma Yo Mama Platter",
+   "category": "Sharing Platters",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Killer Kebab Platter (bada)",
+   "category": "Sharing Platters",
+   "price": 945,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "Killer Kebab Platter (chota)",
+   "category": "Sharing Platters",
+   "price": 575,
+   "veg": false,
+   "course": "starter"
+  },
+  {
+   "name": "China Box - Veg Manchurian",
+   "category": "China Box",
+   "price": 435,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "China Box - Paneer",
+   "category": "China Box",
+   "price": 450,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "China Box - Prawn",
+   "category": "China Box",
+   "price": 495,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "China Box - Chicken",
+   "category": "China Box",
+   "price": 485,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Kimchi Momo Dirty Bowl (veg)",
+   "category": "Dirty Bowls",
+   "price": 485,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Kimchi Momo Dirty Bowl (chicken momos)",
+   "category": "Dirty Bowls",
+   "price": 565,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Stir-Fry Dirty Bowl (veg)",
+   "category": "Dirty Bowls",
+   "price": 510,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Stir-Fry Dirty Bowl (paneer)",
+   "category": "Dirty Bowls",
+   "price": 550,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Stir-Fry Dirty Bowl (chicken)",
+   "category": "Dirty Bowls",
+   "price": 570,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Nihari Mutton Dirty Bowl",
+   "category": "Dirty Bowls",
+   "price": 550,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Classic Mac-n-Cheese",
+   "category": "Substantials",
+   "price": 475,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Social Spicy Spaghetti",
+   "category": "Substantials",
+   "price": 475,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Penne in Curried Veg",
+   "category": "Substantials",
+   "price": 515,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Aroraji Punjabi Kadhi",
+   "category": "Substantials",
+   "price": 295,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Social Khichdi",
+   "category": "Substantials",
+   "price": 310,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Punjabi Chole",
+   "category": "Substantials",
+   "price": 385,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Dal Tadka",
+   "category": "Substantials",
+   "price": 360,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Dal Makhani",
+   "category": "Substantials",
+   "price": 415,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Mix Veg",
+   "category": "Substantials",
+   "price": 430,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Kadhai Paneer",
+   "category": "Substantials",
+   "price": 495,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Toofani Makhani Paneer",
+   "category": "Substantials",
+   "price": 515,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Parkstreet Paneer",
+   "category": "Substantials",
+   "price": 495,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Goan Prawn Curry",
+   "category": "Substantials",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Achari Basa",
+   "category": "Substantials",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Grilled Chicken with Mashed Potatoes",
+   "category": "Substantials",
+   "price": 565,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Changezi Chicken",
+   "category": "Substantials",
+   "price": 565,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Black Label Butter Chicken",
+   "category": "Substantials",
+   "price": 585,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Parkstreet Chicken",
+   "category": "Substantials",
+   "price": 585,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Dhaba Style Cooker Meat (mutton)",
+   "category": "Substantials",
+   "price": 625,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Dhaba Style Cooker Meat (chicken)",
+   "category": "Substantials",
+   "price": 545,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Nina Aunty's Mutton Dhansak",
+   "category": "Substantials",
+   "price": 595,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Saleem's Haleem",
+   "category": "Substantials",
+   "price": 585,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Pulled Mutton Nihari",
+   "category": "Substantials",
+   "price": 695,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Staff Meal Du Jour (veg)",
+   "category": "Meals & Thalis",
+   "price": 295,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chinjabi Thali (veg)",
+   "category": "Meals & Thalis",
+   "price": 495,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Chinjabi Thali (non-veg)",
+   "category": "Meals & Thalis",
+   "price": 545,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Desi Thali (veg)",
+   "category": "Meals & Thalis",
+   "price": 515,
+   "veg": true,
+   "course": "main"
+  },
+  {
+   "name": "Desi Thali (non-veg)",
+   "category": "Meals & Thalis",
+   "price": 550,
+   "veg": false,
+   "course": "main"
+  },
+  {
+   "name": "Paneer Makhani Biryani",
+   "category": "Biryani",
+   "price": 375,
+   "veg": true,
+   "course": "rice",
+   "note": "chota; bada ₹550"
+  },
+  {
+   "name": "Butter Chicken Biryani",
+   "category": "Biryani",
+   "price": 410,
+   "veg": false,
+   "course": "rice",
+   "note": "chota; bada ₹580"
+  },
+  {
+   "name": "Dum Pukht Chicken Biryani",
+   "category": "Biryani",
+   "price": 410,
+   "veg": false,
+   "course": "rice",
+   "note": "chota; bada ₹580"
+  },
+  {
+   "name": "Dum Pukht Mutton Biryani",
+   "category": "Biryani",
+   "price": 425,
+   "veg": false,
+   "course": "rice",
+   "note": "chota; bada ₹615"
+  },
+  {
+   "name": "Lucknowee Mutton Biryani",
+   "category": "Biryani",
+   "price": 425,
+   "veg": false,
+   "course": "rice",
+   "note": "chota; bada ₹615"
+  },
+  {
+   "name": "Bhuna Gosht Biryani",
+   "category": "Biryani",
+   "price": 425,
+   "veg": false,
+   "course": "rice",
+   "note": "chota; bada ₹615"
+  },
+  {
+   "name": "Banoffee Pie",
+   "category": "Desserts",
+   "price": 290,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Layer Cake",
+   "category": "Desserts",
+   "price": 290,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "The Ramesh and Suresh",
+   "category": "Desserts",
+   "price": 290,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Chocolate Bloodbath",
+   "category": "Desserts",
+   "price": 350,
+   "veg": true,
+   "course": "dessert"
+  },
+  {
+   "name": "Basque Cheesecake",
+   "category": "Desserts",
+   "price": 345,
+   "veg": false,
+   "course": "dessert"
+  },
+  {
+   "name": "PB&J Bacon Amazeballs",
+   "category": "Desserts",
+   "price": 350,
+   "veg": false,
+   "course": "dessert"
+  },
+  {
+   "name": "Oreo Mud Pot Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Social Cold Coffee Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Ferrero Rocher Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Peanut Butter Frappe",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "KitKat Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Strawberry Cheesecake Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Toblerone Shake",
+   "category": "Shakes",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cold Fashioned",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cue the Cucumber",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Pink Cream",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Sanskari Mojito",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Spiced Guava",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Watermelon & Basil",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Not a Paloma",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Tamarind Ginger Smash",
+   "category": "Zero-Proof",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Classic Cold Brew",
+   "category": "Coffee & Tea",
+   "price": 250,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cold Brew Lemonade",
+   "category": "Coffee & Tea",
+   "price": 285,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Classic Cold Brew Tonic",
+   "category": "Coffee & Tea",
+   "price": 300,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Coconut Water Matcha",
+   "category": "Coffee & Tea",
+   "price": 350,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Classic Iced Matcha",
+   "category": "Coffee & Tea",
+   "price": 325,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Defunct (cold coffee)",
+   "category": "Coffee & Tea",
+   "price": 285,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Affogato",
+   "category": "Coffee & Tea",
+   "price": 225,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Iced Tea",
+   "category": "Coffee & Tea",
+   "price": 265,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Espresso (single)",
+   "category": "Coffee & Tea",
+   "price": 160,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Espresso (double)",
+   "category": "Coffee & Tea",
+   "price": 190,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Bombom",
+   "category": "Coffee & Tea",
+   "price": 210,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Gammosa",
+   "category": "Coffee & Tea",
+   "price": 210,
+   "veg": false,
+   "course": "drink"
+  },
+  {
+   "name": "Americano",
+   "category": "Coffee & Tea",
+   "price": 190,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cafe Latte",
+   "category": "Coffee & Tea",
+   "price": 250,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cappuccino",
+   "category": "Coffee & Tea",
+   "price": 225,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cafe Mocha",
+   "category": "Coffee & Tea",
+   "price": 250,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "White Chocolate Matcha Latte",
+   "category": "Coffee & Tea",
+   "price": 375,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Coffee of the Month",
+   "category": "Coffee & Tea",
+   "price": 200,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Cutting Chai",
+   "category": "Coffee & Tea",
+   "price": 100,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Earl Grey",
+   "category": "Coffee & Tea",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Chamomile",
+   "category": "Coffee & Tea",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Green Tea",
+   "category": "Coffee & Tea",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "English Breakfast Tea",
+   "category": "Coffee & Tea",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Fresh Sugarcane Juice",
+   "category": "Soft Drinks",
+   "price": 225,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Homemade Lemonade",
+   "category": "Soft Drinks",
+   "price": 185,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Fresh Lime Soda",
+   "category": "Soft Drinks",
+   "price": 185,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Diet/Zero Coke",
+   "category": "Soft Drinks",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Coke/Soda/Sprite",
+   "category": "Soft Drinks",
+   "price": 150,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Tonic Water",
+   "category": "Soft Drinks",
+   "price": 170,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Mineral Water",
+   "category": "Soft Drinks",
+   "price": 170,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Ginger Ale",
+   "category": "Soft Drinks",
+   "price": 170,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Red Bull",
+   "category": "Soft Drinks",
+   "price": 310,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Heineken 0.0",
+   "category": "Soft Drinks",
+   "price": 310,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Perrier (330 ml)",
+   "category": "Soft Drinks",
+   "price": 430,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Canned Juice (300 ml)",
+   "category": "Soft Drinks",
+   "price": 165,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Classic LLIIT",
+   "category": "LLIIT",
+   "price": 845,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹1545"
+  },
+  {
+   "name": "Classic LLIIT with Ketel One",
+   "category": "LLIIT",
+   "price": 975,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹1795"
+  },
+  {
+   "name": "Electric LLIIT",
+   "category": "LLIIT",
+   "price": 975,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹1795"
+  },
+  {
+   "name": "Electric LLIIT with Absolut",
+   "category": "LLIIT",
+   "price": 1095,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹2045"
+  },
+  {
+   "name": "Toxic LLIIT",
+   "category": "LLIIT",
+   "price": 975,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹1795"
+  },
+  {
+   "name": "Toxic LLIIT with Ketel One",
+   "category": "LLIIT",
+   "price": 995,
+   "veg": true,
+   "course": "drink",
+   "note": "500 ml; 1 L ₹1845"
+  },
+  {
+   "name": "Longest Long Island Iced Coffee",
+   "category": "LLIIT",
+   "price": 725,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Banarasi Patiala (vodka)",
+   "category": "Banarasi Patiala",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "with Absolut ₹725"
+  },
+  {
+   "name": "Banarasi Patiala (rum)",
+   "category": "Banarasi Patiala",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "white or dark"
+  },
+  {
+   "name": "Banarasi Patiala (gin)",
+   "category": "Banarasi Patiala",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "with Tanqueray ₹725"
+  },
+  {
+   "name": "Banarasi Patiala (tequila)",
+   "category": "Banarasi Patiala",
+   "price": 775,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "SOCIAL Emotions",
+   "category": "Social Lubes",
+   "price": 395,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Candy Crush",
+   "category": "Social Lubes",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "with Tanqueray ₹595"
+  },
+  {
+   "name": "Lifaafa",
+   "category": "Social Lubes",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "with Absolut ₹595"
+  },
+  {
+   "name": "South Pacific Rim",
+   "category": "Social Lubes",
+   "price": 625,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Hot Shoddy",
+   "category": "Social Lubes",
+   "price": 525,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Aacharoska",
+   "category": "Social Lubes",
+   "price": 525,
+   "veg": true,
+   "course": "drink",
+   "note": "with Absolut ₹625"
+  },
+  {
+   "name": "Thai Maalish",
+   "category": "Social Lubes",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Tanqueray ₹745"
+  },
+  {
+   "name": "SOCIAL Screwdriver",
+   "category": "Social Lubes",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Absolut ₹795"
+  },
+  {
+   "name": "Two Lost Souls Fish Bowl",
+   "category": "Social Lubes",
+   "price": 825,
+   "veg": true,
+   "course": "drink",
+   "note": "with Heineken ₹995"
+  },
+  {
+   "name": "Classic Mojito",
+   "category": "Classics",
+   "price": 625,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Espresso Martini",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Absolut ₹795"
+  },
+  {
+   "name": "Negroni",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Roku ₹795"
+  },
+  {
+   "name": "Daiquiri",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Picante",
+   "category": "Classics",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "with Don Julio ₹1395"
+  },
+  {
+   "name": "Old Fashioned",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with JW Black ₹795"
+  },
+  {
+   "name": "Paloma",
+   "category": "Classics",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "with Don Julio ₹1395"
+  },
+  {
+   "name": "Manhattan",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Ballantine's 7 ₹795"
+  },
+  {
+   "name": "SOCIAL Margarita",
+   "category": "Classics",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "with Don Julio ₹1395"
+  },
+  {
+   "name": "Cosmo Berry Sangria",
+   "category": "Sangria",
+   "price": 1575,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "Tropical Twist Sangria",
+   "category": "Sangria",
+   "price": 1575,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "House Spice Sangria",
+   "category": "Sangria",
+   "price": 1825,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "Java Sangria",
+   "category": "Sangria",
+   "price": 1825,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "Campa Cola Sangria",
+   "category": "Sangria",
+   "price": 1575,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "Rita Sangria",
+   "category": "Sangria",
+   "price": 1825,
+   "veg": true,
+   "course": "drink",
+   "note": "pitcher"
+  },
+  {
+   "name": "Bubbles & Berries",
+   "category": "Sparklers",
+   "price": 645,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Sparkling Passion",
+   "category": "Sparklers",
+   "price": 645,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Mimosa",
+   "category": "Sparklers",
+   "price": 645,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "The SOCIAL Pop",
+   "category": "Sparklers",
+   "price": 645,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Sour Punk",
+   "category": "Shots",
+   "price": 495,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Soju Bomb",
+   "category": "Shots",
+   "price": 495,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "SOCIAL Pickleback",
+   "category": "Shots",
+   "price": 495,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Pan Pasand",
+   "category": "Shots",
+   "price": 295,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Hajmola Sir",
+   "category": "Shots",
+   "price": 295,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "SOCIAL Kamikrazy",
+   "category": "Shots",
+   "price": 195,
+   "veg": true,
+   "course": "drink",
+   "note": "one; set of 4 ₹575, set of 8 ₹975"
+  },
+  {
+   "name": "Dawa Daru",
+   "category": "Shots",
+   "price": 295,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Jagermeister Ice Cold",
+   "category": "Shots",
+   "price": 495,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Jager Energy",
+   "category": "Shots",
+   "price": 695,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Jabasco",
+   "category": "Shots",
+   "price": 595,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Bailey's (30 ml)",
+   "category": "Shots",
+   "price": 395,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "Sambuca (30 ml)",
+   "category": "Shots",
+   "price": 395,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "SOCIAL Bomb",
+   "category": "Shots",
+   "price": 645,
+   "veg": true,
+   "course": "drink"
+  },
+  {
+   "name": "100 Pipers",
+   "category": "Blended Scotch",
+   "price": 375,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1025, 180 ml ₹1875"
+  },
+  {
+   "name": "100 Pipers 12",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Antiquity Blue",
+   "category": "Blended Scotch",
+   "price": 295,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹825, 180 ml ₹1475"
+  },
+  {
+   "name": "Ballantine's Finest",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Ballantine's 7",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Ballantine's 12",
+   "category": "Blended Scotch",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Black & White",
+   "category": "Blended Scotch",
+   "price": 345,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹945, 180 ml ₹1725"
+  },
+  {
+   "name": "Black Dog Black Reserve",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Black Dog Triple Gold",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Blenders Pride Reserve",
+   "category": "Blended Scotch",
+   "price": 295,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹825, 180 ml ₹1475"
+  },
+  {
+   "name": "Chivas Regal 12",
+   "category": "Blended Scotch",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Chivas Regal 18",
+   "category": "Blended Scotch",
+   "price": 825,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹2275, 180 ml ₹4125"
+  },
+  {
+   "name": "Copper Dog",
+   "category": "Blended Scotch",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1495, 180 ml ₹2725"
+  },
+  {
+   "name": "Dewar's White Label",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Dewar's 12",
+   "category": "Blended Scotch",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Dewar's 15",
+   "category": "Blended Scotch",
+   "price": 575,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1575, 180 ml ₹2875"
+  },
+  {
+   "name": "J&B Rare",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1095, 180 ml ₹1975"
+  },
+  {
+   "name": "Johnnie Walker Red Label",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1095, 180 ml ₹1975"
+  },
+  {
+   "name": "Johnnie Walker Blonde",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Johnnie Walker Black Label",
+   "category": "Blended Scotch",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Johnnie Walker Double Black",
+   "category": "Blended Scotch",
+   "price": 525,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1445, 180 ml ₹2625"
+  },
+  {
+   "name": "Johnnie Walker Gold Label",
+   "category": "Blended Scotch",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1725, 180 ml ₹3125"
+  },
+  {
+   "name": "Johnnie Walker Blue Label",
+   "category": "Blended Scotch",
+   "price": 1595,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹4375, 180 ml ₹7975"
+  },
+  {
+   "name": "Oaksmith Gold",
+   "category": "Blended Scotch",
+   "price": 295,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹825, 180 ml ₹1475"
+  },
+  {
+   "name": "Passport",
+   "category": "Blended Scotch",
+   "price": 295,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹825, 180 ml ₹1475"
+  },
+  {
+   "name": "Royal Salute 21",
+   "category": "Blended Scotch",
+   "price": 1645,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹4525, 180 ml ₹8225"
+  },
+  {
+   "name": "Teacher's Highland Cream",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Teacher's 50",
+   "category": "Blended Scotch",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Teacher's Golden Thistle 12",
+   "category": "Blended Scotch",
+   "price": 525,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1445, 180 ml ₹2625"
+  },
+  {
+   "name": "Vat 69",
+   "category": "Blended Scotch",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Aberfeldy 12",
+   "category": "Single Malts",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1925, 180 ml ₹3475"
+  },
+  {
+   "name": "Aberlour 12",
+   "category": "Single Malts",
+   "price": 675,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1845, 180 ml ₹3375"
+  },
+  {
+   "name": "Bowmore 12",
+   "category": "Single Malts",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1725, 180 ml ₹3125"
+  },
+  {
+   "name": "Godawan Fruit & Spice",
+   "category": "Single Malts",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1725, 180 ml ₹3125"
+  },
+  {
+   "name": "Godawan Rich & Rounded",
+   "category": "Single Malts",
+   "price": 625,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1725, 180 ml ₹3125"
+  },
+  {
+   "name": "Lagavulin 16",
+   "category": "Single Malts",
+   "price": 945,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹2595, 180 ml ₹4725"
+  },
+  {
+   "name": "Laphroaig 10",
+   "category": "Single Malts",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1925, 180 ml ₹3475"
+  },
+  {
+   "name": "Singleton 12",
+   "category": "Single Malts",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1925, 180 ml ₹3475"
+  },
+  {
+   "name": "Talisker 10",
+   "category": "Single Malts",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1925, 180 ml ₹3475"
+  },
+  {
+   "name": "Ardmore Legacy",
+   "category": "Single Malts",
+   "price": 675,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1845, 180 ml ₹3375"
+  },
+  {
+   "name": "Glenlivet 12",
+   "category": "Single Malts",
+   "price": 695,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1925, 180 ml ₹3475"
+  },
+  {
+   "name": "Glenlivet 15",
+   "category": "Single Malts",
+   "price": 725,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1995, 180 ml ₹3625"
+  },
+  {
+   "name": "Glenlivet 18",
+   "category": "Single Malts",
+   "price": 995,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹2745, 180 ml ₹4975"
+  },
+  {
+   "name": "Hibiki",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 1625,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹4475, 180 ml ₹8125"
+  },
+  {
+   "name": "Jameson",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Jameson Black Barrel",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 645,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1775, 180 ml ₹3225"
+  },
+  {
+   "name": "Jameson Caskmates",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 575,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1575, 180 ml ₹2875"
+  },
+  {
+   "name": "Jim Beam Black",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 525,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1445, 180 ml ₹2625"
+  },
+  {
+   "name": "Jim Beam White / Honey / Orange",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Suntory Toki",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1495, 180 ml ₹2725"
+  },
+  {
+   "name": "Yamazaki",
+   "category": "Bourbon, Irish & Japanese",
+   "price": 1375,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹3775, 180 ml ₹6875"
+  },
+  {
+   "name": "Absolut Blue",
+   "category": "Vodka",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Absolut Flavours",
+   "category": "Vodka",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Ciroc",
+   "category": "Vodka",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Grey Goose",
+   "category": "Vodka",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Haku",
+   "category": "Vodka",
+   "price": 525,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1445, 180 ml ₹2625"
+  },
+  {
+   "name": "Ketel One",
+   "category": "Vodka",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Beefeater",
+   "category": "Gin",
+   "price": 445,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1225, 180 ml ₹2225"
+  },
+  {
+   "name": "Beefeater Pink",
+   "category": "Gin",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Bombay Sapphire",
+   "category": "Gin",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Ki No Bi",
+   "category": "Gin",
+   "price": 875,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹2395, 180 ml ₹4375"
+  },
+  {
+   "name": "Malfy",
+   "category": "Gin",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Monkey 47",
+   "category": "Gin",
+   "price": 775,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹2125, 180 ml ₹3875"
+  },
+  {
+   "name": "Roku",
+   "category": "Gin",
+   "price": 675,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1845, 180 ml ₹3375"
+  },
+  {
+   "name": "Tanqueray",
+   "category": "Gin",
+   "price": 395,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1075, 180 ml ₹1975"
+  },
+  {
+   "name": "Don Julio Blanco",
+   "category": "Tequila",
+   "price": 725,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Don Julio Reposado",
+   "category": "Tequila",
+   "price": 825,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Jose Cuervo Reposado",
+   "category": "Tequila",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Jose Cuervo Silver",
+   "category": "Tequila",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Patron Reposado",
+   "category": "Tequila",
+   "price": 875,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Patron Silver",
+   "category": "Tequila",
+   "price": 775,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml"
+  },
+  {
+   "name": "Bacardi Reserva Ocho",
+   "category": "Rum",
+   "price": 425,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1175, 180 ml ₹2125"
+  },
+  {
+   "name": "Malibu",
+   "category": "Rum",
+   "price": 375,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1025, 180 ml ₹1875"
+  },
+  {
+   "name": "Martell VS",
+   "category": "Brandy",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1375, 180 ml ₹2475"
+  },
+  {
+   "name": "Martell VSOP",
+   "category": "Brandy",
+   "price": 575,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹1575, 180 ml ₹2875"
+  },
+  {
+   "name": "Morpheus XO",
+   "category": "Brandy",
+   "price": 275,
+   "veg": true,
+   "course": "drink",
+   "note": "30 ml; 90 ml ₹745, 180 ml ₹1375"
+  },
+  {
+   "name": "Heineken",
+   "category": "Beer",
+   "price": 450,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1575, 8 ₹3150, 12 ₹4500"
+  },
+  {
+   "name": "Amstel Grande",
+   "category": "Beer",
+   "price": 490,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1715, 8 ₹3430, 12 ₹4900"
+  },
+  {
+   "name": "Kingfisher Ultra Max",
+   "category": "Beer",
+   "price": 430,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1505, 8 ₹3010, 12 ₹4300"
+  },
+  {
+   "name": "Kingfisher Ultra",
+   "category": "Beer",
+   "price": 420,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1490, 8 ₹2975, 12 ₹4250"
+  },
+  {
+   "name": "Kingfisher Premium",
+   "category": "Beer",
+   "price": 325,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1140, 8 ₹2275, 12 ₹3250"
+  },
+  {
+   "name": "Carlsberg Smooth",
+   "category": "Beer",
+   "price": 575,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹2010, 8 ₹4025, 12 ₹5750"
+  },
+  {
+   "name": "Carlsberg Elephant",
+   "category": "Beer",
+   "price": 595,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹2085, 8 ₹4165, 12 ₹5950"
+  },
+  {
+   "name": "Tuborg Strong",
+   "category": "Beer",
+   "price": 495,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹1735, 8 ₹3465, 12 ₹4950"
+  },
+  {
+   "name": "Hoegaarden",
+   "category": "Beer",
+   "price": 605,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹2120, 8 ₹4235, 12 ₹6050"
+  },
+  {
+   "name": "Corona",
+   "category": "Beer",
+   "price": 605,
+   "veg": true,
+   "course": "drink",
+   "note": "one; bucket of 4 ₹2120, 8 ₹4235, 12 ₹6050"
+  },
+  {
+   "name": "Fratelli Gran Cuvee Brut",
+   "category": "Sparkling Wine",
+   "price": 3675,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Jacob's Creek Chardonnay Pinot Noir",
+   "category": "Sparkling Wine",
+   "price": 4295,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Moet & Chandon Imperial",
+   "category": "Sparkling Wine",
+   "price": 13745,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Moet & Chandon Rosé",
+   "category": "Sparkling Wine",
+   "price": 18145,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Fratelli NOI",
+   "category": "Sparkling Wine",
+   "price": 2745,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Sula Brut",
+   "category": "Sparkling Wine",
+   "price": 3675,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Fratelli Shiraz Rosé",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Sula Zinfandel Rosé",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Fratelli Chardonnay",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Fratelli Sangiovese Bianco",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Sula Chenin Blanc",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Sula Sauvignon Blanc",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Fratelli Cabernet Franc Shiraz",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Fratelli Cabernet Sauvignon",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Sula Cabernet Sauvignon",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Sula Satori Merlot Malbec",
+   "category": "Indian Wine",
+   "price": 545,
+   "veg": true,
+   "course": "drink",
+   "note": "glass; bottle ₹2175"
+  },
+  {
+   "name": "Jacob's Creek Classic Crisp Rosé",
+   "category": "Imported Wine",
+   "price": 3475,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Mateus Rosé",
+   "category": "Imported Wine",
+   "price": 4075,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Campo Viejo Blanco",
+   "category": "Imported Wine",
+   "price": 4395,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Jacob's Creek Chardonnay",
+   "category": "Imported Wine",
+   "price": 3475,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Campo Viejo Tempranillo",
+   "category": "Imported Wine",
+   "price": 4395,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Jacob's Creek Merlot",
+   "category": "Imported Wine",
+   "price": 3475,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  },
+  {
+   "name": "Jacob's Creek Shiraz Cabernet",
+   "category": "Imported Wine",
+   "price": 3475,
+   "veg": true,
+   "course": "drink",
+   "note": "bottle"
+  }
+ ]
+}

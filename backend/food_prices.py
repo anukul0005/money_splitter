@@ -39,6 +39,11 @@ from dataclasses import dataclass
 
 # ── Sources, cited per row below ──────────────────────────────────────────────
 SOURCES = {
+    "district-social-cyberhub": {
+        "url": "https://www.district.in/dining/CyberHubSocial",
+        "as_of": "2026-12",
+        "note": "SOCIAL Cyber Hub's menu photos on District (food, bar and drinks), updated Dec 2026",
+    },
     "dotpe-mcdonalds-nehru-place": {
         "url": "https://mcdonalds.dotpe.in/store/23/1/8",
         "as_of": "2026-12",
@@ -216,6 +221,7 @@ class Dish:
     veg: bool = True
     course: str = "main"     # starter | main | bread | rice | dessert | drink
     section: str = ""        # the menu's own heading ("Burgers & Wrap"), for whole menus
+    note: str = ""           # other sizes and the like ("30 ml; 90 ml ₹1075, 180 ml ₹1975")
 
     @property
     def is_range(self) -> bool:
@@ -243,7 +249,7 @@ _GURUGRAM = [
     Place("Burma Burma", "Cyber Hub", "Gurugram", (ASIAN,), 1900, ("fabhotels-cyberhub",), veg_only=True),
     # Two sources, two answers, a year apart. Kept as the span between them.
     Place("SOCIAL", "Cyber Hub", "Gurugram", (NORTH, CONTINENTAL, ASIAN), 1500,
-          ("dinediary-cyberhub", "fabhotels-cyberhub"), for_two_max=2000),
+          ("dinediary-cyberhub", "fabhotels-cyberhub", "district-social-cyberhub"), for_two_max=2000),
     Place("Italiano", "Cyber Hub", "Gurugram", (ITALIAN,), 2000, ("fabhotels-cyberhub",)),
     Place("Soi 7 Pub & Brewery", "Cyber Hub", "Gurugram", (CONTINENTAL, NORTH), 2000, ("fabhotels-cyberhub",)),
     Place("Farzi Cafe", "Cyber Hub", "Gurugram", (FUSION,), 2000, ("fabhotels-cyberhub",)),
@@ -453,12 +459,7 @@ _DISHES = [
     Dish("Pesto Spaghetti", "Gurugram", 565, ("dinediary-cyberhub",), "Cafe Delhi Heights"),
     Dish("Panzanella Salad", "Gurugram", 495, ("dinediary-cyberhub",), "Cafe Delhi Heights", course="starter"),
     Dish("Orange Lemonade", "Gurugram", 245, ("dinediary-cyberhub",), "Cafe Delhi Heights", course="drink"),
-    # SOCIAL, Cyber Hub
-    Dish("Butter Chicken Biryani", "Gurugram", 545, ("dinediary-cyberhub",), "SOCIAL", veg=False, course="rice"),
-    Dish("Korean Chicken Bowl", "Gurugram", 485, ("dinediary-cyberhub",), "SOCIAL", veg=False),
-    Dish("Loaded Nachos", "Gurugram", 445, ("dinediary-cyberhub",), "SOCIAL", course="starter"),
-    Dish("Jalapeno Cheese Nads", "Gurugram", 395, ("dinediary-cyberhub",), "SOCIAL", course="starter"),
-    Dish("Crispy Corn", "Gurugram", 325, ("dinediary-cyberhub",), "SOCIAL", course="starter"),
+    # SOCIAL, Cyber Hub: its whole menu is in menus/social_cyber_hub.json
     # YouMee, Cyber Hub
     Dish("Sushi Platter", "Gurugram", 695, ("dinediary-cyberhub",), "YouMee", veg=False, course="starter"),
     Dish("Dynamite Roll", "Gurugram", 575, ("dinediary-cyberhub",), "YouMee", veg=False, course="starter"),
@@ -489,7 +490,7 @@ _DISHES = [
 
 DISHES: list[Dish] = _DISHES + [
     Dish(i["name"], m["city"], int(i["price"]), (m["source"],), m["place"], veg=bool(i["veg"]), course=i["course"],
-         section=i.get("category", ""))
+         section=i.get("category", ""), note=i.get("note", ""))
     for m in _MENUS for i in m["items"]
 ]
 

@@ -256,7 +256,7 @@ def _menu(name: str | None, address: str | None) -> dict | None:
     sections: dict[str, list] = {}
     for d in dishes:
         sections.setdefault(d.section or _COURSE_NAMES.get(d.course, "Other"), []).append(
-            {"name": d.name, "price": d.price, "price_max": d.price_max, "veg": d.veg})
+            {"name": d.name, "price": d.price, "price_max": d.price_max, "veg": d.veg, "note": d.note})
     srcs = [fp.SOURCES[s] for s in {s for d in dishes for s in d.sources} if s in fp.SOURCES]
     return {"place": pl.name, "area": pl.area, "city": pl.city, "count": len(dishes),
             "same_branch": _norm(pl.area) in where,

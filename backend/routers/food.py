@@ -185,12 +185,13 @@ def _history(db: Session, caller: User, names: list[str]) -> dict:
 
 
 def _menu(place: Place, limit: int = 4) -> list[dict]:
-    """A few real menu prices, dearest first, so a pick is more than a number.
+    """A few real menu prices, dearest food first (a bar's champagne would
+    otherwise lead), so a pick is more than a number.
 
     Only places we found published dish prices for have this. It is a sample,
     never a bill — see the note on Dish in food_prices.
     """
-    rows = sorted(dishes_at(place.name, place.city), key=lambda d: -d.mid)[:limit]
+    rows = sorted(dishes_at(place.name, place.city), key=lambda d: (d.course == "drink", -d.mid))[:limit]
     return [
         {
             "name": d.name,
