@@ -26,7 +26,7 @@ const donutPctPlugin = {
       if (total === 0) return
       meta.data.forEach((el, idx) => {
         const pct = Math.round((dataset.data[idx] / total) * 100)
-        if (pct < 5) return
+        if (pct < 7) return   // a thin slice's label would run into its neighbours'
         const pos = el.tooltipPosition()
         ctx.save()
         ctx.fillStyle = '#fff'
@@ -586,23 +586,21 @@ export default function StatsPanel({ stats, expenses = [], isSolo = false }) {
             ? <><span className="font-bold text-gray-900">{sel.category}</span> <span className="text-gray-500">· {INR(sel.total)} · {Math.round((sel.total / catTotal) * 100)}% of {INR(catTotal)}</span></>
             : <span className="text-gray-400">Tap a slice or a category to focus it</span>}
         </p>
-        <div className="flex items-center gap-3">
-          <div className="w-40 h-40 flex-shrink-0">
-            <Pie data={catChartData} options={donutOptions} />
-          </div>
-          <ul className="flex-1 space-y-0.5">
+        <div className="w-56 h-56 md:w-64 md:h-64 mx-auto">
+          <Pie data={catChartData} options={donutOptions} />
+        </div>
+        <ul className="mt-3 grid grid-cols-2 gap-x-2 gap-y-0.5">
             {catData.map((c, i) => (
               <li key={c.category}>
                 <button type="button" onClick={() => pickCat(i)}
-                  className={`w-full flex items-start gap-2 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
+                  className={`w-full flex items-start gap-1.5 px-1.5 py-1 text-left transition-opacity ${catSel === i ? 'bg-amber-50 outline outline-1 outline-amber-300' : ''} ${catSel !== null && catSel !== i ? 'opacity-40' : ''}`}>
                   <span className="w-2 h-2 flex-shrink-0 mt-1.5" style={{ background: PALETTE[i % PALETTE.length] }} />
-                  <span className={`text-xs flex-1 leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
-                  <span className="text-xs font-black flex-shrink-0">{INR(c.total)}</span>
+                  <span className={`text-[11px] flex-1 min-w-0 truncate leading-tight ${catSel === i ? 'font-bold text-gray-900' : 'text-gray-600'}`}>{c.category}</span>
+                  <span className="text-[11px] font-black flex-shrink-0">{INR(c.total)}</span>
                 </button>
               </li>
             ))}
-          </ul>
-        </div>
+        </ul>
       </div>
     )
   }
