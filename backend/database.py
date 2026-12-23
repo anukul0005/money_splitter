@@ -310,6 +310,9 @@ _ADDED_COLUMNS = [
     ("discussion_quotes", "price", "VARCHAR(100)"),
     ("discussion_votes", "note", "VARCHAR(300)"),
     ("on_me_entries", "rolled_from", "INTEGER"),
+    ("on_me_entries", "emi_group", "VARCHAR(16)"),
+    ("on_me_entries", "emi_no", "INTEGER"),
+    ("on_me_entries", "emi_count", "INTEGER"),
 ]
 
 # (index name, statement)

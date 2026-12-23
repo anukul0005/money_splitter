@@ -1,13 +1,17 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe } from '../api'
+import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe, deleteOnMePlan } from '../api'
 import DatePicker from '../components/DatePicker'
 import Dropdown from '../components/Dropdown'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
 const today = () => new Date().toLocaleDateString('en-CA')
-const BLANK = { title: '', amount: '', day: '' }
+const BLANK = { title: '', amount: '', day: '', emi: false, count: '' }
+// The EMIs of a plan: the 1st on its due date, each next one 30 days on
+const emiDays = (first, n) => Array.from({ length: n }, (_, i) => {
+  const t = new Date(`${first}T00:00:00`); t.setDate(t.getDate() + 30 * i); return t.toLocaleDateString('en-CA')
+})
 
 /**
  * /on-me - spends you bear yourself, not split or passed on: added here by
@@ -16,6 +20,8 @@ const BLANK = { title: '', amount: '', day: '' }
  * Read as a statement: spends add on their day, "paid off" comes off on
  * the day it was paid. "Link" ties a card spend to the older one it paid
  * off: that one closes and the balance moves by the difference that day.
+ * An EMI plan ("₹100 x 6") adds every EMI at once, each due 30 days after
+ * the one before - all of it is on you; each is marked paid on its own.
  */
 export default function OnMe() {
   const nav = useNavigate()
@@ -37,7 +43,8 @@ export default function OnMe() {
   }
   const add = async (e) => {
     e.preventDefault()
-    if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() }))) setForm(null)
+    const emi = form.emi ? { emi_count: Number(form.count) } : {}
+    if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today(), ...emi }))) setForm(null)
   }
   // Names already on file matching what's typed (nothing until you type) - just the name, so the
   // same thing is written the same way each time (amount and date are yours)
@@ -91,6 +98,12 @@ export default function OnMe() {
         )}
         {form && (
           <form onSubmit={add} className="card space-y-2">
+            <div className="flex gap-1 bg-amber-100/60 rounded-lg p-0.5">
+              {[[false, 'One-off'], [true, 'EMI']].map(([v, label]) => (
+                <button key={label} type="button" onClick={() => setForm((f) => ({ ...f, emi: v }))}
+                  className={`flex-1 rounded-md py-1.5 text-xs font-bold ${form.emi === v ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500'}`}>{label}</button>
+              ))}
+            </div>
             <div className="relative">
               <input autoFocus value={form.title} maxLength={200} placeholder="What it was" autoComplete="off"
                 onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)}
@@ -107,12 +120,31 @@ export default function OnMe() {
               )}
             </div>
             <div className="flex gap-2">
-              <input value={form.amount} inputMode="decimal" placeholder="Amount"
+              <input value={form.amount} inputMode="decimal" placeholder={form.emi ? 'Each EMI' : 'Amount'}
                 onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') }))} className="input text-sm flex-1 min-w-0" />
-              <DatePicker className="flex-1" value={form.day} onChange={(v) => setForm((f) => ({ ...f, day: v }))} />
+              {form.emi && (
+                <input value={form.count} inputMode="numeric" placeholder="No. of EMIs"
+                  onChange={(e) => setForm((f) => ({ ...f, count: e.target.value.replace(/\D/g, '').slice(0, 3) }))} className="input text-sm flex-1 min-w-0" />
+              )}
+              {!form.emi && <DatePicker className="flex-1" value={form.day} onChange={(v) => setForm((f) => ({ ...f, day: v }))} />}
             </div>
+            {form.emi && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-500 mb-1">1st EMI due on</p>
+                <DatePicker value={form.day} onChange={(v) => setForm((f) => ({ ...f, day: v }))} />
+              </div>
+            )}
+            {form.emi && Number(form.amount) > 0 && Number(form.count) >= 2 && Number(form.count) <= 120 && form.day && (() => {
+              const days = emiDays(form.day, Number(form.count))
+              return (
+                <p className="text-[11px] text-gray-600 bg-amber-50 border border-amber-100 px-2.5 py-2">
+                  {form.count} × {INR(Number(form.amount))} = <b className="text-gray-900">{INR(Number(form.amount) * Number(form.count))}</b> on you.
+                  {' '}Due {day(days[0])}, then every 30 days - last on {day(days[days.length - 1])}.
+                </p>
+              )
+            })()}
             <div className="flex gap-2">
-              <button type="submit" disabled={busy || !form.title.trim() || !(Number(form.amount) > 0)} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Add</button>
+              <button type="submit" disabled={busy || !form.title.trim() || !(Number(form.amount) > 0) || (form.emi && !(Number(form.count) >= 2 && Number(form.count) <= 120))} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Add</button>
               <button type="button" onClick={() => setForm(null)} className="text-xs font-bold text-gray-400 px-3">Cancel</button>
             </div>
           </form>
@@ -164,7 +196,8 @@ export default function OnMe() {
                             <p className="text-[10px] text-gray-500">paid by card {day(e.paid_by.day)} - {INR(e.paid_by.amount)} now on you instead</p>
                           )}
                           <p className="text-[10px] text-gray-400">
-                            {e.source ? `${e.source} · ` : e.card_ref ? 'card bill · ' : 'added by hand · '}
+                            {e.emi_no ? <b className="text-gray-600">EMI {e.emi_no} of {e.emi_count}{!e.paid_on && e.day > today() ? ` · due ${day(e.day)}` : ''} · </b> : null}
+                            {e.emi_no ? '' : e.source ? `${e.source} · ` : e.card_ref ? 'card bill · ' : 'added by hand · '}
                             {e.paid_on && !e.paid_by ? `paid ${day(e.paid_on)} · ` : ''}
                             {!e.paid_by && (
                               <>
@@ -206,6 +239,10 @@ export default function OnMe() {
                             <button onClick={() => setEditing(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
                             <button onClick={() => window.confirm(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
                               className="text-[11px] font-bold text-red-500 ml-auto">Delete</button>
+                            {e.emi_group && (
+                              <button onClick={() => window.confirm(`Delete all ${e.emi_count} EMIs of "${e.title}"?`) && run(() => deleteOnMePlan(e.emi_group)).then(() => setEditing(null))}
+                                className="text-[11px] font-bold text-red-500">Delete all {e.emi_count}</button>
+                            )}
                           </div>
                         </div>
                         ) : (

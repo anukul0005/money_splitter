@@ -8,7 +8,8 @@ Each person sees only their own."""
 from __future__ import annotations
 
 import re
-from datetime import date
+import uuid
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -28,6 +29,9 @@ class EntryIn(BaseModel):
     note: str | None = None
     card_ref: str | None = None       # "bill:<id>:<line>" - from a card bill
     source: str | None = None
+    # An EMI plan: `amount` is one EMI, `day` the 1st one's due date; this
+    # many are added, each due 30 days after the one before.
+    emi_count: int | None = None
 
 
 class LinkIn(BaseModel):
@@ -54,7 +58,8 @@ def _day(v: str | None) -> str:
 
 def _out(e: OnMeEntry) -> dict:
     return {"id": e.id, "title": e.title, "amount": round(e.amount, 2), "day": e.day, "note": e.note,
-            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on, "rolled_from": e.rolled_from}
+            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on, "rolled_from": e.rolled_from,
+            "emi_group": e.emi_group, "emi_no": e.emi_no, "emi_count": e.emi_count}
 
 
 def _own(db: Session, entry_id: int, caller: User) -> OnMeEntry:
@@ -123,11 +128,37 @@ def add_on_me(payload: EntryIn, db: Session = Depends(get_db), caller: User = De
             raise HTTPException(400, "Not a line of your card bills")
         if db.query(OnMeEntry).filter(OnMeEntry.user_id == caller.id, OnMeEntry.card_ref == ref).first():
             raise HTTPException(409, "This line is on you already")
+    if payload.emi_count is not None:
+        n = payload.emi_count
+        if ref:
+            raise HTTPException(400, "A card bill's line can't be an EMI plan")
+        if not 2 <= n <= 120:
+            raise HTTPException(400, "Between 2 and 120 EMIs")
+        first, group = date.fromisoformat(_day(payload.day)), uuid.uuid4().hex[:16]
+        rows = [OnMeEntry(user_id=caller.id, title=title, amount=round(payload.amount, 2),
+                          day=(first + timedelta(days=30 * i)).isoformat(),
+                          note=(payload.note or "").strip() or None, source=(payload.source or None),
+                          emi_group=group, emi_no=i + 1, emi_count=n) for i in range(n)]
+        db.add_all(rows)
+        db.commit()
+        return {**_out(rows[0]), "added": n}
     e = OnMeEntry(user_id=caller.id, title=title, amount=round(payload.amount, 2), day=_day(payload.day),
                   note=(payload.note or "").strip() or None, card_ref=ref, source=(payload.source or None))
     db.add(e)
     db.commit()
     return _out(e)
+
+
+@router.delete("/plan/{group}", status_code=204)
+def delete_plan(group: str, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Every EMI of a plan."""
+    rows = db.query(OnMeEntry).filter(OnMeEntry.user_id == caller.id, OnMeEntry.emi_group == group).all()
+    if not rows:
+        raise HTTPException(404, "Not found")
+    for e in rows:
+        _reopen(db, e, caller)
+        db.delete(e)
+    db.commit()
 
 
 @router.patch("/{entry_id}", response_model=dict)

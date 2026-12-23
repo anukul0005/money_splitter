@@ -2317,6 +2317,11 @@ class OnMeEntry(Base):
     # debt onto the card at the new amount: that one is marked paid (on this
     # one's day) and this one stands in its place. Unlinking reopens it.
     rolled_from = Column(Integer, nullable=True)
+    # One EMI of a plan added at once ("₹100 x 6"): the plan's id, which EMI
+    # this is and how many there are. Each is due 30 days after the last.
+    emi_group = Column(String(16), nullable=True, index=True)
+    emi_no = Column(Integer, nullable=True)
+    emi_count = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
