@@ -78,8 +78,8 @@ def _collate(names: dict[str, Counter]) -> dict[str, tuple[str, str]]:
     """merchant key -> (the merchant it's one with, its name): a brand's
     company names under the brand ("Blink Commerce" is Blinkit); names that
     differ only by words like India, Systems or Pvt Ltd as one ("UBER INDIA
-    SYSTEMS" is Uber); and a short name under the one longer name that starts
-    with it, when there's just the one ("Amazon" with "Amazon Pay India")."""
+    SYSTEMS" is Uber). A name with more to it stays its own merchant ("Qi
+    Spine" and "QI SPINE CLINIC" are two)."""
     out: dict[str, tuple[str, str]] = {}
     cores: dict[str, tuple] = {}
     for k, c in names.items():
@@ -93,23 +93,7 @@ def _collate(names: dict[str, Counter]) -> dict[str, tuple[str, str]]:
     by_core: dict[tuple, list[str]] = defaultdict(list)
     for k, cr in cores.items():
         by_core[cr].append(k)
-    # a short core joins the only longer core that starts with it
-    joined: dict[tuple, tuple] = {}
-    for cr in by_core:
-        longer = {o for o in by_core if len(o) > len(cr) and o[:len(cr)] == cr}
-        if longer and len("".join(cr)) >= 4:
-            roots = {o for o in longer if not any(len(p) < len(o) and o[:len(p)] == p for p in longer)}
-            if len(roots) == 1:
-                joined[cr] = roots.pop()
-    def root(cr):
-        seen = set()
-        while cr in joined and cr not in seen:
-            seen.add(cr); cr = joined[cr]
-        return cr
-    groups: dict[tuple, list[str]] = defaultdict(list)
     for cr, ks in by_core.items():
-        groups[root(cr)].extend(ks)
-    for cr, ks in groups.items():
         tally: Counter = Counter()
         for k in ks:
             tally.update(names[k])
