@@ -34,6 +34,11 @@ class EntryIn(BaseModel):
     emi_count: int | None = None
 
 
+class EmiIn(BaseModel):
+    count: int                        # how many EMIs in all, this one the 1st
+    amount: float | None = None       # one EMI; none = this one's amount
+
+
 class LinkIn(BaseModel):
     pays_off: int                     # the older entry this one paid
 
@@ -145,6 +150,28 @@ def add_on_me(payload: EntryIn, db: Session = Depends(get_db), caller: User = De
     e = OnMeEntry(user_id=caller.id, title=title, amount=round(payload.amount, 2), day=_day(payload.day),
                   note=(payload.note or "").strip() or None, card_ref=ref, source=(payload.source or None))
     db.add(e)
+    db.commit()
+    return _out(e)
+
+
+@router.post("/{entry_id}/emi", response_model=dict)
+def make_emi(entry_id: int, payload: EmiIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """A spend that is really an EMI plan ("1795*6 - QI SPINE"): it becomes
+    EMI 1 on its own day, and the rest are added, each 30 days after the last."""
+    e = _own(db, entry_id, caller)
+    n = payload.count
+    if e.emi_group:
+        raise HTTPException(400, "This is an EMI already")
+    if not 2 <= n <= 120:
+        raise HTTPException(400, "Between 2 and 120 EMIs")
+    amt = round(payload.amount if payload.amount else e.amount, 2)
+    if amt <= 0:
+        raise HTTPException(400, "An EMI above zero")
+    group, first = uuid.uuid4().hex[:16], date.fromisoformat(e.day)
+    e.amount, e.emi_group, e.emi_no, e.emi_count = amt, group, 1, n
+    db.add_all([OnMeEntry(user_id=caller.id, title=e.title, amount=amt,
+                          day=(first + timedelta(days=30 * i)).isoformat(), note=e.note, source=e.source,
+                          emi_group=group, emi_no=i + 1, emi_count=n) for i in range(1, n)])
     db.commit()
     return _out(e)
 

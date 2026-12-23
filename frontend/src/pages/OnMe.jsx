@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe, deleteOnMePlan } from '../api'
+import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe, deleteOnMePlan, makeOnMeEmi } from '../api'
 import DatePicker from '../components/DatePicker'
 import Dropdown from '../components/Dropdown'
 
@@ -8,6 +8,11 @@ const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigi
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
 const today = () => new Date().toLocaleDateString('en-CA')
 const BLANK = { title: '', amount: '', day: '', emi: false, count: '' }
+// "1795*6 - QI SPINE" / "1795 x 6": an EMI and how many, read off a name
+const emiInName = (t) => {
+  const m = String(t || '').match(/(\d+(?:\.\d+)?)\s*[*x×]\s*(\d{1,3})\b/i)
+  return m && Number(m[2]) >= 2 ? { amount: m[1], count: m[2] } : null
+}
 // The EMIs of a plan: the 1st on its due date, each next one 30 days on
 const emiDays = (first, n) => Array.from({ length: n }, (_, i) => {
   const t = new Date(`${first}T00:00:00`); t.setDate(t.getDate() + 30 * i); return t.toLocaleDateString('en-CA')
@@ -60,6 +65,9 @@ export default function OnMe() {
   const [titleFocus, setTitleFocus] = useState(false)
   const saveLink = async () => {
     if (await run(() => linkOnMe(linking.id, Number(linking.to)))) setLinking(null)
+  }
+  const saveEmi = async () => {
+    if (await run(() => makeOnMeEmi(editing.id, Number(editing.emiCount), Number(editing.emiAmt)))) setEditing(null)
   }
   const saveEdit = async () => {
     if (await run(() => editOnMe(editing.id, { title: editing.title, amount: Number(editing.amount), day: editing.day }))) setEditing(null)
@@ -212,7 +220,7 @@ export default function OnMe() {
                               <button onClick={() => { setEditing(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
                             )}
                             {(e.rolled_from || (!e.paid_on && linkable(e).length > 0)) && ' · '}
-                            <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day }) }}
+                            <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day, emiOpen: false, emiAmt: emiInName(e.title)?.amount || String(e.amount), emiCount: emiInName(e.title)?.count || '' }) }}
                               className="font-bold text-gray-500">Edit</button>
                           </p>
                         </>
@@ -244,6 +252,34 @@ export default function OnMe() {
                                 className="text-[11px] font-bold text-red-500">Delete all {e.emi_count}</button>
                             )}
                           </div>
+                          {!e.emi_group && (
+                            !editing.emiOpen ? (
+                              <button onClick={() => setEditing((x) => ({ ...x, emiOpen: true }))} className="text-[11px] font-bold text-brand-600">
+                                Make it EMI{emiInName(e.title) ? ` (${emiInName(e.title).count} × ${INR(Number(emiInName(e.title).amount))}?)` : ''}
+                              </button>
+                            ) : (
+                              <div className="border-t border-amber-100 pt-2 space-y-1.5">
+                                <p className="text-[10px] font-bold text-gray-500">Make it EMI - this is the 1st, on {day(e.day)}; the rest every 30 days after</p>
+                                <div className="flex gap-2">
+                                  <input value={editing.emiAmt} inputMode="decimal" placeholder="Each EMI"
+                                    onChange={(ev) => setEditing((x) => ({ ...x, emiAmt: ev.target.value.replace(/[^\d.]/g, '') }))} className="input text-xs flex-1 min-w-0" />
+                                  <input value={editing.emiCount} inputMode="numeric" placeholder="No. of EMIs"
+                                    onChange={(ev) => setEditing((x) => ({ ...x, emiCount: ev.target.value.replace(/\D/g, '').slice(0, 3) }))} className="input text-xs flex-1 min-w-0" />
+                                </div>
+                                {Number(editing.emiAmt) > 0 && Number(editing.emiCount) >= 2 && Number(editing.emiCount) <= 120 && (
+                                  <p className="text-[11px] text-gray-600">
+                                    {editing.emiCount} × {INR(Number(editing.emiAmt))} = <b className="text-gray-900">{INR(Number(editing.emiAmt) * Number(editing.emiCount))}</b> on you
+                                    {' '}- last due {day(emiDays(e.day, Number(editing.emiCount)).pop())}
+                                  </p>
+                                )}
+                                <div className="flex gap-3">
+                                  <button onClick={saveEmi} disabled={busy || !(Number(editing.emiAmt) > 0) || !(Number(editing.emiCount) >= 2 && Number(editing.emiCount) <= 120)}
+                                    className="text-[11px] font-black text-brand-600 disabled:opacity-50">Make it EMI</button>
+                                  <button onClick={() => setEditing((x) => ({ ...x, emiOpen: false }))} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                                </div>
+                              </div>
+                            )
+                          )}
                         </div>
                         ) : (
                             <div className="mt-1.5 space-y-1.5">
