@@ -172,7 +172,7 @@ def _loan_out(loan: Loan) -> dict:
         "principal": loan.principal, "has_interest": loan.has_interest,
         "rate_pct": loan.rate_pct, "start_date": loan.start_date,
         "due_date": loan.due_date, "note": loan.note,
-        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "also_refs": [r for r in (loan.also_refs or "").split(",") if r],
+        "interest_day": loan.interest_day, "emi": bool(emi_plan(loan)), "card_ref": loan.card_ref, "card_bank": loan.card_bank, "card_last4": loan.card_last4, "also_refs": [r for r in (loan.also_refs or "").split(",") if r],
         "no_setoff": bool(loan.no_setoff), "overpaid": bool(loan.settlement_ref), **o,
         "paid": o["total_due"] <= 0.01,
         "payments": [{"id": p.id, "amount": p.amount, "date": p.date, "ref": p.settlement_ref,
@@ -605,6 +605,30 @@ def edit_loan_amount(loan_id: int, payload: LoanAmountIn, db: Session = Depends(
         f"Loan changed: ₹{was:,.0f} → ₹{payload.principal:,.0f}",
     )
     return row
+
+
+class LoanCardIn(BaseModel):
+    bank: str | None = None     # None clears it
+    last4: str | None = None
+
+
+@router.patch("/{loan_id}/card", response_model=dict)
+def set_loan_card(loan_id: int, payload: LoanCardIn, db: Session = Depends(get_db),
+                  caller: User = Depends(current_user)):
+    """The lender: which bank's card this loan's money went out on - shown
+    as the bank's logo against it."""
+    import re as _re
+    loan = _loan_for(db, loan_id, caller)
+    if not _same(loan.lender, caller.name):
+        raise HTTPException(403, "Only the one who lent it picks the card")
+    bank = " ".join((payload.bank or "").split())[:60] or None
+    last4 = (payload.last4 or "").strip() or None
+    if last4 and not _re.fullmatch(r"\d{4}", last4):
+        raise HTTPException(400, "The last 4 digits, please")
+    loan.card_bank, loan.card_last4 = bank, (last4 if bank else None)
+    db.commit()
+    db.refresh(loan)
+    return _loan_out(loan)
 
 
 class LoanSetOffIn(BaseModel):

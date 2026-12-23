@@ -698,6 +698,10 @@ class Loan(Base):
     # A card transaction this loan passes on to someone ("bill:<statement id>:<line>"):
     # the card bill shows who it went to, and it's never passed on twice by mistake
     card_ref = Column(String(60), nullable=True, index=True)
+    # The card the lender paid it with, picked by hand ("SBI Card", "1581") -
+    # shown as the bank's logo; a bill line's loan names its card in the note
+    card_bank = Column(String(60), nullable=True)
+    card_last4 = Column(String(4), nullable=True)
     # More of what it passes on, comma-separated: the same spend passed on again
     # from somewhere else (its bill line, say, when it came from a group) - kept
     # as this one loan (loan_dupes), and shown as passed on there too

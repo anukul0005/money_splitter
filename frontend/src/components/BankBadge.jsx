@@ -27,6 +27,11 @@ const BANKS = [
   [/^hsbc/i, 'HSBC', '#db0011', 'hsbc.png'],
 ]
 
+// Every bank there's a mark for, by the name card bills use - for picking one by hand
+export const BANK_NAMES = ['SBI Card', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Jupiter (CSB Bank)',
+  'Union Bank of India', 'IDFC FIRST Bank', 'AU Small Finance Bank', 'RBL Bank', 'Yes Bank', 'IndusInd Bank', 'Federal Bank',
+  'Bank of Baroda (BOBCARD)', 'Standard Chartered', 'American Express', 'OneCard', 'HSBC Bank']
+
 export function bankMark(bank) {
   const hit = BANKS.find(([rx]) => rx.test(bank || ''))
   if (hit) return { code: hit[1], color: hit[2], logo: hit[3] && `/banks/${hit[3]}` }

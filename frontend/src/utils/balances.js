@@ -60,6 +60,8 @@ export function loanContributions(loansData, me) {
       emis: (l.installments || []).filter((i) => !i.paid && i.balance > 0.01), dueDate: l.due_date,
       // every EMI, cleared ones too - shown struck through
       allEmis: l.installments || [],
+      // the card it went out on, when picked by hand
+      cardBank: l.card_bank || null, cardLast4: l.card_last4 || null,
     })
   }
 

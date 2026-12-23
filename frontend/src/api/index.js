@@ -195,6 +195,7 @@ export const setCardBankPassword = (data)     => api.post('/credit-cards/banks',
 export const deleteCardBank     = (bank)      => api.delete(`/credit-cards/banks/${encodeURIComponent(bank)}`)
 export const getCardBankOptions = ()          => api.get('/credit-cards/bank-options')
 export const listCards          = ()          => api.get('/credit-cards/cards')
+export const setLoanCard        = (id, data)  => api.patch(`/loans/${id}/card`, data)
 export const getBillsCheck      = ()          => api.get('/credit-cards/bills-check')
 export const getCardInsights    = (month)     => api.get('/credit-cards/insights', { params: { month } })
 export const addCard            = (data)      => api.post('/credit-cards/cards', data)

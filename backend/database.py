@@ -221,6 +221,8 @@ _ADDED_COLUMNS = [
     ("users", "access_code_expires_at", "TIMESTAMPTZ"),
     ("expenses", "split_json", "TEXT"),
     ("loans", "card_ref", "VARCHAR(60)"),
+    ("loans", "card_bank", "VARCHAR(60)"),
+    ("loans", "card_last4", "VARCHAR(4)"),
     ("loans", "also_refs", "TEXT"),
     ("loans", "no_setoff", "BOOLEAN"),
     ("loans", "settlement_ref", "VARCHAR(64)"),
