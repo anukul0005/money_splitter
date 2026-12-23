@@ -37,14 +37,14 @@ function day(iso, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', opts)
 }
 
-// The discussion's plans; Home's Plan a trip passes its own (`api`)
+// The discussion's plans
 const discussionApi = (id) => ({
   list: () => listTripPlans(id), create: (text, parentId) => createTripPlan(id, text, parentId),
   get: (pid) => getTripPlan(id, pid), remove: (pid) => deleteTripPlan(id, pid),
 })
 
-export default function TripPlanner({ d, name, onChanged, api: given }) {
-  const api = given || discussionApi(d.id)
+export default function TripPlanner({ d, name, onChanged }) {
+  const api = discussionApi(d.id)
   const [plans, setPlans] = useState(null)       // the saved plans, as cards
   const [webSearch, setWebSearch] = useState(true)
   const [open, setOpen] = useState(null)         // the expanded card's id

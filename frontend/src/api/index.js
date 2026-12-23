@@ -196,11 +196,6 @@ export const deleteCardBank     = (bank)      => api.delete(`/credit-cards/banks
 export const getCardBankOptions = ()          => api.get('/credit-cards/bank-options')
 export const listCards          = ()          => api.get('/credit-cards/cards')
 export const setLoanCard        = (id, data)  => api.patch(`/loans/${id}/card`, data)
-// Plan a trip from Home (/trips): your own trip plans, not in a discussion
-export const listMyTrips  = ()                  => api.get('/trips')
-export const createMyTrip = (prompt, parentId)  => api.post('/trips', { prompt, parent_id: parentId || null })
-export const getMyTrip    = (id)                => api.get(`/trips/${id}`)
-export const deleteMyTrip = (id)                => api.delete(`/trips/${id}`)
 export const getBillsCheck      = ()          => api.get('/credit-cards/bills-check')
 export const getCardInsights    = (month)     => api.get('/credit-cards/insights', { params: { month } })
 export const addCard            = (data)      => api.post('/credit-cards/cards', data)

@@ -767,8 +767,8 @@ def work_out_budget(plan: dict, spec: dict) -> dict:
 
 # ── the run ────────────────────────────────────────────────────────────────
 
-def start(plan_id: int, personal: bool = False) -> None:
-    threading.Thread(target=_run, args=(plan_id, personal), daemon=True, name=f"trip-plan-{plan_id}").start()
+def start(plan_id: int) -> None:
+    threading.Thread(target=_run, args=(plan_id,), daemon=True, name=f"trip-plan-{plan_id}").start()
 
 
 REUSE_DAYS = 7      # a plan or its research, made for anyone, answers the same ask for this long
@@ -787,14 +787,14 @@ def same_trip_key(spec: dict) -> str:
 
 def _reusable(db, spec: dict, skip: tuple) -> tuple[dict | None, dict | None]:
     """(a finished plan of the same trip, research for the same places and
-    dates) - from anyone's plans, in a discussion or from Home, in the last
+    dates) - from any discussion's plans in the last
     REUSE_DAYS. Each a dict of the saved JSON columns, or None."""
-    from models import PersonalTripPlan, TripPlan
+    from models import TripPlan
     since = datetime.now(timezone.utc) - timedelta(days=REUSE_DAYS)
     want = same_trip_key(spec)
     places = [spec["origin"].lower()] + [x.lower() for x in spec["destinations"]]
     plan = research = None
-    for model in (PersonalTripPlan, TripPlan):
+    for model in (TripPlan,):
         for p in (db.query(model).filter(model.status == "done", model.created_at >= since)
                   .order_by(model.id.desc()).limit(200)):
             if (model.__name__, p.id) == skip or not p.spec_json or not p.research_json:
@@ -814,11 +814,11 @@ def _reusable(db, spec: dict, skip: tuple) -> tuple[dict | None, dict | None]:
     return plan, research
 
 
-def _run(plan_id: int, personal: bool = False) -> None:
+def _run(plan_id: int) -> None:
     from database import get_session_factory
-    from models import Discussion, DiscussionMessage, Group, PersonalTripPlan, TripPlan
+    from models import Discussion, DiscussionMessage, Group, TripPlan
     db = get_session_factory()()
-    Model = PersonalTripPlan if personal else TripPlan
+    Model = TripPlan
     plan = db.get(Model, plan_id)
     steps: list[dict] = []
 
@@ -828,16 +828,11 @@ def _run(plan_id: int, personal: bool = False) -> None:
         db.commit()
 
     try:
-        if personal:
-            d = None
-            members = []
-            context = "Planned on its own (not in a group) - group size as the request says, else 2 people"
-        else:
-            d = db.get(Discussion, plan.discussion_id)
-            group = db.get(Group, d.group_id)
-            members = [m.name for m in group.members]
-            context = (f"Discussion: {d.title}\nDetails: {d.description or '-'}\n"
-                       f"Group size: {len(members)} ({', '.join(members)})")
+        d = db.get(Discussion, plan.discussion_id)
+        group = db.get(Group, d.group_id)
+        members = [m.name for m in group.members]
+        context = (f"Discussion: {d.title}\nDetails: {d.description or '-'}\n"
+                   f"Group size: {len(members)} ({', '.join(members)})")
         parent = db.get(Model, plan.parent_id) if plan.parent_id else None
         today = datetime.now(IST).date()
 
@@ -859,12 +854,11 @@ def _run(plan_id: int, personal: bool = False) -> None:
             step("This trip was planned a little while ago - using that plan")
             plan.research_json, plan.plan_json, plan.budget_json = same["research_json"], same["plan_json"], same["budget_json"]
             plan.status, plan.finished_at = "done", datetime.now(timezone.utc)
-            if not personal:
-                result, money = json.loads(same["plan_json"]), json.loads(same["budget_json"])
-                db.add(DiscussionMessage(discussion_id=d.id, author=plan.created_by, text=(
-                    f"Trip plan: {result.get('title')}\n{spec['days']} days · {spec['travellers']} people · "
-                    f"₹{money.get('per_person', 0):,} per person\nSee it in the Plan tab.")[:5000]))
-                d.updated_at = datetime.now(timezone.utc)
+            result, money = json.loads(same["plan_json"]), json.loads(same["budget_json"])
+            db.add(DiscussionMessage(discussion_id=d.id, author=plan.created_by, text=(
+                f"Trip plan: {result.get('title')}\n{spec['days']} days · {spec['travellers']} people · "
+                f"₹{money.get('per_person', 0):,} per person\nSee it in the Plan tab.")[:5000]))
+            d.updated_at = datetime.now(timezone.utc)
             step("Done")
             return
 
@@ -892,10 +886,6 @@ def _run(plan_id: int, personal: bool = False) -> None:
         result, money = write_plan(spec, research, facts, step, compact)
         plan.plan_json, plan.budget_json = json.dumps(result), json.dumps(money)
         plan.status, plan.finished_at = "done", datetime.now(timezone.utc)
-        if personal:
-            step("Done")
-            db.commit()
-            return
         within = "" if not spec["budget_per_person"] else (
             f" (over the ₹{spec['budget_per_person']:,} budget by ₹{money['over_by']:,})" if money["over_by"]
             else f" (within ₹{spec['budget_per_person']:,})")
