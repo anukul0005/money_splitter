@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getLoans, createLoan, repayLoan, deleteLoan, editLoan, setLoanSetOff, setOffLoans, setOffLoanGroups,
   createBill, stopBill, stopBillMember, repayBill, updateBillDay, getFriends,
-  listUpiIdsFor, createPaymentClaim,
+  listUpiIdsFor, createPaymentClaim, setLoanCard,
 } from '../api'
 import { MONEY_CHANGED } from '../components/PaymentClaimsInbox'
 import LoadingSpinner from '../components/LoadingSpinner'
@@ -17,6 +17,8 @@ import { dn } from '../utils/displayName'
 import { combinedBalances } from '../utils/balances'
 import { pairKey } from '../utils/masterGroups'
 import { ask } from '../components/ConfirmDialog'
+import BankBadge, { cardFromText } from '../components/BankBadge'
+import CardPicker, { cardLabel } from '../components/CardPicker'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -127,6 +129,8 @@ export function LoansBills({ tab, others }) {
   const [loan, setLoan] = useState(blankLoan)
   const [setOff, setSetOff] = useState(null)   // loan id whose set-off-against-groups panel is open
   const [editing, setEditing] = useState(null) // { id, amount, note } - the loan being edited
+  const [cardPick, setCardPick] = useState(null) // loan id whose card is being picked
+  const [cardErr, setCardErr] = useState("")
 
   const load = () => getLoans().then((r) => setData(r.data)).catch(() => setError('Could not load.'))
   // Group balances per person (/stats/friends): a loan's card shows what's
@@ -442,11 +446,21 @@ export function LoansBills({ tab, others }) {
           {data.loans.map((l) => {
             const iOwe = same(l.borrower, me)
             const other = iOwe ? l.lender : l.borrower
+            // the card it went out on: picked by hand, else named in the note
+            const card = l.card_bank ? cardLabel(l.card_bank, l.card_last4) : cardFromText(l.note)
             return (
               <div key={l.id} id={`loan-${l.id}`}
                 className={`card scroll-mt-4 transition-shadow ${l.paid ? 'opacity-60' : ''} ${flash === `loan-${l.id}` ? 'ring-2 ring-brand-400' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  {card ? (
+                    !iOwe
+                      ? <button type="button" onClick={() => { setCardErr(''); setCardPick(cardPick === l.id ? null : l.id) }} title="Change the card"><BankBadge card={card} size="md" /></button>
+                      : <BankBadge card={card} size="md" />
+                  ) : !iOwe && (
+                    <button type="button" onClick={() => { setCardErr(''); setCardPick(cardPick === l.id ? null : l.id) }}
+                      className="shrink-0 w-12 h-8 rounded-[4px] border border-dashed border-gray-300 text-[9px] font-bold text-gray-400">+ card</button>
+                  )}
+                  <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-gray-900">
                       {iOwe ? `You owe ${dn(other)}` : `${dn(other)} owes you`}
                     </p>
@@ -463,6 +477,13 @@ export function LoansBills({ tab, others }) {
                     {!l.paid && <p className="text-[10px] text-gray-400">this loan</p>}
                   </div>
                 </div>
+                {cardPick === l.id && (
+                  <div className="mt-2">
+                    <CardPicker hasCard={!!card} error={cardErr} onCancel={() => setCardPick(null)}
+                      onPick={(c) => setLoanCard(l.id, c || { bank: null }).then(() => { setCardPick(null); load() })
+                        .catch((e) => setCardErr(e.response?.data?.detail || 'Could not save.'))} />
+                  </div>
+                )}
                 {l.interest > 0 && (
                   <p className="text-xs text-amber-700 mt-1">
                     Includes {INR(l.interest)} interest · {l.months_overdue} month{l.months_overdue !== 1 ? 's' : ''} overdue

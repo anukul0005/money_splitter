@@ -14,7 +14,8 @@ import LoadingSpinner from '../components/LoadingSpinner'
 import RecordPaymentModal from '../components/RecordPaymentModal'
 import PayViaUpi from '../components/PayViaUpi'
 import { dn } from '../utils/displayName'
-import BankBadge, { BANK_NAMES, cardFromText } from '../components/BankBadge'
+import BankBadge, { cardFromText } from '../components/BankBadge'
+import CardPicker, { cardLabel } from '../components/CardPicker'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -125,23 +126,21 @@ function BreakdownTable({ owing, row, nav, groups, older }) {
   const sign = (plus, v) => `${plus ? '+' : '−'}${INR(Math.abs(v))}`
   // Picking the card a loan you gave went out on: your cards, then any bank
   const [picking, setPicking] = useState(null)     // loan id
-  const [myCards, setMyCards] = useState(null)
   const [picked, setPicked] = useState({})         // loan id -> card (or null), saved this visit
   const [pickErr, setPickErr] = useState('')
   const openPick = (ev, id) => {
     ev.stopPropagation(); setPickErr('')
     setPicking((p) => (p === id ? null : id))
-    if (!myCards) listOnMe().then((r) => setMyCards(r.data.cards || [])).catch(() => setMyCards([]))
   }
   const pick = async (id, c) => {
     try {
-      await setLoanCard(id, c ? { bank: c.bank, last4: c.last4 || null } : { bank: null })
-      setPicked((m) => ({ ...m, [id]: c ? { bank: c.bank, last4: c.last4 || null, name: c.last4 ? `${c.bank} ••${c.last4}` : c.bank } : null }))
+      await setLoanCard(id, c || { bank: null })
+      setPicked((m) => ({ ...m, [id]: c ? cardLabel(c.bank, c.last4) : null }))
       setPicking(null)
     } catch (e) { setPickErr(e.response?.data?.detail || 'Could not save.') }
   }
   const cardOf = (it, id) => (id in picked ? picked[id]
-    : it.cardBank ? { bank: it.cardBank, last4: it.cardLast4, name: it.cardLast4 ? `${it.cardBank} ••${it.cardLast4}` : it.cardBank }
+    : it.cardBank ? cardLabel(it.cardBank, it.cardLast4)
     : cardFromText(it.about))
   const go = (it) => {
     const [, kind, id] = it.key.match(/^(bill|loan)(\d+)$/) || []
@@ -204,27 +203,7 @@ function BreakdownTable({ owing, row, nav, groups, older }) {
           {picking && picking === r.loanId && (
             <tr className={r.cls}>
               <td colSpan={3} className="px-2 pb-2">
-                <div className="bg-white border border-amber-200 p-2 space-y-2">
-                  <p className="text-[10px] font-bold text-gray-500">Which card did it go out on?</p>
-                  {myCards === null ? <p className="text-[10px] text-gray-400">Loading…</p> : myCards.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {myCards.map((c) => (
-                        <button key={c.id} type="button" onClick={() => pick(r.loanId, c)} title={c.name}><BankBadge card={c} size="md" /></button>
-                      ))}
-                    </div>
-                  )}
-                  <p className="text-[10px] font-bold text-gray-500">{myCards?.length ? 'Or just the bank' : 'The bank'}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {BANK_NAMES.map((b) => (
-                      <button key={b} type="button" onClick={() => pick(r.loanId, { bank: b })} title={b}><BankBadge card={{ bank: b, name: b }} size="md" /></button>
-                    ))}
-                  </div>
-                  {pickErr && <p className="text-[10px] text-red-600">{pickErr}</p>}
-                  <div className="flex gap-3">
-                    {r.card && <button type="button" onClick={() => pick(r.loanId, null)} className="text-[11px] font-bold text-red-500">No card</button>}
-                    <button type="button" onClick={() => setPicking(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
-                  </div>
-                </div>
+                <CardPicker hasCard={!!r.card} error={pickErr} onPick={(c) => pick(r.loanId, c)} onCancel={() => setPicking(null)} />
               </td>
             </tr>
           )}
