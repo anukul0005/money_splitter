@@ -192,7 +192,10 @@ export default function OnMe() {
                         <div className="flex flex-col items-start gap-1 mt-1.5">
                           {!e.paid_by && (
                             <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
-                              className="font-bold text-brand-500 whitespace-nowrap">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
+                              aria-label={e.paid_on ? 'Not paid' : 'Mark paid'} title={e.paid_on ? 'Paid - tap to undo' : 'Mark paid'}
+                              className={`w-4 h-4 flex items-center justify-center border ${e.paid_on ? 'bg-green-600 border-green-600 text-white' : 'border-gray-400 text-gray-400 hover:border-green-600 hover:text-green-600'} relative before:absolute before:-inset-2 before:content-['']`}>
+                              <svg viewBox="0 0 12 12" className="w-2.5 h-2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 6.2l2.3 2.3 4.7-5" /></svg>
+                            </button>
                           )}
                           {e.rolled_from ? (
                             <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
