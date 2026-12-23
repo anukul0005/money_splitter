@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { getGroup, getSettlement, getGroupStats, deleteExpense, deleteGroup, getMonthlySkipped, getStatementCheck, getLoans, groupSetOffOffers, groupSetOff } from '../api'
+import { getGroup, getSettlement, getGroupStats, deleteExpense, deleteGroup, getMonthlySkipped, getStatementCheck, getLoans, groupSetOffOffers, groupSetOff, expenseToGroup } from '../api'
 import LoadingSpinner from '../components/LoadingSpinner'
 import ExpenseEditModal from '../components/ExpenseEditModal'
 import ReceiptInfo from '../components/ReceiptInfo'
@@ -32,6 +32,7 @@ export default function GroupDetail() {
   // Monthly groups: an expense passed on to people (as loans) - expense id -> [{ loan_id, to, amount }]
   const [passedOn, setPassedOn]         = useState({})
   const [passing, setPassing]           = useState(null)   // the expense being passed on
+  const [movedTo, setMovedTo]           = useState(null)   // { group, group_id, created } after a spend moved to its date's group
   // Shared groups: a share moved into a loan - expense id -> [{ loan_id, who, amount, due }]
   const [moved, setMoved]               = useState({})
   const [moving, setMoving]             = useState(null)   // { e, people } - the Move to loan sheet
@@ -430,7 +431,7 @@ export default function GroupDetail() {
                     {isMonthly && (() => {
                       const sent = passedOn[String(e.id)] || []
                       const sentTotal = sent.reduce((t, x) => t + x.amount, 0)
-                      const x = { description: e.title || e.category || 'Expense', amount: e.amount, date: e.date, type: 'debit' }
+                      const x = { description: e.title || e.category || 'Expense', amount: e.amount, date: (e.date || '').slice(0, 10), type: 'debit' }
                       return (
                         <div className="mt-1">
                           {sent.length > 0 && (
@@ -709,7 +710,19 @@ export default function GroupDetail() {
       )}
       {passing && (
         <PassOnSheet x={passing.x} refKey={`exp:${passing.id}`} already={passing.already} source={group.name}
-          onClose={() => setPassing(null)} onDone={() => { setPassing(null); loadPassedOn() }} />
+          // a monthly spend shared with someone can move, whole, into the group for its date
+          onGroup={isMonthly && /^\d{4}-\d{2}-\d{2}$/.test(passing.x.date || '')
+            ? (data) => expenseToGroup(passing.id, data).then((r) => setMovedTo(r.data)) : null}
+          onClose={() => setPassing(null)} onDone={() => { setPassing(null); loadPassedOn(); reload() }} />
+      )}
+      {movedTo && (
+        <div className="fixed left-4 right-4 bottom-24 md:bottom-6 md:left-auto md:w-96 z-40 card flex items-center gap-3 py-2.5">
+          <p className="flex-1 text-xs text-gray-700">
+            Moved to <b>{movedTo.group}</b>{movedTo.created ? ' - a new group' : ''}.
+          </p>
+          <button onClick={() => nav(`/groups/${movedTo.group_id}`)} className="text-xs font-bold text-brand-600">Open</button>
+          <button onClick={() => setMovedTo(null)} className="text-xs font-bold text-gray-400" aria-label="Close">✕</button>
+        </div>
       )}
 
       {/* Expense Edit Modal */}

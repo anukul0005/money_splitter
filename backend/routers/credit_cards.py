@@ -1031,6 +1031,43 @@ def _date_group_key(name: str) -> str | None:
     return f"{y:04d}-{_MON.index(m.group(2)) + 1:02d}-{int(m.group(1)):02d}"
 
 
+def into_date_group(db: Session, caller: User, day: str, people: list[str], background_tasks: BackgroundTasks):
+    """The caller's group for a day ("17 Nov 26"), with `people` added if
+    they aren't in it - or a new group of that name with them. Returns
+    (group, created, names), names mapping lower-case to each member's own
+    spelling."""
+    from auth import caller_groups
+    from models import Group
+    from routers.groups import create_group, update_group
+    from schemas import GroupCreate, GroupUpdate
+    me = caller.name
+    group = next((g for g in caller_groups(db, caller, history=False)
+                  if _date_group_key(g.name) == day), None)
+    y, m, d = day.split("-")
+    if group is None:
+        made = create_group(GroupCreate(name=f"{int(d)} {_MON[int(m) - 1].title()} {y[2:]}", members=[me, *people],
+                                        created_by=me), background_tasks, db, caller)
+        group_id, created = made.id, True
+    else:
+        have = {mb.name.lower() for mb in group.members}
+        missing = [n for n in people if n.lower() not in have]
+        if missing:
+            update_group(group.id, GroupUpdate(members_add=missing, updated_by=me), background_tasks, db, caller)
+        group_id, created = group.id, False
+    g = db.get(Group, group_id)
+    db.refresh(g)
+    return g, created, {mb.name.lower(): mb.name for mb in g.members}
+
+
+def clean_people(names: list[str], me: str) -> list[str]:
+    out = []
+    for n in names:
+        n = " ".join((n or "").split())[:100]
+        if n and n.lower() != me.lower() and n.lower() not in {p.lower() for p in out}:
+            out.append(n)
+    return out
+
+
 class ToGroupIn(BaseModel):
     people: list[str]                       # who shares it with you
     with_me: bool = True                    # you're in the split too
@@ -1072,35 +1109,16 @@ def line_to_group(bill_id: int, line: int, payload: ToGroupIn, background_tasks:
         return {"group_id": g.id, "group": g.name, "created": False, "expense_id": have.id,
                 "already": have.title or have.venue or "an expense"}
     me = caller.name
-    people = []
-    for n in payload.people:
-        n = " ".join((n or "").split())[:100]
-        if n and n.lower() != me.lower() and n.lower() not in {p.lower() for p in people}:
-            people.append(n)
+    people = clean_people(payload.people, me)
     if not people:
         raise HTTPException(400, "Pick who it's shared with")
     day = (t.get("date") or "")[:10]
     if len(day) != 10:
         raise HTTPException(400, "This spend has no date")
     # the group for that day: an active one of the caller's, else a new one
-    group = next((g for g in caller_groups(db, caller, history=False)
-                  if _date_group_key(g.name) == day), None)
-    y, m, d = day.split("-")
-    if group is None:
-        made = create_group(GroupCreate(name=f"{int(d)} {_MON[int(m) - 1].title()} {y[2:]}", members=[me, *people],
-                                        created_by=me), background_tasks, db, caller)
-        group_id, created = made.id, True
-    else:
-        have = {mb.name.lower() for mb in group.members}
-        missing = [n for n in people if n.lower() not in have]
-        if missing:
-            update_group(group.id, GroupUpdate(members_add=missing, updated_by=me), background_tasks, db, caller)
-        group_id, created = group.id, False
+    g, created, names = into_date_group(db, caller, day, people, background_tasks)
+    group_id = g.id
     split = [me, *people] if payload.with_me else people
-    names = {}
-    g = db.get(Group, group_id)
-    for mb in g.members:
-        names[mb.name.lower()] = mb.name
     split = [names.get(n.lower(), n) for n in split]
     amount = round(float(t["amount"]), 2)
     shares = None

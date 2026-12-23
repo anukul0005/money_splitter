@@ -400,6 +400,61 @@ def update_expense(expense_id: int, payload: ExpenseCreate, background_tasks: Ba
     return expense
 
 
+class ToDateGroupIn(BaseModel):
+    people: list[str]                       # who shares it with you
+    with_me: bool = True                    # you're in the split too
+    shares: dict[str, float] | None = None  # name -> amount, when not equal
+
+
+@router.post("/{expense_id}/to-group", response_model=dict)
+def expense_to_group(expense_id: int, payload: ToDateGroupIn, background_tasks: BackgroundTasks,
+                     db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Move a spend from your own monthly sheet into the group for its date
+    with the people it was shared with - that day's group ("22 Dec 26")
+    with them added, or a new one. It moves rather than copies, so it is
+    counted once: paid by you, split between them (and you)."""
+    from models import KnowledgeItem
+    from routers.credit_cards import clean_people, into_date_group
+    e = db.query(Expense).filter(Expense.id == expense_id).first()
+    if not e:
+        raise HTTPException(404, "Expense not found")
+    src = member_group(e.group_id, caller, db, with_history=False)
+    if len(src.members) != 1:
+        raise HTTPException(400, "Only a spend on your own monthly sheet moves into a group")
+    if db.query(Loan.id).filter(Loan.card_ref == f"exp:{e.id}").first():
+        raise HTTPException(400, "Part of this is passed on as a loan already - take that back first")
+    me = caller.name
+    people = clean_people(payload.people, me)
+    if not people:
+        raise HTTPException(400, "Pick who it was with")
+    day = (e.date or "")[:10]
+    if len(day) != 10 or _days_apart(day, day) is None:
+        raise HTTPException(400, "This spend has no date")
+    g, created, names = into_date_group(db, caller, day, people, background_tasks)
+    split = [names.get(n.lower(), n) for n in ([me, *people] if payload.with_me else people)]
+    shares = None
+    if payload.shares:
+        shares = {names.get(k.lower(), k): round(float(v), 2) for k, v in payload.shares.items() if v and float(v) > 0}
+        if payload.with_me and names.get(me.lower(), me) not in shares:
+            shares[names.get(me.lower(), me)] = round(e.amount - sum(shares.values()), 2)
+        if abs(sum(shares.values()) - e.amount) > 1 or any(v < 0 for v in shares.values()):
+            raise HTTPException(400, f"The shares add up to ₹{sum(shares.values()):,.2f}, not ₹{e.amount:,.2f}")
+    e.group_id = g.id
+    e.paid_by = names.get(me.lower(), me)
+    e.participants = ",".join(shares.keys() if shares else split)
+    e.divider = len(shares or split)
+    e.individual_amount = None
+    e.split_json = json.dumps(shares) if shares else None
+    e.settled_by = None
+    db.query(KnowledgeItem).filter(KnowledgeItem.expense_id == e.id).update({"group_id": g.id})
+    summary = f"{e.title or e.category or 'Expense'}: ₹{e.amount:,.0f}"
+    record_activity(db, src, me, "moved an expense to a group", f"{summary} → {g.name}")
+    record_activity(db, g, me, "added an expense", summary)
+    db.commit()
+    background_tasks.add_task(notify_group_activity_bg, g.id, me, "added an expense", summary)
+    return {"group_id": g.id, "group": g.name, "created": created, "expense_id": e.id}
+
+
 @router.delete("/{expense_id}", status_code=204)
 def delete_expense(expense_id: int, background_tasks: BackgroundTasks,
                    db: Session = Depends(get_db),
