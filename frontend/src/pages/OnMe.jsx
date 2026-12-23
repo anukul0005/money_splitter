@@ -39,14 +39,14 @@ export default function OnMe() {
     e.preventDefault()
     if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() }))) setForm(null)
   }
-  // Names already on file matching what's typed - just the name, so the
+  // Names already on file matching what's typed (nothing until you type) - just the name, so the
   // same thing is written the same way each time (amount and date are yours)
   const suggest = (q) => {
     const t = q.trim().toLowerCase()
     const seen = new Set(), names = []
     for (const x of [...(d?.entries || [])].sort((a, b) => b.day.localeCompare(a.day))) {
       const k = x.title.toLowerCase()
-      if (!seen.has(k) && (!t || k.includes(t)) && k !== t) { seen.add(k); names.push(x.title) }
+      if (!seen.has(k) && t && k.includes(t) && k !== t) { seen.add(k); names.push(x.title) }
     }
     return names.slice(0, 8)
   }
