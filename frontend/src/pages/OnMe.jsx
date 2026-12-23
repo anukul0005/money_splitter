@@ -185,7 +185,25 @@ export default function OnMe() {
                   return (
                   <Fragment key={`${r.kind}-${r.id}`}>
                   <tr className={`align-top border-t border-amber-100 ${r.kind === 'spend' && e?.paid_on ? 'text-gray-400' : ''}`}>
-                    <td className="py-1.5 pr-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">{day(r.day)}</td>
+                    <td className="py-1.5 pr-1 text-[10px] font-semibold text-gray-500">
+                      <span className="whitespace-nowrap">{day(r.day)}</span>
+                      {/* what can be done with it, under the date - the What column keeps its room */}
+                      {actions && (
+                        <div className="flex flex-col items-start gap-1 mt-1.5">
+                          {!e.paid_by && (
+                            <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
+                              className="font-bold text-brand-500 whitespace-nowrap">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
+                          )}
+                          {e.rolled_from ? (
+                            <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
+                          ) : !e.paid_on && linkable(e).length > 0 && (
+                            <button onClick={() => { setEditing(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
+                          )}
+                          <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day, emiOpen: false, emiAmt: emiInName(e.title)?.amount || String(e.amount), emiCount: emiInName(e.title)?.count || '' }) }}
+                            className="font-bold text-gray-500">Edit</button>
+                        </div>
+                      )}
+                    </td>
                     <td className="py-1.5 pr-2 break-words">
                       {r.kind === 'paid' ? (
                         <>
@@ -205,24 +223,11 @@ export default function OnMe() {
                             <p className="text-[10px] text-gray-500">paid by card {day(e.paid_by.day)} - {INR(e.paid_by.amount)} now on you instead</p>
                           )}
                           <p className="text-[10px] text-gray-400">
-                            {e.emi_no ? <b className="text-gray-600">EMI {e.emi_no} of {e.emi_count}{!e.paid_on && e.day > today() ? ` · due ${day(e.day)}` : ''} · </b> : null}
-                            {e.emi_no ? '' : e.source ? `${e.source} · ` : e.card_ref ? 'card bill · ' : 'added by hand · '}
-                            {e.paid_on && !e.paid_by ? `paid ${day(e.paid_on)} · ` : ''}
-                            {!e.paid_by && (
-                              <>
-                                <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
-                                  className="font-bold text-brand-500">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
-                                {' · '}
-                              </>
-                            )}
-                            {e.rolled_from ? (
-                              <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
-                            ) : !e.paid_on && linkable(e).length > 0 && (
-                              <button onClick={() => { setEditing(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
-                            )}
-                            {(e.rolled_from || (!e.paid_on && linkable(e).length > 0)) && ' · '}
-                            <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day, emiOpen: false, emiAmt: emiInName(e.title)?.amount || String(e.amount), emiCount: emiInName(e.title)?.count || '' }) }}
-                              className="font-bold text-gray-500">Edit</button>
+                            {[
+                              e.emi_no ? <b key="emi" className="text-gray-600">EMI {e.emi_no} of {e.emi_count}{!e.paid_on && e.day > today() ? ` · due ${day(e.day)}` : ''}</b> : null,
+                              e.emi_no ? null : e.source || (e.card_ref ? 'card bill' : 'added by hand'),
+                              e.paid_on && !e.paid_by ? `paid ${day(e.paid_on)}` : null,
+                            ].filter(Boolean).reduce((acc, x, i) => (i ? [...acc, ' · ', x] : [x]), [])}
                           </p>
                         </>
                       )}
