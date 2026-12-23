@@ -2313,6 +2313,9 @@ class OnMeEntry(Base):
     card_ref = Column(String(60), nullable=True, index=True)
     source = Column(String(100), nullable=True)              # the card it came from, as shown
     paid_on = Column(String(10), nullable=True)              # YYYY-MM-DD; none = still on me
+    # Part payments, JSON [{"day": "YYYY-MM-DD", "amount": 27621}]: only what's
+    # left after them is still on the person; paying it all marks it paid.
+    payments = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -309,6 +309,7 @@ _ADDED_COLUMNS = [
     ("discussion_messages", "attachment_json", "TEXT"),
     ("discussion_quotes", "price", "VARCHAR(100)"),
     ("discussion_votes", "note", "VARCHAR(300)"),
+    ("on_me_entries", "payments", "TEXT"),
 ]
 
 # (index name, statement)

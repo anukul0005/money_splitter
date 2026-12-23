@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listOnMe, addOnMe, editOnMe, deleteOnMe } from '../api'
+import { listOnMe, addOnMe, editOnMe, deleteOnMe, payOnMe, undoOnMePayment } from '../api'
 import DatePicker from '../components/DatePicker'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -12,6 +12,8 @@ const BLANK = { title: '', amount: '', day: '' }
  * /on-me - spends you bear yourself, not split or passed on: added here by
  * hand or from a card bill's line ("Keep on me"). A running total of what's
  * still on you; one paid off is marked paid and stays, struck through.
+ * "Pay part" records part of one paid (a bill paid short of the whole):
+ * only what's left of it counts, and paying the rest marks it paid.
  */
 export default function OnMe() {
   const nav = useNavigate()
@@ -19,6 +21,7 @@ export default function OnMe() {
   const [error, setError] = useState('')
   const [form, setForm] = useState(null)          // the add form, open
   const [editing, setEditing] = useState(null)    // { id, title, amount, day }
+  const [paying, setPaying] = useState(null)      // { id, amount, day } - a part payment being entered
   const [busy, setBusy] = useState(false)
   const load = () => listOnMe().then((r) => setD(r.data)).catch(() => setError('Could not load.'))
   useEffect(() => { load() }, [])
@@ -33,6 +36,9 @@ export default function OnMe() {
   const add = async (e) => {
     e.preventDefault()
     if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() }))) setForm(null)
+  }
+  const savePay = async () => {
+    if (await run(() => payOnMe(paying.id, { amount: Number(paying.amount), day: paying.day || today() }))) setPaying(null)
   }
   const saveEdit = async () => {
     if (await run(() => editOnMe(editing.id, { title: editing.title, amount: Number(editing.amount), day: editing.day }))) setEditing(null)
@@ -121,19 +127,53 @@ export default function OnMe() {
                       ) : (
                         <>
                           <p className={`font-semibold ${e.paid_on ? 'line-through' : 'text-gray-800'}`}>{e.title}</p>
+                          {e.payments?.length > 0 && (
+                            <div className="mt-0.5 space-y-0.5">
+                              {e.payments.map((p, i) => (
+                                <p key={i} className="text-[10px] text-green-700">
+                                  Paid {INR(p.amount)} on {day(p.day)}
+                                  <button onClick={() => window.confirm(`Take back the ${INR(p.amount)} paid on ${day(p.day)}?`) && run(() => undoOnMePayment(e.id, i))}
+                                    className="ml-1.5 text-gray-400 font-bold" aria-label="Remove this payment">✕</button>
+                                </p>
+                              ))}
+                              {!e.paid_on && <p className="text-[10px] font-bold text-gray-700">{INR(e.left)} left of {INR(e.amount)}</p>}
+                            </div>
+                          )}
                           <p className="text-[10px] text-gray-400">
                             {e.source ? `${e.source} · ` : e.card_ref ? 'card bill · ' : 'added by hand · '}
                             {e.paid_on ? `paid ${day(e.paid_on)} · ` : ''}
                             <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
                               className="font-bold text-brand-500">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
+                            {!e.paid_on && (
+                              <>
+                                {' · '}
+                                <button onClick={() => setPaying({ id: e.id, amount: '', day: today() })}
+                                  className="font-bold text-brand-500">Pay part</button>
+                              </>
+                            )}
                             {' · '}
                             <button onClick={() => setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day })}
                               className="font-bold text-gray-500">Edit</button>
                           </p>
+                          {paying?.id === e.id && (
+                            <div className="mt-1.5 space-y-1.5">
+                              <input autoFocus value={paying.amount} inputMode="decimal" placeholder={`Paid, up to ${INR(e.left)}`}
+                                onChange={(ev) => setPaying((x) => ({ ...x, amount: ev.target.value.replace(/[^\d.]/g, '') }))} className="input text-xs" />
+                              <DatePicker value={paying.day} onChange={(v) => setPaying((x) => ({ ...x, day: v }))} />
+                              <div className="flex gap-3">
+                                <button onClick={savePay} disabled={busy || !(Number(paying.amount) > 0)}
+                                  className="text-[11px] font-black text-brand-600 disabled:opacity-50">Save payment</button>
+                                <button onClick={() => setPaying(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                              </div>
+                            </div>
+                          )}
                         </>
                       )}
                     </td>
-                    <td className={`py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${e.paid_on ? 'line-through' : 'text-gray-900'}`}>{INR(e.amount)}</td>
+                    <td className={`py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${e.paid_on ? 'line-through' : 'text-gray-900'}`}>
+                      {INR(!e.paid_on && e.paid_part > 0 ? e.left : e.amount)}
+                      {!e.paid_on && e.paid_part > 0 && <span className="block text-[10px] font-normal text-gray-400 line-through">{INR(e.amount)}</span>}
+                    </td>
                     <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-gray-600">{INR(e.running)}</td>
                   </tr>
                 ))}

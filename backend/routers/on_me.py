@@ -1,9 +1,12 @@
 """The "On me" page (/on-me): spends the person bears themselves, added by
 hand or from a card bill's line, with a running total of what's still on
 them. An entry paid off is marked paid and stays in the list, out of the
-total. Each person sees only their own."""
+total. Part of one can be paid (a card bill paid short of the whole): only
+what's left counts, and paying the rest marks it paid. Each person sees
+only their own."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 
@@ -27,6 +30,11 @@ class EntryIn(BaseModel):
     source: str | None = None
 
 
+class PaymentIn(BaseModel):
+    amount: float
+    day: str | None = None            # YYYY-MM-DD; none = today
+
+
 class EntryEdit(BaseModel):
     title: str | None = None
     amount: float | None = None
@@ -45,9 +53,34 @@ def _day(v: str | None) -> str:
         raise HTTPException(400, "Date must be YYYY-MM-DD")
 
 
+def _pays(e: OnMeEntry) -> list[dict]:
+    try:
+        return json.loads(e.payments) if e.payments else []
+    except ValueError:
+        return []
+
+
+def _left(e: OnMeEntry) -> float:
+    """What's still on the person: nothing once paid, else the amount less part payments."""
+    if e.paid_on:
+        return 0.0
+    return max(e.amount - sum(p["amount"] for p in _pays(e)), 0.0)
+
+
+def _settle(e: OnMeEntry) -> None:
+    """Paid in full by its part payments -> paid, on the last one's day."""
+    pays = _pays(e)
+    if pays and sum(p["amount"] for p in pays) >= e.amount - 0.005:
+        e.paid_on = max(p["day"] for p in pays)
+    elif e.paid_on and pays:
+        e.paid_on = None                    # the amount went up past what's been paid
+
+
 def _out(e: OnMeEntry) -> dict:
+    pays = sorted(_pays(e), key=lambda p: p["day"])
     return {"id": e.id, "title": e.title, "amount": round(e.amount, 2), "day": e.day, "note": e.note,
-            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on}
+            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on,
+            "payments": pays, "paid_part": round(sum(p["amount"] for p in pays), 2), "left": round(_left(e), 2)}
 
 
 def _own(db: Session, entry_id: int, caller: User) -> OnMeEntry:
@@ -65,10 +98,9 @@ def list_on_me(db: Session = Depends(get_db), caller: User = Depends(current_use
             .order_by(OnMeEntry.day, OnMeEntry.id).all())
     run, out = 0.0, []
     for e in rows:
-        if not e.paid_on:
-            run += e.amount
+        run += _left(e)
         out.append({**_out(e), "running": round(run, 2)})
-    paid = sum(e.amount for e in rows if e.paid_on)
+    paid = sum(e.amount - _left(e) for e in rows)
     return {"entries": out, "total": round(run, 2), "paid": round(paid, 2),
             "open": sum(1 for e in rows if not e.paid_on), "count": len(rows)}
 
@@ -102,12 +134,47 @@ def edit_on_me(entry_id: int, payload: EntryEdit, db: Session = Depends(get_db),
         if payload.amount <= 0:
             raise HTTPException(400, "Amount must be above zero")
         e.amount = round(payload.amount, 2)
+        _settle(e)
     if payload.day is not None:
         e.day = _day(payload.day)
     if payload.note is not None:
         e.note = payload.note.strip() or None
     if payload.paid is not None:
         e.paid_on = _day(payload.paid_on) if payload.paid else None
+        if not payload.paid:
+            e.payments = None               # "Not paid": all of it on the person again
+    db.commit()
+    return _out(e)
+
+
+@router.post("/{entry_id}/payments", response_model=dict, status_code=201)
+def pay_part(entry_id: int, payload: PaymentIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Part of a spend paid - only the rest stays on the person."""
+    e = _own(db, entry_id, caller)
+    if e.paid_on:
+        raise HTTPException(400, "This one's paid already")
+    if not payload.amount or payload.amount <= 0:
+        raise HTTPException(400, "An amount above zero")
+    left = _left(e)
+    if payload.amount > left + 0.005:
+        raise HTTPException(400, f"Only ₹{left:,.0f} is left on this one")
+    e.payments = json.dumps(_pays(e) + [{"day": _day(payload.day), "amount": round(payload.amount, 2)}])
+    _settle(e)
+    db.commit()
+    return _out(e)
+
+
+@router.delete("/{entry_id}/payments/{index}", response_model=dict)
+def undo_payment(entry_id: int, index: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Take back one part payment (its place in date order)."""
+    e = _own(db, entry_id, caller)
+    pays = sorted(_pays(e), key=lambda p: p["day"])
+    if not 0 <= index < len(pays):
+        raise HTTPException(404, "No such payment")
+    pays.pop(index)
+    e.payments = json.dumps(pays) if pays else None
+    e.paid_on = None
+    _settle(e)
     db.commit()
     return _out(e)
 

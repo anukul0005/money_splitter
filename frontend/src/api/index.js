@@ -167,6 +167,8 @@ export const listOnMe          = ()          => api.get('/on-me')
 export const addOnMe           = (data)      => api.post('/on-me', data)
 export const editOnMe          = (id, data)  => api.patch(`/on-me/${id}`, data)
 export const deleteOnMe        = (id)        => api.delete(`/on-me/${id}`)
+export const payOnMe           = (id, data)  => api.post(`/on-me/${id}/payments`, data)
+export const undoOnMePayment   = (id, i)     => api.delete(`/on-me/${id}/payments/${i}`)
 export const editLoanAmount    = (id, principal) => api.patch(`/loans/${id}`, { principal })
 export const editLoan          = (id, data)  => api.patch(`/loans/${id}`, data)   // { principal?, note? }
 export const loanFromExpense    = (data)      => api.post('/loans/from-expense', data)   // { expense_id, member, due_date, amount?, interest?, note? }
