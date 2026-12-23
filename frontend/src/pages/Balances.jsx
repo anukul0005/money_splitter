@@ -14,6 +14,7 @@ import LoadingSpinner from '../components/LoadingSpinner'
 import RecordPaymentModal from '../components/RecordPaymentModal'
 import PayViaUpi from '../components/PayViaUpi'
 import { dn } from '../utils/displayName'
+import BankBadge, { cardFromText } from '../components/BankBadge'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -133,6 +134,7 @@ function BreakdownTable({ owing, row, nav, groups, older }) {
   }
   const loanRow = (it) => ({ key: it.key, cls: 'bg-orange-100/70',
     what: `${it.emis?.length ? 'EMI loan' : 'Loan'} · ${it.label}`, detail: loanDetail(it),
+    card: cardFromText(it.about),   // the card it went on, when the note names one
     amt: sign(it.positive !== owing, it.amount), onClick: () => go(it),
     // the EMI schedule, as on the cards: every instalment, paid ones struck through
     emis: it.emis?.length ? (it.allEmis?.length ? it.allEmis : it.emis) : null, positive: it.positive })
@@ -163,7 +165,10 @@ function BreakdownTable({ owing, row, nav, groups, older }) {
       <tbody>
         {rows.map((r) => (<Fragment key={r.key}>
           <tr onClick={r.onClick} className={`${r.cls} cursor-pointer align-top border-t-2 border-white`}>
-            <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">{r.what}</td>
+            <td className="py-1.5 px-2 font-semibold text-gray-800 break-words">
+              {r.card && <BankBadge card={r.card} className="mb-1" />}
+              <div>{r.what}</div>
+            </td>
             <td className="py-1.5 px-2 text-gray-500 break-words">{r.detail}</td>
             <td className={`py-1.5 px-2 text-right font-black whitespace-nowrap ${r.amt.startsWith('+') === !owing ? 'text-green-700' : 'text-red-700'}`}>{r.amt}</td>
           </tr>

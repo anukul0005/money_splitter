@@ -34,6 +34,18 @@ export function bankMark(bank) {
   return { code: (w.split(/\s+/).map((x) => x[0]).join('') || '?').slice(0, 4).toUpperCase(), color: '#6b7280', logo: null }
 }
 
+// The card named in a line of text ("... · SBI Card Reliance Rupay ••1581 · 23 Oct"),
+// as { bank, last4, name } - only for a bank listed here; null otherwise
+export function cardFromText(text) {
+  for (const part of String(text || '').split(/\s+·\s+/)) {
+    const m = part.match(/^(.*?)\s*(?:••|\*\*|xx)\s*(\d{4})\b/i)
+    if (!m) continue
+    const bank = m[1].trim()
+    if (BANKS.some(([rx]) => rx.test(bank))) return { bank, last4: m[2], name: `${bank} ••${m[2]}` }
+  }
+  return null
+}
+
 export default function BankBadge({ card, size = 'sm', className = '' }) {
   const [broken, setBroken] = useState(false)
   if (!card) return null
