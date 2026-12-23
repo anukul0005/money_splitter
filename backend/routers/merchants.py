@@ -46,6 +46,81 @@ def _nice(name: str) -> str:
     return s.title() if s.isupper() else s
 
 
+# The company behind a brand, as statements and card bills name it -> the brand
+_ALIASES = [
+    (r"blink\s*commerce|grofers", "Blinkit"), (r"ani\s*technolog|olacabs|\bola\b", "Ola"), (r"\buber\b", "Uber"),
+    (r"roppen|rapido", "Rapido"), (r"bigtree|bookmyshow", "BookMyShow"), (r"amazon|amzn", "Amazon"),
+    (r"flipkart", "Flipkart"), (r"myntra", "Myntra"), (r"kiranakart|zepto", "Zepto"),
+    (r"supermarket\s*grocery|innovative\s*retail|bigbasket|bbnow", "BigBasket"), (r"one\s*97|paytm", "Paytm"),
+    (r"bharti\s*airtel|\bairtel\b", "Airtel"), (r"reliance\s*jio|\bjio\b", "Jio"), (r"apple\s*(media|services)|itunes", "Apple"),
+    (r"netflix", "Netflix"), (r"spotify", "Spotify"), (r"urban\s*clap|urban\s*company", "Urban Company"),
+    (r"fsn\s*e\s*commerce|nykaa", "Nykaa"), (r"interglobe|indigo", "IndiGo"), (r"\birctc\b", "IRCTC"),
+    (r"avenue\s*supermarts|\bd\s*mart\b", "DMart"), (r"dreamplug|\bcred\b", "CRED"), (r"make\s*my\s*trip", "MakeMyTrip"),
+    (r"clear\s*trip", "Cleartrip"), (r"lenskart", "Lenskart"), (r"decathlon", "Decathlon"), (r"brainbees|firstcry", "FirstCry"),
+    (r"\b1\s*mg\b|tata\s*1mg", "Tata 1mg"), (r"pharmeasy", "PharmEasy"), (r"google\s*play", "Google Play"),
+    (r"youtube", "YouTube"), (r"swiggy\s*instamart|instamart", "Instamart"), (r"ajio", "AJIO"), (r"meesho", "Meesho"),
+]
+_ALIAS_RX = [(re.compile(rx, re.I), name) for rx, name in _ALIASES]
+# Words that say nothing about which merchant it is
+_FILLER = set("""india pvt private ltd limited llp inc co company corp corporation the and of systems system
+technologies technology tech services service solutions payments payment pay online retail retails internet digital
+ventures venture enterprises enterprise store stores ecommerce commerce e com www in upi rzp razorpay payu cashfree
+billdesk ccavenue pos ecom pte sa ind international global mumbai delhi newdelhi new gurgaon gurugram bangalore
+bengaluru noida hyderabad chennai pune kolkata ncr""".split())
+
+
+def _core(name: str) -> tuple[str, ...]:
+    toks = re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).split()
+    return tuple(t for t in toks if t not in _FILLER and not any(c.isdigit() for c in t) and len(t) > 1)
+
+
+def _collate(names: dict[str, Counter]) -> dict[str, tuple[str, str]]:
+    """merchant key -> (the merchant it's one with, its name): a brand's
+    company names under the brand ("Blink Commerce" is Blinkit); names that
+    differ only by words like India, Systems or Pvt Ltd as one ("UBER INDIA
+    SYSTEMS" is Uber); and a short name under the one longer name that starts
+    with it, when there's just the one ("Amazon" with "Amazon Pay India")."""
+    out: dict[str, tuple[str, str]] = {}
+    cores: dict[str, tuple] = {}
+    for k, c in names.items():
+        label = " ".join(c) if c else k
+        hit = next((n for rx, n in _ALIAS_RX if rx.search(label) or rx.search(k)), None)
+        if hit:
+            out[k] = (key(hit), hit)
+        else:
+            cores[k] = _core(label) or (k,)
+    # one key per core
+    by_core: dict[tuple, list[str]] = defaultdict(list)
+    for k, cr in cores.items():
+        by_core[cr].append(k)
+    # a short core joins the only longer core that starts with it
+    joined: dict[tuple, tuple] = {}
+    for cr in by_core:
+        longer = {o for o in by_core if len(o) > len(cr) and o[:len(cr)] == cr}
+        if longer and len("".join(cr)) >= 4:
+            roots = {o for o in longer if not any(len(p) < len(o) and o[:len(p)] == p for p in longer)}
+            if len(roots) == 1:
+                joined[cr] = roots.pop()
+    def root(cr):
+        seen = set()
+        while cr in joined and cr not in seen:
+            seen.add(cr); cr = joined[cr]
+        return cr
+    groups: dict[tuple, list[str]] = defaultdict(list)
+    for cr, ks in by_core.items():
+        groups[root(cr)].extend(ks)
+    for cr, ks in groups.items():
+        tally: Counter = Counter()
+        for k in ks:
+            tally.update(names[k])
+        # the name used most; on a tie the shorter
+        name = min(tally.items(), key=lambda kv: (-kv[1], len(kv[0])))[0] if tally else ks[0]
+        ck = key(" ".join(cr)) or ks[0]
+        for k in ks:
+            out[k] = (ck, name)
+    return out
+
+
 def _short(title: str | None) -> bool:
     t = " ".join((title or "").split())
     return 2 <= len(t) <= 30 and len(t.split()) <= 3 and sum(c.isdigit() for c in t) <= 2
@@ -94,8 +169,10 @@ def _rows(db: Session, caller: User):
     for x, k, name in _card_rows(db, caller, es):
         names[k][name] += 1
         out.append((x, k, x.amount - x.passed))
-    shown = {k: (c.most_common(1)[0][0] if c else k) for k, c in names.items()}
-    return [(e, k, shown.get(k, k), s) for e, k, s in out if s > 0.5]
+    for _, k, _ in out:
+        names.setdefault(k, Counter())
+    one = _collate(names)
+    return [(e, *one.get(k, (k, k)), s) for e, k, s in out if s > 0.5]
 
 
 def _card_rows(db: Session, caller: User, es: list):
