@@ -313,6 +313,7 @@ _ADDED_COLUMNS = [
     ("on_me_entries", "emi_group", "VARCHAR(16)"),
     ("on_me_entries", "emi_no", "INTEGER"),
     ("on_me_entries", "emi_count", "INTEGER"),
+    ("on_me_entries", "card_id", "INTEGER"),
 ]
 
 # (index name, statement)

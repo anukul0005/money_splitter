@@ -4,11 +4,12 @@ import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe, deleteOn
 import DatePicker from '../components/DatePicker'
 import Dropdown from '../components/Dropdown'
 import { ask } from '../components/ConfirmDialog'
+import BankBadge from '../components/BankBadge'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
 const today = () => new Date().toLocaleDateString('en-CA')
-const BLANK = { title: '', amount: '', day: '', emi: false, count: '' }
+const BLANK = { title: '', amount: '', day: '', emi: false, count: '', card_id: null }
 // "1795*6 - QI SPINE" / "1795 x 6": an EMI and how many, read off a name
 const emiInName = (t) => {
   const m = String(t || '').match(/(\d+(?:\.\d+)?)\s*[*x×]\s*(\d{1,3})\b/i)
@@ -36,6 +37,7 @@ export default function OnMe() {
   const [form, setForm] = useState(null)          // the add form, open
   const [editing, setEditing] = useState(null)    // { id, title, amount, day }
   const [linking, setLinking] = useState(null)    // { id, to } - picking the spend this one paid off
+  const [cardPick, setCardPick] = useState(null)  // id of the row whose card is being picked
   const [busy, setBusy] = useState(false)
   const load = () => listOnMe().then((r) => setD(r.data)).catch(() => setError('Could not load.'))
   useEffect(() => { load() }, [])
@@ -50,7 +52,8 @@ export default function OnMe() {
   const add = async (e) => {
     e.preventDefault()
     const emi = form.emi ? { emi_count: Number(form.count) } : {}
-    if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today(), ...emi }))) setForm(null)
+    const card = form.card_id ? { card_id: form.card_id } : {}
+    if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today(), ...emi, ...card }))) setForm(null)
   }
   // Names already on file matching what's typed (nothing until you type) - just the name, so the
   // same thing is written the same way each time (amount and date are yours)
@@ -70,6 +73,9 @@ export default function OnMe() {
   const saveEmi = async () => {
     if (await run(() => makeOnMeEmi(editing.id, Number(editing.emiCount), Number(editing.emiAmt)))) setEditing(null)
   }
+  const saveCard = async (e, id) => {
+    if (await run(() => editOnMe(e.id, { card_id: id || 0 }))) setCardPick(null)
+  }
   const saveEdit = async () => {
     if (await run(() => editOnMe(editing.id, { title: editing.title, amount: Number(editing.amount), day: editing.day }))) setEditing(null)
   }
@@ -79,6 +85,20 @@ export default function OnMe() {
   const byId = Object.fromEntries((d?.entries || []).map((e) => [e.id, e]))
   // What a spend can be linked to: another open spend, not itself linked to it
   const linkable = (e) => (d?.entries || []).filter((o) => o.id !== e.id && !o.paid_on && o.rolled_from !== e.id && o.day <= e.day)
+
+  // The cards to pick from, as their banks' marks; "No card" clears it
+  const CardRow = ({ value, onPick }) => (
+    <div className="flex flex-wrap gap-1.5 items-center">
+      {(d?.cards || []).map((c) => (
+        <button key={c.id} type="button" onClick={() => onPick(c.id)} title={c.name}
+          className={`rounded p-0.5 ${value === c.id ? 'ring-2 ring-brand-500' : 'opacity-80 hover:opacity-100'}`}>
+          <BankBadge card={c} size="md" />
+        </button>
+      ))}
+      <button type="button" onClick={() => onPick(null)}
+        className={`h-8 px-2 rounded border border-dashed text-[10px] font-bold ${!value ? 'border-brand-500 text-brand-600' : 'border-gray-300 text-gray-400'}`}>No card</button>
+    </div>
+  )
 
   return (
     <div className="pb-24 md:pb-8">
@@ -99,6 +119,25 @@ export default function OnMe() {
             <p className="text-[11px] text-gray-500 mt-1">
               {d.open} open{d.paid > 0 ? ` · ${INR(d.paid)} paid off` : ''} · {d.count} in all
             </p>
+            {(d.by_card || []).some((b) => b.card) && (
+              <div className="mt-3 pt-2.5 border-t border-amber-100 space-y-2">
+                {d.by_card.map((b) => (
+                  <div key={b.card?.id ?? 'none'} className="flex items-center gap-2.5">
+                    {b.card ? <BankBadge card={b.card} size="md" />
+                      : <span className="w-12 h-8 rounded-[3px] border border-dashed border-gray-300 text-[9px] font-bold text-gray-400 flex items-center justify-center shrink-0">None</span>}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-gray-800 truncate">{b.card ? b.card.name : 'No card'}</p>
+                      <p className="text-[10px] text-gray-500">
+                        {b.emi > 0 && <>EMIs {INR(b.emi)} ({b.emis} left)</>}
+                        {b.emi > 0 && b.spends > 0 && ' · '}
+                        {b.spends > 0 && <>spends {INR(b.spends)}</>}
+                      </p>
+                    </div>
+                    <p className="text-sm font-black text-gray-900 tabular-nums">{INR(b.total)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -152,6 +191,12 @@ export default function OnMe() {
                 </p>
               )
             })()}
+            {(d?.cards || []).length > 0 && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-500 mb-1">Paid with{form.emi ? ' (all its EMIs)' : ''}</p>
+                <CardRow value={form.card_id} onPick={(id) => setForm((f) => ({ ...f, card_id: id }))} />
+              </div>
+            )}
             <div className="flex gap-2">
               <button type="submit" disabled={busy || !form.title.trim() || !(Number(form.amount) > 0) || (form.emi && !(Number(form.count) >= 2 && Number(form.count) <= 120))} className="btn-primary py-2 text-xs flex-1 disabled:opacity-50">Add</button>
               <button type="button" onClick={() => setForm(null)} className="text-xs font-bold text-gray-400 px-3">Cancel</button>
@@ -168,10 +213,11 @@ export default function OnMe() {
         {d && d.entries.length > 0 && (
           <div className="card">
             <table className="w-full text-xs table-fixed">
-              <colgroup><col className="w-[3.75rem]" /><col /><col className="w-[5.25rem]" /><col className="w-[5.75rem]" /></colgroup>
+              <colgroup><col className="w-[3.75rem]" /><col className="w-[2.5rem]" /><col /><col className="w-[5.25rem]" /><col className="w-[5.75rem]" /></colgroup>
               <thead>
                 <tr className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
                   <th className="text-left font-bold pb-1">Date</th>
+                  <th className="text-left font-bold pb-1">Card</th>
                   <th className="text-left font-bold pb-1">What</th>
                   <th className="text-right font-bold pb-1">Amount</th>
                   <th className="text-right font-bold pb-1">Running</th>
@@ -200,12 +246,22 @@ export default function OnMe() {
                           {e.rolled_from ? (
                             <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
                           ) : !e.paid_on && linkable(e).length > 0 && (
-                            <button onClick={() => { setEditing(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
+                            <button onClick={() => { setEditing(null); setCardPick(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
                           )}
-                          <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day, emiOpen: false, emiAmt: emiInName(e.title)?.amount || String(e.amount), emiCount: emiInName(e.title)?.count || '' }) }}
+                          <button onClick={() => { setLinking(null); setCardPick(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day, emiOpen: false, emiAmt: emiInName(e.title)?.amount || String(e.amount), emiCount: emiInName(e.title)?.count || '' }) }}
                             className="font-bold text-gray-500">Edit</button>
                         </div>
                       )}
+                    </td>
+                    <td className="py-1.5 pr-1">
+                      {e?.card ? (
+                        <button type="button" disabled={!actions} onClick={() => { setEditing(null); setLinking(null); setCardPick(cardPick === r.id ? null : r.id) }}>
+                          <BankBadge card={e.card} />
+                        </button>
+                      ) : actions && !e.paid_on && (d.cards || []).length > 0 ? (
+                        <button type="button" onClick={() => { setEditing(null); setLinking(null); setCardPick(cardPick === r.id ? null : r.id) }}
+                          className="w-8 h-5 rounded-[3px] border border-dashed border-gray-300 text-gray-400 text-xs leading-none flex items-center justify-center" title="Which card?">+</button>
+                      ) : null}
                     </td>
                     <td className="py-1.5 pr-2 break-words">
                       {r.kind === 'paid' ? (
@@ -241,9 +297,9 @@ export default function OnMe() {
                     <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-gray-600">{INR(r.running)}</td>
                   </tr>
                   {/* the edit form and the link picker get the table's whole width */}
-                  {((editing?.id === r.id && actions) || (linking?.id === r.id && actions)) && (
+                  {((editing?.id === r.id && actions) || (linking?.id === r.id && actions) || (cardPick === r.id && actions)) && (
                     <tr>
-                      <td colSpan={4} className="pb-2.5 pt-1">
+                      <td colSpan={5} className="pb-2.5 pt-1">
                         <div className="bg-amber-50/60 border border-amber-100 p-2.5">
                         {editing?.id === r.id ? (
                         <div className="space-y-1.5">
@@ -290,6 +346,12 @@ export default function OnMe() {
                             )
                           )}
                         </div>
+                        ) : cardPick === r.id ? (
+                            <div className="space-y-1.5">
+                              <p className="text-[10px] text-gray-500">Paid with which card?{e.emi_group ? ` Goes for all ${e.emi_count} EMIs.` : ''}</p>
+                              <CardRow value={e.card_id} onPick={(id) => saveCard(e, id)} />
+                              <button onClick={() => setCardPick(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                            </div>
                         ) : (
                             <div className="mt-1.5 space-y-1.5">
                               <p className="text-[10px] text-gray-500">This pays off which spend? That one closes, and this one stands in for it.</p>
@@ -311,6 +373,7 @@ export default function OnMe() {
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-amber-200">
+                  <td />
                   <td />
                   <td className="pt-2 font-bold text-gray-900">On you now</td>
                   <td />

@@ -2322,6 +2322,9 @@ class OnMeEntry(Base):
     emi_group = Column(String(16), nullable=True, index=True)
     emi_no = Column(Integer, nullable=True)
     emi_count = Column(Integer, nullable=True)
+    # The credit card it's on (credit_cards.id) - picked by hand, or the bill
+    # it came from; none = not said
+    card_id = Column(Integer, nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 

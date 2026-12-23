@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from auth import current_user
 from database import get_db
-from models import CreditCardStatement, OnMeEntry, User
+from models import CreditCard, CreditCardStatement, OnMeEntry, User
 
 router = APIRouter(prefix="/on-me", tags=["on-me"])
 
@@ -32,6 +32,7 @@ class EntryIn(BaseModel):
     # An EMI plan: `amount` is one EMI, `day` the 1st one's due date; this
     # many are added, each due 30 days after the one before.
     emi_count: int | None = None
+    card_id: int | None = None        # the credit card it's on
 
 
 class EmiIn(BaseModel):
@@ -50,6 +51,7 @@ class EntryEdit(BaseModel):
     note: str | None = None
     paid: bool | None = None
     paid_on: str | None = None
+    card_id: int | None = None        # 0 = no card; an EMI's card is the whole plan's
 
 
 def _day(v: str | None) -> str:
@@ -67,6 +69,36 @@ def _out(e: OnMeEntry) -> dict:
             "emi_group": e.emi_group, "emi_no": e.emi_no, "emi_count": e.emi_count}
 
 
+def _card(db: Session, card_id: int | None, caller: User) -> int | None:
+    """A card of the caller's, or None for 0/none."""
+    if not card_id:
+        return None
+    if not db.query(CreditCard.id).filter(CreditCard.id == card_id, CreditCard.user_id == caller.id).first():
+        raise HTTPException(400, "Not one of your cards")
+    return card_id
+
+
+def _cards(db: Session, caller: User) -> dict[int, dict]:
+    import card_bills
+    return {c.id: {"id": c.id, "bank": c.bank, "last4": c.last4, "label": c.label, "name": card_bills.card_name(c)}
+            for c in db.query(CreditCard).filter(CreditCard.user_id == caller.id)}
+
+
+def _bill_cards(db: Session, rows) -> dict[int, int]:
+    """statement id -> its card, for spends kept from a bill's line."""
+    ids = {int(m.group(1)) for e in rows if e.card_ref for m in [re.match(r"bill:(\d+):", e.card_ref)] if m}
+    if not ids:
+        return {}
+    return {s.id: s.card_id for s in db.query(CreditCardStatement).filter(CreditCardStatement.id.in_(ids)) if s.card_id}
+
+
+def _card_of(e: OnMeEntry, bills: dict[int, int]) -> int | None:
+    if e.card_id:
+        return e.card_id
+    m = re.match(r"bill:(\d+):", e.card_ref or "")
+    return bills.get(int(m.group(1))) if m else None
+
+
 def _own(db: Session, entry_id: int, caller: User) -> OnMeEntry:
     e = db.query(OnMeEntry).filter(OnMeEntry.id == entry_id, OnMeEntry.user_id == caller.id).first()
     if not e:
@@ -82,13 +114,15 @@ def list_on_me(db: Session = Depends(get_db), caller: User = Depends(current_use
     balance by the difference. `running` is the balance after each row."""
     rows = (db.query(OnMeEntry).filter(OnMeEntry.user_id == caller.id)
             .order_by(OnMeEntry.day, OnMeEntry.id).all())
+    cards, bills = _cards(db, caller), _bill_cards(db, rows)
     by_id = {e.id: e for e in rows}
     paid_by = {e.rolled_from: e for e in rows if e.rolled_from}
     run, out = 0.0, []
     for e in rows:
         if not e.paid_on:
             run += e.amount
-        row = {**_out(e), "running": round(run, 2)}
+        cid = _card_of(e, bills)
+        row = {**_out(e), "running": round(run, 2), "card_id": cid, "card": cards.get(cid)}
         old = by_id.get(e.rolled_from)
         if old:
             row["pays_off"] = {"id": old.id, "title": old.title, "day": old.day, "amount": round(old.amount, 2)}
@@ -116,7 +150,23 @@ def list_on_me(db: Session = Depends(get_db), caller: User = Depends(current_use
         bal += r["amount"]
         statement.append({**r, "running": round(bal, 2)})
     paid = sum(e.amount for e in rows if e.paid_on and e.id not in paid_by)   # a replaced one was not paid off
-    return {"entries": out, "statement": statement, "total": round(run, 2), "paid": round(paid, 2),
+    # what's on you, card by card: its total and the EMIs in it
+    per: dict = {}
+    for e in rows:
+        if e.paid_on:
+            continue
+        cid = _card_of(e, bills)
+        cid = cid if cid in cards else None
+        b = per.setdefault(cid, {"card": cards.get(cid), "total": 0.0, "emi": 0.0, "emis": 0})
+        b["total"] += e.amount
+        if e.emi_group:
+            b["emi"] += e.amount
+            b["emis"] += 1
+    by_card = sorted(({**b, "total": round(b["total"], 2), "emi": round(b["emi"], 2),
+                       "spends": round(b["total"] - b["emi"], 2)} for b in per.values()),
+                     key=lambda b: (b["card"] is None, -b["total"]))
+    return {"entries": out, "statement": statement, "by_card": by_card, "cards": list(cards.values()),
+            "total": round(run, 2), "paid": round(paid, 2),
             "open": sum(1 for e in rows if not e.paid_on), "count": len(rows)}
 
 
@@ -143,12 +193,14 @@ def add_on_me(payload: EntryIn, db: Session = Depends(get_db), caller: User = De
         rows = [OnMeEntry(user_id=caller.id, title=title, amount=round(payload.amount, 2),
                           day=(first + timedelta(days=30 * i)).isoformat(),
                           note=(payload.note or "").strip() or None, source=(payload.source or None),
-                          emi_group=group, emi_no=i + 1, emi_count=n) for i in range(n)]
+                          emi_group=group, emi_no=i + 1, emi_count=n, card_id=_card(db, payload.card_id, caller))
+                for i in range(n)]
         db.add_all(rows)
         db.commit()
         return {**_out(rows[0]), "added": n}
     e = OnMeEntry(user_id=caller.id, title=title, amount=round(payload.amount, 2), day=_day(payload.day),
-                  note=(payload.note or "").strip() or None, card_ref=ref, source=(payload.source or None))
+                  note=(payload.note or "").strip() or None, card_ref=ref, source=(payload.source or None),
+                  card_id=_card(db, payload.card_id, caller))
     db.add(e)
     db.commit()
     return _out(e)
@@ -171,7 +223,7 @@ def make_emi(entry_id: int, payload: EmiIn, db: Session = Depends(get_db), calle
     e.amount, e.emi_group, e.emi_no, e.emi_count = amt, group, 1, n
     db.add_all([OnMeEntry(user_id=caller.id, title=e.title, amount=amt,
                           day=(first + timedelta(days=30 * i)).isoformat(), note=e.note, source=e.source,
-                          emi_group=group, emi_no=i + 1, emi_count=n) for i in range(1, n)])
+                          emi_group=group, emi_no=i + 1, emi_count=n, card_id=e.card_id) for i in range(1, n)])
     db.commit()
     return _out(e)
 
@@ -203,6 +255,12 @@ def edit_on_me(entry_id: int, payload: EntryEdit, db: Session = Depends(get_db),
         e.note = payload.note.strip() or None
     if payload.paid is not None:
         e.paid_on = _day(payload.paid_on) if payload.paid else None
+    if payload.card_id is not None:
+        cid = _card(db, payload.card_id, caller)
+        plan = (db.query(OnMeEntry).filter(OnMeEntry.user_id == caller.id, OnMeEntry.emi_group == e.emi_group).all()
+                if e.emi_group else [e])
+        for x in plan:
+            x.card_id = cid
     db.commit()
     return _out(e)
 
