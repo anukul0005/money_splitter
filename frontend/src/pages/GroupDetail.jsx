@@ -12,6 +12,7 @@ import { PassOnSheet, passable } from '../components/PassOn'
 import GroupTreats from '../components/GroupTreats'
 import MoveToLoan from '../components/MoveToLoan'
 import StatementCheck from '../components/StatementCheck'
+import { ask } from '../components/ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 
@@ -110,19 +111,19 @@ export default function GroupDetail() {
   }, [tab, checkCount])
 
   const handleDeleteExpense = async (expId) => {
-    if (!confirm('Delete this expense?')) return
+    if (!(await ask('Delete this expense?'))) return
     await deleteExpense(expId)
     reload()
   }
 
   const handleDeleteGroup = async () => {
-    if (!confirm(`Delete group "${group.name}" and all its expenses? This cannot be undone.`)) return
+    if (!(await ask(`Delete group "${group.name}" and all its expenses? This cannot be undone.`))) return
     try {
       await deleteGroup(id)
     } catch (err) {
       // It holds a discussion: say so, and delete only if asked again knowing that
       if (err?.response?.status !== 409) { alert(err?.response?.data?.detail || "Couldn't delete the group"); return }
-      if (!confirm(`${err.response.data.detail}\n\nDelete the group and the discussion anyway?`)) return
+      if (!(await ask(`${err.response.data.detail}\n\nDelete the group and the discussion anyway?`))) return
       await deleteGroup(id, true)
     }
     nav('/')

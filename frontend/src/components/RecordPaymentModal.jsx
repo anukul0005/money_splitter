@@ -4,6 +4,7 @@ import { useUser } from '../UserContext'
 import Dropdown from './Dropdown'
 import DatePicker from './DatePicker'
 import { dn } from '../utils/displayName'
+import { ask } from './ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
@@ -158,7 +159,7 @@ export default function RecordPaymentModal({ onClose, onSaved, prefillFriend, pa
   }
 
   const remove = async () => {
-    if (!confirm('Delete this payment? The balances it settled will go back up.')) return
+    if (!(await ask('Delete this payment? The balances it settled will go back up.'))) return
     setBusy(true)
     try {
       await deletePayment(payment.id)

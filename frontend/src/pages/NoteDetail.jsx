@@ -12,6 +12,7 @@ import { AddByText, Insights, nameCol, nameKey, sameName } from '../components/N
 
 // What a cell's number means - "10k" is 10000, "Under 40k" 40000 (utils/noteNum)
 import { num, fmt, sumsUp } from '../utils/noteNum'
+import { ask } from '../components/ConfirmDialog'
 
 // A heading may break after a comma or slash, not inside a word
 const soft = (t) => String(t).replace(/([,/])/g, '$1\u200B')
@@ -384,7 +385,7 @@ export default function NoteDetail() {
               className="text-brand-300 hover:text-white">{sharing ? 'Close' : 'Who can see it'}</button>
           )}
           {mine && (
-            <button onClick={async () => { if (window.confirm('Delete this note and everything in it?')) { await deleteNote(id); nav('/discuss') } }}
+            <button onClick={async () => { if ((await ask('Delete this note and everything in it?'))) { await deleteNote(id); nav('/discuss') } }}
               className="text-red-300 hover:text-white">Delete note</button>
           )}
         </div>
@@ -412,7 +413,7 @@ export default function NoteDetail() {
                 </div>
                 <input value={c} onChange={(e) => setCols((cs) => cs.map((x, j) => (j === i ? e.target.value : x)))} className="input text-xs py-1.5 flex-1" />
                 <button type="button" disabled={cols.length <= 1}
-                  onClick={() => window.confirm(`Remove the "${c}" column and what's in it?`) && (setCols((cs) => cs.filter((_, j) => j !== i)), setColFrom((cs) => cs.filter((_, j) => j !== i)))}
+                  onClick={async () => (await ask(`Remove the "${c}" column and what's in it?`)) && (setCols((cs) => cs.filter((_, j) => j !== i)), setColFrom((cs) => cs.filter((_, j) => j !== i)))}
                   className="text-[11px] font-bold text-red-500 disabled:opacity-30">Remove</button>
               </div>
             ))}
@@ -531,7 +532,7 @@ export default function NoteDetail() {
                     </td>
                   ))}
                   <td className="text-center align-top pt-1.5">
-                    {isMine(r) && <button onClick={() => window.confirm(`Delete row ${ri + 1}?`) && delRow(ri)} className="text-gray-300 hover:text-red-600" aria-label={`Delete row ${ri + 1}`}>✕</button>}
+                    {isMine(r) && <button onClick={async () => (await ask(`Delete row ${ri + 1}?`)) && delRow(ri)} className="text-gray-300 hover:text-red-600" aria-label={`Delete row ${ri + 1}`}>✕</button>}
                     {!isMine(r) && (
                       <button onClick={() => setAsking(asking?.id === r.id ? null : { id: r.id, cells: note.columns.map((_, ci) => r.cells[ci] ?? ''), message: '' })}
                         className="text-gray-400 hover:text-brand-600" title={`Ask ${dn(r.by)} to change this row`} aria-label={`Ask to change row ${ri + 1}`}>✎</button>

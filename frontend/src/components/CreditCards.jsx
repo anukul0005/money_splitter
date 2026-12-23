@@ -11,6 +11,7 @@ import {
 import Dropdown from './Dropdown'
 import DatePicker from './DatePicker'
 import MerchantQuiz from './MerchantQuiz'
+import { ask } from './ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const ord = (n) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th')}`
@@ -87,7 +88,7 @@ function CardBlock({ card: c, banks, results, busy, run, editing, setEditing, sa
           <button onClick={() => setEditing(editing ? null : c.id)} className="text-gray-400 hover:text-brand-500">
             {editing ? 'Close' : 'Edit'}
           </button>
-          <button onClick={() => confirm(`Remove ${c.bank}${c.last4 ? ` •••• ${c.last4}` : ''} and its saved bills?`) && run(() => deleteCard(c.id))}
+          <button onClick={async () => (await ask(`Remove ${c.bank}${c.last4 ? ` •••• ${c.last4}` : ''} and its saved bills?`)) && run(() => deleteCard(c.id))}
             className="text-gray-400 hover:text-red-500">Remove</button>
         </div>
       </div>
@@ -142,7 +143,7 @@ function CardBlock({ card: c, banks, results, busy, run, editing, setEditing, sa
                         <span className="flex items-center gap-2">
                           <span className="text-green-600 font-bold">{INR(p.amount)}</span>
                           {(
-                            <button onClick={(e) => { e.stopPropagation(); confirm(`Remove the ${INR(p.amount)} payment?`) && run(() => deleteCardPayment(p.id)) }}
+                            <button onClick={async (e) => { e.stopPropagation(); (await ask(`Remove the ${INR(p.amount)} payment?`)) && run(() => deleteCardPayment(p.id)) }}
                               className="text-gray-300 hover:text-red-500 font-bold" aria-label="Remove payment">×</button>
                           )}
                         </span>
@@ -156,7 +157,7 @@ function CardBlock({ card: c, banks, results, busy, run, editing, setEditing, sa
             {latest && (
               <p className="text-[10px] text-gray-400 mt-2 truncate">
                 From {latest.source === 'pdf' ? 'the PDF of ' : ''}“{latest.email_subject || 'statement email'}” ·{' '}
-                <button onClick={(e) => { e.stopPropagation(); confirm('Remove this bill? The next search looks for this month again.') && run(() => deleteCardBill(latest.id)) }}
+                <button onClick={async (e) => { e.stopPropagation(); (await ask('Remove this bill? The next search looks for this month again.')) && run(() => deleteCardBill(latest.id)) }}
                   className="font-bold hover:text-red-500">wrong?</button>
               </p>
             )}
@@ -769,7 +770,7 @@ export default function CreditCards({ initialMsg = '' }) {
                 Auto-sync on · each bill is fetched, unlocked and read daily after its bill date
               </p>
             </div>
-            <button onClick={() => confirm('Disconnect Gmail? Bills already found stay saved.') && run(() => disconnectGmail())}
+            <button onClick={async () => (await ask('Disconnect Gmail? Bills already found stay saved.')) && run(() => disconnectGmail())}
               className="text-xs font-bold text-gray-400 hover:text-red-500 shrink-0">Disconnect</button>
           </div>
         ) : (

@@ -9,6 +9,7 @@ import { PassOnSheet, emiOf, passable } from '../components/PassOn'
 import { cardLineToGroup, renameMerchant, addOnMe } from '../api'
 import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
+import { ask } from '../components/ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '')
@@ -794,7 +795,7 @@ function PasswordRow({ name, reveal, save, remove, empty }) {
               {empty ? 'Set' : 'Edit'}
             </button>
             {!empty && remove && (
-              <button onClick={() => confirm(`Remove the saved password for ${name}?`) && act(remove)} disabled={busy}
+              <button onClick={async () => (await ask(`Remove the saved password for ${name}?`)) && act(remove)} disabled={busy}
                 className="text-gray-400 hover:text-red-500">Remove</button>
             )}
           </div>

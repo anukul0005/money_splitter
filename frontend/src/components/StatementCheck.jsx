@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getStatementCheck, unpairExpense, deleteExpense, statementCheckOk } from '../api'
 import LoadingSpinner from './LoadingSpinner'
+import { ask } from './ConfirmDialog'
 
 /**
  * A monthly group's "Check" tab: how the month's PhonePe / bank statement
@@ -79,8 +80,8 @@ export default function StatementCheck({ groupId, onChanged, onCount }) {
   const unpair = (r) => act(() => unpairExpense(r.id))
   const confirmPair = (r) => act(() => statementCheckOk('pair', r.id))
   const notDup = (x) => act(() => statementCheckOk('dup', `${x.imported.id}:${x.entry.id}`))
-  const dropCopy = (x) => {
-    if (!window.confirm(`Delete the imported ${x.imported.payee} ${INR(x.imported.amount)}? Your "${x.entry.title}" stays.`)) return
+  const dropCopy = async (x) => {
+    if (!(await ask(`Delete the imported ${x.imported.payee} ${INR(x.imported.amount)}? Your "${x.entry.title}" stays.`))) return
     act(() => deleteExpense(x.imported.id))
   }
 

@@ -16,6 +16,7 @@ import { useUser } from '../UserContext'
 import { dn } from '../utils/displayName'
 import { combinedBalances } from '../utils/balances'
 import { pairKey } from '../utils/masterGroups'
+import { ask } from '../components/ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const same = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
@@ -303,8 +304,8 @@ export function LoansBills({ tab, others }) {
               <span className="text-gray-500"> The loans stay separate - set them off to cancel {INR(b.set_off)} on both sides.</span>
             </p>
             <button type="button"
-              onClick={() => {
-                if (!window.confirm(`Mark ${INR(b.set_off)} as repaid on both sides with ${b.person}?`)) return
+              onClick={async () => {
+                if (!(await ask(`Mark ${INR(b.set_off)} as repaid on both sides with ${b.person}?`))) return
                 setOffLoans(b.person).then(load).catch(() => setError('Could not set off.'))
               }}
               className="mt-2 px-3 py-1.5 text-xs font-bold rounded-md border border-amber-300 bg-white text-gray-700">
@@ -514,7 +515,7 @@ export function LoansBills({ tab, others }) {
                       className="px-2.5 py-1 text-[11px] font-semibold bg-amber-50 border border-amber-300 text-amber-800 rounded">
                       Edit loan
                     </button>
-                    <button onClick={() => confirm('Delete this loan?') && run(() => deleteLoan(l.id))}
+                    <button onClick={async () => (await ask('Delete this loan?')) && run(() => deleteLoan(l.id))}
                       className="px-2.5 py-1 text-[11px] font-semibold bg-white border border-gray-300 text-gray-600 rounded hover:text-red-600">
                       Delete loan
                     </button>
@@ -572,7 +573,7 @@ export function LoansBills({ tab, others }) {
                     ) : b.due_day ? <>due by the {ord(b.due_day)}</> : null}
                   </p>
                   {iPay && (
-                    <button onClick={() => confirm('Stop billing this every month?') && run(() => stopBill(b.id))}
+                    <button onClick={async () => (await ask('Stop billing this every month?')) && run(() => stopBill(b.id))}
                       className="text-xs font-bold text-gray-400 hover:text-red-500 shrink-0">Stop</button>
                   )}
                 </div>
@@ -583,11 +584,11 @@ export function LoansBills({ tab, others }) {
                   const paidOff = !notBilledYet && due <= 0.01
                   const stopped = !b.members.some((x) => same(x, m))
                   const left = b.members.length - (stopped ? 0 : 1)
-                  const stopFor = () => {
+                  const stopFor = async () => {
                     const who = iPay ? dn(m) : 'you'
                     const after = left > 1 ? ` ${b.title} will then be split ${left} ways (${INR(b.amount / left)} each).` : ''
                     const owing = due > 0.01 ? ` The ${INR(due)} already due stays owed.` : ''
-                    if (confirm(`Stop ${b.title} for ${who}? No more monthly charges from next month.${after}${owing}`)) {
+                    if ((await ask(`Stop ${b.title} for ${who}? No more monthly charges from next month.${after}${owing}`))) {
                       run(() => stopBillMember(b.id, m))
                     }
                   }

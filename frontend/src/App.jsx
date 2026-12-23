@@ -7,6 +7,7 @@ import RememberPage from './components/RememberPage'
 import NotificationLinks from './components/NotificationLinks'
 import TopTint from './components/TopTint'
 import AppUpdater from './components/AppUpdater'
+import ConfirmHost from './components/ConfirmDialog'
 import Home        from './pages/Home'
 const Groups = page(() => import('./pages/Groups'))
 const GroupDetail = page(() => import('./pages/GroupDetail'))
@@ -163,6 +164,7 @@ export default function App() {
             Desktop keeps normal page scrolling. */}
         <TopTint />
         <AppUpdater />
+        <ConfirmHost />
         <div key={user.name} className="flex h-[100dvh] overflow-hidden md:h-auto md:min-h-dvh md:overflow-visible bg-canvas">
           {/* Desktop sidebar */}
           <Sidebar user={user} onLogout={handleLogout} />

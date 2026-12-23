@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { listTripPlans, createTripPlan, getTripPlan, deleteTripPlan } from '../api/index.js'
 import { useVoice, canRecord as micWorks } from './useVoice'
 import { Typewriter } from './ExpenseChat'
+import { ask } from './ConfirmDialog'
 
 /**
  * A discussion's Plan tab: the AI trip planner (backend trip_planner.py).
@@ -106,7 +107,7 @@ export default function TripPlanner({ d, name, onChanged }) {
   }
 
   const remove = async (id) => {
-    if (!confirm('Delete this plan?')) return
+    if (!(await ask('Delete this plan?'))) return
     try { await deleteTripPlan(d.id, id); setOpen(null); await loadList() } catch (e) { setErr(errText(e, "Couldn't delete it.")) }
   }
 

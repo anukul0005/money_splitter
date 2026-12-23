@@ -9,6 +9,7 @@ import { getSalaryDashboard, addInvestment, editInvestment, deleteInvestment, ge
 import LoadingSpinner from '../components/LoadingSpinner'
 import CardCheck from '../components/salary/CardCheck'
 import MerchantBreakdown from '../components/salary/MerchantBreakdown'
+import { ask } from '../components/ConfirmDialog'
 
 Chart.register(BarElement, BarController, LineElement, LineController, PointElement, CategoryScale, LinearScale, Tooltip)
 
@@ -367,7 +368,7 @@ export default function SalaryDashboard() {
                   <button onClick={() => setEditing(r)} className="text-[11px] font-bold text-brand-600">Edit</button>
                   <button
                     onClick={async () => {
-                      if (!confirm(r.recurring ? 'Delete this monthly investment from every month?' : 'Delete this investment?')) return
+                      if (!(await ask(r.recurring ? 'Delete this monthly investment from every month?' : 'Delete this investment?'))) return
                       await deleteInvestment(r.id).catch(() => {})
                       load()
                     }}

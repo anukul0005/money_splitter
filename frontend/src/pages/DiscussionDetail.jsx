@@ -11,6 +11,7 @@ import PeoplePicker from '../components/DiscussionPeoplePicker'
 import TripPlanner from '../components/TripPlanner'
 import { dn } from '../utils/displayName'
 import { ago } from './Discussions'
+import { ask } from '../components/ConfirmDialog'
 
 const POLL_MS = 15000
 const NL = String.fromCharCode(10)
@@ -425,7 +426,7 @@ function MessageText({ m, d, mine, onChanged, onQuote }) {
         <span className="flex gap-3 mt-1">
           {!m.attachment && <button onClick={() => { setText(m.text); setEditing(true) }} className="text-[10px] text-gray-400 hover:text-brand-600">Edit</button>}
           <button
-            onClick={async () => { if (confirm('Delete this message?')) { await deleteDiscussionMessage(d.id, m.id).catch(() => {}); onChanged() } }}
+            onClick={async () => { if ((await ask('Delete this message?'))) { await deleteDiscussionMessage(d.id, m.id).catch(() => {}); onChanged() } }}
             className="text-[10px] text-gray-300 hover:text-red-500">Delete</button>
         </span>
       )}
@@ -486,7 +487,7 @@ function EditDiscussion({ d, onSaved, onDeleted }) {
     catch (e) { setErr(errText(e, "Couldn't save.")); setBusy(false) }
   }
   const remove = async () => {
-    if (!confirm('Delete this discussion with all its messages and quotes?')) return
+    if (!(await ask('Delete this discussion with all its messages and quotes?'))) return
     try { await deleteDiscussion(d.id); onDeleted() } catch (e) { setErr(errText(e, "Couldn't delete it.")) }
   }
   return (
@@ -720,7 +721,7 @@ function PollCard({ p, d, name, onChanged }) {
         <div className="flex gap-3 mt-2">
           <button onClick={async () => { await setDiscussionPollState(d.id, p.id, !p.closed).catch(() => {}); onChanged() }}
             className="text-[10px] font-bold text-gray-500">{p.closed ? 'Reopen voting' : 'Close voting'}</button>
-          <button onClick={async () => { if (confirm('Delete this poll and its votes?')) { await deleteDiscussionPoll(d.id, p.id).catch(() => {}); onChanged() } }}
+          <button onClick={async () => { if ((await ask('Delete this poll and its votes?'))) { await deleteDiscussionPoll(d.id, p.id).catch(() => {}); onChanged() } }}
             className="text-[10px] font-bold text-red-600">Delete</button>
         </div>
       )}
@@ -1067,7 +1068,7 @@ function Quotes({ d, name, tasks, onChanged, quoteFor, clearQuoteFor }) {
                   {q.entered_by.toLowerCase() === d.me.toLowerCase() && (
                     <div className="flex gap-3 mt-2">
                       <button onClick={() => setForm(q)} className="text-[10px] font-bold text-brand-600">Edit quote</button>
-                      <button onClick={async () => { if (confirm(`Delete the quote from ${q.vendor}?`)) { await deleteDiscussionQuote(d.id, q.id).catch(() => {}); onChanged() } }}
+                      <button onClick={async () => { if ((await ask(`Delete the quote from ${q.vendor}?`))) { await deleteDiscussionQuote(d.id, q.id).catch(() => {}); onChanged() } }}
                         className="text-[10px] font-bold text-red-600">Delete</button>
                     </div>
                   )}
@@ -1290,7 +1291,7 @@ function QuoteNotes({ q, d, name, onChanged }) {
             )}
             <button onClick={() => { setEditing(false); setErr('') }} className="text-[10px] font-bold text-gray-500">Cancel</button>
             {mine && (
-              <button onClick={() => { if (confirm('Remove your opinion on this quote?')) save('') }} disabled={!!busy}
+              <button onClick={async () => { if ((await ask('Remove your opinion on this quote?'))) save('') }} disabled={!!busy}
                 className="text-[10px] font-bold text-red-600 ml-auto">Remove</button>
             )}
           </div>

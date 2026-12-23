@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getTreats, setTreatReturned, deleteTreat } from '../api'
 import { dn } from '../utils/displayName'
+import { ask } from './ConfirmDialog'
 
 const INR = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -44,7 +45,7 @@ function Treat({ t, names, onChange }) {
             <button disabled={busy} onClick={() => run(() => setTreatReturned(t.id, false))}
               className="text-[11px] font-bold text-gray-500 disabled:opacity-40">Not returned yet</button>
           )}
-          <button disabled={busy} onClick={() => window.confirm('Remove this treat?') && run(() => deleteTreat(t.id))}
+          <button disabled={busy} onClick={async () => (await ask('Remove this treat?')) && run(() => deleteTreat(t.id))}
             className="block text-[11px] font-bold text-red-500 disabled:opacity-40">Remove</button>
         </div>
       )}

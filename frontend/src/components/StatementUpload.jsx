@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { startImportJob, getImportJob, cancelImportJob, listStatementPasswords, forgetStatementPassword,
   revealStatementPassword, setStatementPassword, getMailSyncStatus, startMailSync, getGmailConnectUrl } from '../api'
 import StatementImportResult from './StatementImportResult'
+import { ask } from './ConfirmDialog'
 
 // The payment apps (and banks) a statement can come from, and the file types each
 // app's statement downloads as. The backend works the format out from the
@@ -125,7 +126,7 @@ export function SavedPasswords() {
     } finally { setSaving(false) }
   }
   const forget = async (app) => {
-    if (!confirm(`Forget your saved ${app} statement password?`)) return
+    if (!(await ask(`Forget your saved ${app} statement password?`))) return
     await forgetStatementPassword(app).catch(() => {})
     setRows((rs) => rs.filter((r) => r.app !== app))
   }

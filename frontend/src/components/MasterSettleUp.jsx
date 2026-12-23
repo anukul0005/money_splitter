@@ -6,6 +6,7 @@ import LoadingSpinner from './LoadingSpinner'
 import { isSettled } from '../utils/money'
 import { dn } from '../utils/displayName'
 import { samePeople } from '../pages/Loans'
+import { ask } from './ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
 const day = (iso) => {
@@ -73,8 +74,8 @@ function Statement({ person, me, friends, loans, nav, onRecord, onChanged, other
   const canSetOff = loanRows.some((x) => groupRows.some((g) => Math.sign(g.v) !== Math.sign(x.v)))
     || (loanRows.some((x) => x.v > 0) && loanRows.some((x) => x.v < 0))
   const setOff = async () => {
-    if (!window.confirm(`Set off the loans with ${dn(person)} against what runs the other way (other loans, then groups)? `
-      + 'They count as repaid by that much and the groups record it as paid - no money moves. Whatever is left stays owed.')) return
+    if (!(await ask(`Set off the loans with ${dn(person)} against what runs the other way (other loans, then groups)? `
+      + 'They count as repaid by that much and the groups record it as paid - no money moves. Whatever is left stays owed.'))) return
     setBusy(true); setMsg('')
     let done = 0
     try {

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe, deleteOnMePlan, makeOnMeEmi } from '../api'
 import DatePicker from '../components/DatePicker'
 import Dropdown from '../components/Dropdown'
+import { ask } from '../components/ConfirmDialog'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
@@ -245,10 +246,10 @@ export default function OnMe() {
                           <div className="flex gap-3">
                             <button onClick={saveEdit} disabled={busy} className="text-[11px] font-black text-brand-600">Save</button>
                             <button onClick={() => setEditing(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
-                            <button onClick={() => window.confirm(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
+                            <button onClick={async () => (await ask(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`)) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
                               className="text-[11px] font-bold text-red-500 ml-auto">Delete</button>
                             {e.emi_group && (
-                              <button onClick={() => window.confirm(`Delete all ${e.emi_count} EMIs of "${e.title}"?`) && run(() => deleteOnMePlan(e.emi_group)).then(() => setEditing(null))}
+                              <button onClick={async () => (await ask(`Delete all ${e.emi_count} EMIs of "${e.title}"?`)) && run(() => deleteOnMePlan(e.emi_group)).then(() => setEditing(null))}
                                 className="text-[11px] font-bold text-red-500">Delete all {e.emi_count}</button>
                             )}
                           </div>

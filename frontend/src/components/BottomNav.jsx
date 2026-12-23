@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { isAdmin, isAnalyticsUser } from '../UserContext'
+import { ask } from './ConfirmDialog'
 
 // Adding an expense is one tap from Home's quick actions and from "+ Add"
 // inside any group, so the bar is just the main pages, all alike. Sports is
@@ -25,9 +26,9 @@ export default function BottomNav({ user, onLogout }) {
   const { pathname } = useLocation()
   const inSports = SPORTS_PATHS.some((x) => pathname.startsWith(x))
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setMenuOpen(false)
-    if (window.confirm('Sign out?')) onLogout()
+    if ((await ask('Sign out?'))) onLogout()
   }
 
   return (
