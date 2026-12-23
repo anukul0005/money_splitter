@@ -17,7 +17,7 @@ const MENU_W = 160       // px - a compact menu's min-w-[10rem]
  *   size         'sm' for a compact trigger (filters, toolbars)
  */
 export default function Dropdown({
-  options, value, onChange, placeholder = 'Select…', disabled = false,
+  options, value, onChange, placeholder = 'Select…', disabled = false, wrap = false,
   size = 'md', className = '',
 }) {
   const [open, setOpen] = useState(false)
@@ -60,7 +60,7 @@ export default function Dropdown({
         }}
         className={`${trigger} w-full flex items-center justify-between gap-2 text-left disabled:opacity-50`}
       >
-        <span className={`truncate ${current ? '' : 'text-amber-400'}`}>{current?.label ?? placeholder}</span>
+        <span className={`${wrap ? 'break-words min-w-0' : 'truncate'} ${current ? '' : 'text-amber-400'}`}>{current?.label ?? placeholder}</span>
         <svg
           className={`w-3.5 h-3.5 shrink-0 text-amber-400 transition-transform ${open ? 'rotate-180' : ''}`}
           viewBox="0 0 12 12" fill="none"

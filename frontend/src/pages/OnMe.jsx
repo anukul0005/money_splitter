@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe } from '../api'
 import DatePicker from '../components/DatePicker'
@@ -117,23 +117,11 @@ export default function OnMe() {
                   const actions = r.kind !== 'paid' && e
                   const minus = r.amount < 0
                   return (
-                  <tr key={`${r.kind}-${r.id}`} className={`align-top border-t border-amber-100 ${r.kind === 'spend' && e?.paid_on ? 'text-gray-400' : ''}`}>
+                  <Fragment key={`${r.kind}-${r.id}`}>
+                  <tr className={`align-top border-t border-amber-100 ${r.kind === 'spend' && e?.paid_on ? 'text-gray-400' : ''}`}>
                     <td className="py-1.5 pr-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">{day(r.day)}</td>
                     <td className="py-1.5 pr-2 break-words">
-                      {editing?.id === r.id && actions ? (
-                        <div className="space-y-1.5">
-                          <input value={editing.title} onChange={(ev) => setEditing((x) => ({ ...x, title: ev.target.value }))} className="input text-xs" />
-                          <input value={editing.amount} inputMode="decimal"
-                            onChange={(ev) => setEditing((x) => ({ ...x, amount: ev.target.value.replace(/[^\d.]/g, '') }))} className="input text-xs" />
-                          <DatePicker value={editing.day} onChange={(v) => setEditing((x) => ({ ...x, day: v }))} />
-                          <div className="flex gap-3">
-                            <button onClick={saveEdit} disabled={busy} className="text-[11px] font-black text-brand-600">Save</button>
-                            <button onClick={() => setEditing(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
-                            <button onClick={() => window.confirm(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
-                              className="text-[11px] font-bold text-red-500 ml-auto">Delete</button>
-                          </div>
-                        </div>
-                      ) : r.kind === 'paid' ? (
+                      {r.kind === 'paid' ? (
                         <>
                           <p className="font-semibold text-green-700">Paid off</p>
                           <p className="text-[10px] text-gray-400">{r.title} of {day(e?.day)}</p>
@@ -163,23 +151,12 @@ export default function OnMe() {
                             {e.rolled_from ? (
                               <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
                             ) : !e.paid_on && linkable(e).length > 0 && (
-                              <button onClick={() => setLinking({ id: e.id, to: '' })} className="font-bold text-brand-500">Link</button>
+                              <button onClick={() => { setEditing(null); setLinking({ id: e.id, to: '' }) }} className="font-bold text-brand-500">Link</button>
                             )}
                             {(e.rolled_from || (!e.paid_on && linkable(e).length > 0)) && ' · '}
-                            <button onClick={() => setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day })}
+                            <button onClick={() => { setLinking(null); setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day }) }}
                               className="font-bold text-gray-500">Edit</button>
                           </p>
-                          {linking?.id === e.id && (
-                            <div className="mt-1.5 space-y-1.5">
-                              <p className="text-[10px] text-gray-500">This pays off which spend? That one closes, and this one stands in for it.</p>
-                              <Dropdown size="sm" value={linking.to} placeholder="Pick a spend" onChange={(v) => setLinking((x) => ({ ...x, to: v }))}
-                                options={linkable(e).map((o) => ({ value: String(o.id), label: `${day(o.day)} · ${o.title} · ${INR(o.amount)}` }))} />
-                              <div className="flex gap-3">
-                                <button onClick={saveLink} disabled={busy || !linking.to} className="text-[11px] font-black text-brand-600 disabled:opacity-50">Link</button>
-                                <button onClick={() => setLinking(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
-                              </div>
-                            </div>
-                          )}
                         </>
                       )}
                     </td>
@@ -188,6 +165,40 @@ export default function OnMe() {
                     </td>
                     <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-gray-600">{INR(r.running)}</td>
                   </tr>
+                  {/* the edit form and the link picker get the table's whole width */}
+                  {((editing?.id === r.id && actions) || (linking?.id === r.id && actions)) && (
+                    <tr>
+                      <td colSpan={4} className="pb-2.5 pt-1">
+                        <div className="bg-amber-50/60 border border-amber-100 p-2.5">
+                        {editing?.id === r.id ? (
+                        <div className="space-y-1.5">
+                          <input value={editing.title} onChange={(ev) => setEditing((x) => ({ ...x, title: ev.target.value }))} className="input text-xs" />
+                          <input value={editing.amount} inputMode="decimal"
+                            onChange={(ev) => setEditing((x) => ({ ...x, amount: ev.target.value.replace(/[^\d.]/g, '') }))} className="input text-xs" />
+                          <DatePicker value={editing.day} onChange={(v) => setEditing((x) => ({ ...x, day: v }))} />
+                          <div className="flex gap-3">
+                            <button onClick={saveEdit} disabled={busy} className="text-[11px] font-black text-brand-600">Save</button>
+                            <button onClick={() => setEditing(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                            <button onClick={() => window.confirm(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
+                              className="text-[11px] font-bold text-red-500 ml-auto">Delete</button>
+                          </div>
+                        </div>
+                        ) : (
+                            <div className="mt-1.5 space-y-1.5">
+                              <p className="text-[10px] text-gray-500">This pays off which spend? That one closes, and this one stands in for it.</p>
+                              <Dropdown wrap value={linking.to} placeholder="Pick a spend" onChange={(v) => setLinking((x) => ({ ...x, to: v }))}
+                                options={linkable(e).map((o) => ({ value: String(o.id), label: `${day(o.day)} · ${o.title} · ${INR(o.amount)}${o.rolled_from ? ' (card payment)' : ''}` }))} />
+                              <div className="flex gap-3">
+                                <button onClick={saveLink} disabled={busy || !linking.to} className="text-[11px] font-black text-brand-600 disabled:opacity-50">Link</button>
+                                <button onClick={() => setLinking(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                              </div>
+                            </div>
+                        )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                   )
                 })}
               </tbody>
