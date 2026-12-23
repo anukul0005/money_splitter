@@ -1741,16 +1741,18 @@ class TripPlan(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
 
-class OutingPlan(Base):
-    """An AI plan for going out - eating out, drinks, a place to visit -
-    and what it will cost (outing_planner.py). One person's own; the same
-    shape as TripPlan without a discussion. `parent_id`: the plan it revises."""
+class PersonalTripPlan(Base):
+    """An AI trip plan made from Home (Plan a trip), not in a discussion - the
+    caller's own; the same shape as TripPlan, planned by trip_planner.py.
+    Plans aren't personal data (only what was asked and what was found), so a
+    trip asked for again - by anyone - is answered from the one already made."""
 
-    __tablename__ = "outing_plans"
+    __tablename__ = "personal_trip_plans"
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    parent_id = Column(Integer, ForeignKey("outing_plans.id", ondelete="SET NULL"), nullable=True)
+    parent_id = Column(Integer, ForeignKey("personal_trip_plans.id", ondelete="SET NULL"), nullable=True)
+    created_by = Column(String(100), nullable=False)
     prompt = Column(Text, nullable=False)
     status = Column(String(10), nullable=False, default="running")      # running | done | failed
     steps_json = Column(Text, nullable=True)

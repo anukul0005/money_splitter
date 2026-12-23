@@ -43,7 +43,7 @@ const Insights = page(() => import('./pages/Insights'))
 const CardBill = page(() => import('./pages/CardBill'))
 const MyPlaces = page(() => import('./pages/MyPlaces'))
 const Places = page(() => import('./pages/Places'))
-const Outings = page(() => import('./pages/Outings'))
+const Trips = page(() => import('./pages/Trips'))
 const PlaceDetail = page(() => import('./pages/PlaceDetail'))
 import Login       from './pages/Login'
 const ResetPassword = page(() => import('./pages/ResetPassword'))
@@ -199,7 +199,7 @@ export default function App() {
                 <Route path="/credit-cards/card/:id" element={<CardBill />} />
                 <Route path="/food/places" element={<MyPlaces />} />
                 <Route path="/places" element={<Places />} />
-                <Route path="/outings" element={<Outings />} />
+                <Route path="/trips" element={<Trips />} />
                 <Route path="/places/:pid" element={<PlaceDetail />} />
                 <Route path="/places/name/:name" element={<PlaceDetail />} />
                 <Route path="/drinks/bottles" element={<MyBottles />} />

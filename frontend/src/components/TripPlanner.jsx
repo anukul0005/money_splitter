@@ -37,7 +37,14 @@ function day(iso, opts = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', opts)
 }
 
-export default function TripPlanner({ d, name, onChanged }) {
+// The discussion's plans; Home's Plan a trip passes its own (`api`)
+const discussionApi = (id) => ({
+  list: () => listTripPlans(id), create: (text, parentId) => createTripPlan(id, text, parentId),
+  get: (pid) => getTripPlan(id, pid), remove: (pid) => deleteTripPlan(id, pid),
+})
+
+export default function TripPlanner({ d, name, onChanged, api: given }) {
+  const api = given || discussionApi(d.id)
   const [plans, setPlans] = useState(null)       // the saved plans, as cards
   const [webSearch, setWebSearch] = useState(true)
   const [open, setOpen] = useState(null)         // the expanded card's id
@@ -56,7 +63,7 @@ export default function TripPlanner({ d, name, onChanged }) {
 
   const loadList = useCallback(async () => {
     try {
-      const { data } = await listTripPlans(d.id)
+      const { data } = await api.list()
       setPlans(data.plans)
       setWebSearch(data.web_search)
       return data.plans
@@ -64,7 +71,7 @@ export default function TripPlanner({ d, name, onChanged }) {
   }, [d.id])
   const loadFull = useCallback(async (id) => {
     try {
-      const { data } = await getTripPlan(d.id, id)
+      const { data } = await api.get(id)
       setFull((f) => ({ ...f, [id]: data }))
       return data
     } catch { setErr("Couldn't open that plan.") }
@@ -98,7 +105,7 @@ export default function TripPlanner({ d, name, onChanged }) {
   const run = async (text, parentId) => {
     setBusy(true); setErr('')
     try {
-      const { data } = await createTripPlan(d.id, text, parentId)
+      const { data } = await api.create(text, parentId)
       setPrompt('')
       setFull((f) => ({ ...f, [data.id]: data }))
       setOpen(data.id)
@@ -108,7 +115,7 @@ export default function TripPlanner({ d, name, onChanged }) {
 
   const remove = async (id) => {
     if (!(await ask('Delete this plan?'))) return
-    try { await deleteTripPlan(d.id, id); setOpen(null); await loadList() } catch (e) { setErr(errText(e, "Couldn't delete it.")) }
+    try { await api.remove(id); setOpen(null); await loadList() } catch (e) { setErr(errText(e, "Couldn't delete it.")) }
   }
 
   const running = Boolean(runningId)

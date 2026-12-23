@@ -767,15 +767,59 @@ def work_out_budget(plan: dict, spec: dict) -> dict:
 
 # ── the run ────────────────────────────────────────────────────────────────
 
-def start(plan_id: int) -> None:
-    threading.Thread(target=_run, args=(plan_id,), daemon=True, name=f"trip-plan-{plan_id}").start()
+def start(plan_id: int, personal: bool = False) -> None:
+    threading.Thread(target=_run, args=(plan_id, personal), daemon=True, name=f"trip-plan-{plan_id}").start()
 
 
-def _run(plan_id: int) -> None:
+REUSE_DAYS = 7      # a plan or its research, made for anyone, answers the same ask for this long
+
+
+def same_trip_key(spec: dict) -> str:
+    """Two asks for the same trip: the same places, dates, people, budget and
+    wishes - who asked doesn't matter (a plan holds nothing personal)."""
+    norm = lambda v: " ".join(re.sub(r"[^a-z0-9 ]", " ", str(v or "").lower()).split())
+    return json.dumps([norm(spec.get("origin")), [norm(x) for x in spec.get("destinations") or []],
+                       spec.get("start_date"), spec.get("days"), spec.get("travellers"), spec.get("rooms"),
+                       spec.get("budget_per_person"), spec.get("travel_by"), norm(spec.get("transport_pref")),
+                       norm(spec.get("stay_pref")), sorted(norm(x) for x in spec.get("interests") or []),
+                       norm(spec.get("food")), norm(spec.get("notes"))])
+
+
+def _reusable(db, spec: dict, skip: tuple) -> tuple[dict | None, dict | None]:
+    """(a finished plan of the same trip, research for the same places and
+    dates) - from anyone's plans, in a discussion or from Home, in the last
+    REUSE_DAYS. Each a dict of the saved JSON columns, or None."""
+    from models import PersonalTripPlan, TripPlan
+    since = datetime.now(timezone.utc) - timedelta(days=REUSE_DAYS)
+    want = same_trip_key(spec)
+    places = [spec["origin"].lower()] + [x.lower() for x in spec["destinations"]]
+    plan = research = None
+    for model in (PersonalTripPlan, TripPlan):
+        for p in (db.query(model).filter(model.status == "done", model.created_at >= since)
+                  .order_by(model.id.desc()).limit(200)):
+            if (model.__name__, p.id) == skip or not p.spec_json or not p.research_json:
+                continue
+            try:
+                s = json.loads(p.spec_json)
+                r = json.loads(p.research_json)
+            except ValueError:
+                continue
+            if plan is None and not p.parent_id and same_trip_key(s) == want and p.plan_json and p.budget_json:
+                plan = {"research_json": p.research_json, "plan_json": p.plan_json, "budget_json": p.budget_json}
+            if research is None and r.get("places_key") == places and s.get("start_date") == spec["start_date"] \
+                    and s.get("end_date") == spec["end_date"]:
+                research = r
+            if plan and research:
+                return plan, research
+    return plan, research
+
+
+def _run(plan_id: int, personal: bool = False) -> None:
     from database import get_session_factory
-    from models import Discussion, DiscussionMessage, Group, TripPlan
+    from models import Discussion, DiscussionMessage, Group, PersonalTripPlan, TripPlan
     db = get_session_factory()()
-    plan = db.get(TripPlan, plan_id)
+    Model = PersonalTripPlan if personal else TripPlan
+    plan = db.get(Model, plan_id)
     steps: list[dict] = []
 
     def step(text: str) -> None:
@@ -784,31 +828,55 @@ def _run(plan_id: int) -> None:
         db.commit()
 
     try:
-        d = db.get(Discussion, plan.discussion_id)
-        group = db.get(Group, d.group_id)
-        members = [m.name for m in group.members]
-        parent = db.get(TripPlan, plan.parent_id) if plan.parent_id else None
+        if personal:
+            d = None
+            members = []
+            context = "Planned on its own (not in a group) - group size as the request says, else 2 people"
+        else:
+            d = db.get(Discussion, plan.discussion_id)
+            group = db.get(Group, d.group_id)
+            members = [m.name for m in group.members]
+            context = (f"Discussion: {d.title}\nDetails: {d.description or '-'}\n"
+                       f"Group size: {len(members)} ({', '.join(members)})")
+        parent = db.get(Model, plan.parent_id) if plan.parent_id else None
         today = datetime.now(IST).date()
 
         step("Understanding the request")
-        context = (f"Discussion: {d.title}\nDetails: {d.description or '-'}\n"
-                   f"Group size: {len(members)} ({', '.join(members)})")
         if parent and parent.spec_json:
             ask = f"{context}\n\nThe trip so far (a spec):\n{parent.spec_json}\n\nChange asked for:\n{plan.prompt}\n" \
                   "Return the whole updated spec - change only what's asked."
         else:
             ask = f"{context}\n\nRequest:\n{plan.prompt}"
-        spec = normalise_spec(_llm(_SPEC.format(today=today.isoformat()), ask, 1500, quick=True), len(members))
+        spec = normalise_spec(_llm(_SPEC.format(today=today.isoformat()), ask, 1500, quick=True), len(members) or 2)
         if not spec["destinations"]:
             raise ValueError("Say which places the trip is to - e.g. \"Jodhpur and Jaisalmer\".")
         plan.spec_json = json.dumps(spec)
         db.commit()
 
-        old = json.loads(parent.research_json) if parent and parent.research_json else None
+        # The same trip planned lately - by anyone: that plan, at once
+        same, known = (None, None) if parent else _reusable(db, spec, (Model.__name__, plan.id))
+        if same:
+            step("This trip was planned a little while ago - using that plan")
+            plan.research_json, plan.plan_json, plan.budget_json = same["research_json"], same["plan_json"], same["budget_json"]
+            plan.status, plan.finished_at = "done", datetime.now(timezone.utc)
+            if not personal:
+                result, money = json.loads(same["plan_json"]), json.loads(same["budget_json"])
+                db.add(DiscussionMessage(discussion_id=d.id, author=plan.created_by, text=(
+                    f"Trip plan: {result.get('title')}\n{spec['days']} days · {spec['travellers']} people · "
+                    f"₹{money.get('per_person', 0):,} per person\nSee it in the Plan tab.")[:5000]))
+                d.updated_at = datetime.now(timezone.utc)
+            step("Done")
+            return
+
+        old =json.loads(parent.research_json) if parent and parent.research_json else None
         same_places = old and old.get("places_key") == [spec["origin"].lower()] + [x.lower() for x in spec["destinations"]]
         if same_places:
             step("Using the research from the earlier plan")
             research = old
+        elif not parent and known:
+            # the same places on the same dates, looked up for someone lately: not searched again
+            step("Using the fares, stays and weather already found for these places and dates")
+            research = known
         else:
             research = _research(spec, step)
         plan.research_json = json.dumps(research)
@@ -824,6 +892,10 @@ def _run(plan_id: int) -> None:
         result, money = write_plan(spec, research, facts, step, compact)
         plan.plan_json, plan.budget_json = json.dumps(result), json.dumps(money)
         plan.status, plan.finished_at = "done", datetime.now(timezone.utc)
+        if personal:
+            step("Done")
+            db.commit()
+            return
         within = "" if not spec["budget_per_person"] else (
             f" (over the ₹{spec['budget_per_person']:,} budget by ₹{money['over_by']:,})" if money["over_by"]
             else f" (within ₹{spec['budget_per_person']:,})")
@@ -835,7 +907,7 @@ def _run(plan_id: int) -> None:
     except Exception as e:
         print(f"[trip] plan {plan_id} failed: {e!r}")
         db.rollback()
-        plan = db.get(TripPlan, plan_id)
+        plan = db.get(Model, plan_id)
         plan.status, plan.finished_at = "failed", datetime.now(timezone.utc)
         plan.error = (str(e) if isinstance(e, ValueError) else "Something went wrong while planning - try again.")[:500]
         db.commit()
