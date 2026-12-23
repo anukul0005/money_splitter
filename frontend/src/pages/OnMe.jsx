@@ -37,8 +37,28 @@ export default function OnMe() {
   }
   const add = async (e) => {
     e.preventDefault()
-    if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() }))) setForm(null)
+    if (await run(async () => {
+      const r = await addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() })
+      if (form.paysOff) await linkOnMe(r.data.id, form.paysOff)       // picked an open spend: this pays it off
+    })) setForm(null)
   }
+  // What's typed, matched against what's on file: open spends first (with
+  // their date and amount - picking one makes this a payment of it), then
+  // names used before, so the same thing is written the same way each time
+  const suggest = (q) => {
+    const t = q.trim().toLowerCase()
+    const all = d?.entries || []
+    const hit = (x) => !t || x.title.toLowerCase().includes(t)
+    const open = all.filter((x) => !x.paid_on && hit(x)).sort((a, b) => b.day.localeCompare(a.day))
+    const seen = new Set(open.map((x) => x.title.toLowerCase()))
+    const names = []
+    for (const x of [...all].sort((a, b) => b.day.localeCompare(a.day))) {
+      const k = x.title.toLowerCase()
+      if (!seen.has(k) && hit(x) && k !== t) { seen.add(k); names.push(x.title) }
+    }
+    return { open: open.slice(0, 6), names: names.slice(0, 4) }
+  }
+  const [titleFocus, setTitleFocus] = useState(false)
   const saveLink = async () => {
     if (await run(() => linkOnMe(linking.id, Number(linking.to)))) setLinking(null)
   }
@@ -79,10 +99,46 @@ export default function OnMe() {
         )}
         {form && (
           <form onSubmit={add} className="card space-y-2">
-            <input autoFocus value={form.title} maxLength={200} placeholder="What it was"
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} className="input text-sm" />
+            <div className="relative">
+              <input autoFocus value={form.title} maxLength={200} placeholder="What it was" autoComplete="off"
+                onFocus={() => setTitleFocus(true)} onBlur={() => setTitleFocus(false)}
+                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value, paysOff: null }))} className="input text-sm" />
+              {titleFocus && (() => {
+                const { open, names } = suggest(form.title)
+                if (!open.length && !names.length) return null
+                return (
+                  <ul className="absolute z-30 left-0 right-0 mt-1 bg-white border border-amber-200 shadow-lg max-h-72 overflow-y-auto">
+                    {open.length > 0 && <li className="px-3 pt-2 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">On you now - pick to pay it off</li>}
+                    {open.map((x) => (
+                      <li key={x.id}>
+                        <button type="button" onMouseDown={(ev) => { ev.preventDefault(); setForm((f) => ({ ...f, title: x.title, paysOff: x.id })); setTitleFocus(false) }}
+                          className="w-full flex items-start gap-2 px-3 py-2 text-left hover:bg-amber-50 border-b border-amber-50">
+                          <span className="flex-1 min-w-0 text-sm text-gray-800 break-words">{x.title}</span>
+                          <span className="text-[11px] text-gray-500 shrink-0 text-right">{day(x.day)}<b className="block text-gray-900">{INR(x.amount)}</b></span>
+                        </button>
+                      </li>
+                    ))}
+                    {names.length > 0 && <li className="px-3 pt-2 pb-1 text-[10px] font-bold text-gray-400 uppercase tracking-widest">Used before</li>}
+                    {names.map((n) => (
+                      <li key={n}>
+                        <button type="button" onMouseDown={(ev) => { ev.preventDefault(); setForm((f) => ({ ...f, title: n, paysOff: null })); setTitleFocus(false) }}
+                          className="w-full px-3 py-2 text-left text-sm text-gray-800 break-words hover:bg-amber-50 border-b border-amber-50">{n}</button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              })()}
+            </div>
+            {form.paysOff && byId[form.paysOff] && (
+              <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 px-2.5 py-2">
+                <p className="flex-1 text-[11px] text-gray-700">
+                  Pays off <b>{byId[form.paysOff].title}</b> of {day(byId[form.paysOff].day)} ({INR(byId[form.paysOff].amount)}) - it closes, and this amount is on you instead
+                </p>
+                <button type="button" onClick={() => setForm((f) => ({ ...f, paysOff: null }))} className="text-[11px] font-bold text-gray-400" aria-label="Not a payment of it">✕</button>
+              </div>
+            )}
             <div className="flex gap-2">
-              <input value={form.amount} inputMode="decimal" placeholder="Amount"
+              <input value={form.amount} inputMode="decimal" placeholder={form.paysOff ? 'Paid by card' : 'Amount'}
                 onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d.]/g, '') }))} className="input text-sm flex-1 min-w-0" />
               <DatePicker className="flex-1" value={form.day} onChange={(v) => setForm((f) => ({ ...f, day: v }))} />
             </div>
