@@ -1,12 +1,12 @@
 """The "On me" page (/on-me): spends the person bears themselves, added by
 hand or from a card bill's line, with a running total of what's still on
 them. An entry paid off is marked paid and stays in the list, out of the
-total. Part of one can be paid (a card bill paid short of the whole): only
-what's left counts, and paying the rest marks it paid. Each person sees
-only their own."""
+total. A spend paid off with a card is linked to the card spend that paid
+it: the old one is marked paid and the new one stands in its place, so the
+total moves by the difference - down when the card paid less, up when more.
+Each person sees only their own."""
 from __future__ import annotations
 
-import json
 import re
 from datetime import date
 
@@ -30,9 +30,8 @@ class EntryIn(BaseModel):
     source: str | None = None
 
 
-class PaymentIn(BaseModel):
-    amount: float
-    day: str | None = None            # YYYY-MM-DD; none = today
+class LinkIn(BaseModel):
+    pays_off: int                     # the older entry this one paid
 
 
 class EntryEdit(BaseModel):
@@ -53,34 +52,9 @@ def _day(v: str | None) -> str:
         raise HTTPException(400, "Date must be YYYY-MM-DD")
 
 
-def _pays(e: OnMeEntry) -> list[dict]:
-    try:
-        return json.loads(e.payments) if e.payments else []
-    except ValueError:
-        return []
-
-
-def _left(e: OnMeEntry) -> float:
-    """What's still on the person: nothing once paid, else the amount less part payments."""
-    if e.paid_on:
-        return 0.0
-    return max(e.amount - sum(p["amount"] for p in _pays(e)), 0.0)
-
-
-def _settle(e: OnMeEntry) -> None:
-    """Paid in full by its part payments -> paid, on the last one's day."""
-    pays = _pays(e)
-    if pays and sum(p["amount"] for p in pays) >= e.amount - 0.005:
-        e.paid_on = max(p["day"] for p in pays)
-    elif e.paid_on and pays:
-        e.paid_on = None                    # the amount went up past what's been paid
-
-
 def _out(e: OnMeEntry) -> dict:
-    pays = sorted(_pays(e), key=lambda p: p["day"])
     return {"id": e.id, "title": e.title, "amount": round(e.amount, 2), "day": e.day, "note": e.note,
-            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on,
-            "payments": pays, "paid_part": round(sum(p["amount"] for p in pays), 2), "left": round(_left(e), 2)}
+            "card_ref": e.card_ref, "source": e.source, "paid_on": e.paid_on, "rolled_from": e.rolled_from}
 
 
 def _own(db: Session, entry_id: int, caller: User) -> OnMeEntry:
@@ -92,16 +66,47 @@ def _own(db: Session, entry_id: int, caller: User) -> OnMeEntry:
 
 @router.get("", response_model=dict)
 def list_on_me(db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    """Oldest first, each with the running total of what's still on the
-    person up to it (paid entries don't add to it)."""
+    """Oldest first, as a statement: each spend adds on its day; a spend
+    marked paid comes off on the day it was paid; a card spend that paid
+    off an older one (rolled_from) is one row on its day, moving the
+    balance by the difference. `running` is the balance after each row."""
     rows = (db.query(OnMeEntry).filter(OnMeEntry.user_id == caller.id)
             .order_by(OnMeEntry.day, OnMeEntry.id).all())
+    by_id = {e.id: e for e in rows}
+    paid_by = {e.rolled_from: e for e in rows if e.rolled_from}
     run, out = 0.0, []
     for e in rows:
-        run += _left(e)
-        out.append({**_out(e), "running": round(run, 2)})
-    paid = sum(e.amount - _left(e) for e in rows)
-    return {"entries": out, "total": round(run, 2), "paid": round(paid, 2),
+        if not e.paid_on:
+            run += e.amount
+        row = {**_out(e), "running": round(run, 2)}
+        old = by_id.get(e.rolled_from)
+        if old:
+            row["pays_off"] = {"id": old.id, "title": old.title, "day": old.day, "amount": round(old.amount, 2)}
+        new = paid_by.get(e.id)
+        if new:
+            row["paid_by"] = {"id": new.id, "title": new.title, "day": new.day, "amount": round(new.amount, 2)}
+        out.append(row)
+    # the statement: (day, order, row) - spends before payments on a day
+    ev = []
+    for e in rows:
+        old = by_id.get(e.rolled_from)
+        if old:
+            ev.append((e.day, 0, e.id, {"kind": "link", "id": e.id, "day": e.day, "title": e.title,
+                                        "amount": round(e.amount - old.amount, 2), "spend": round(e.amount, 2),
+                                        "replaces": {"id": old.id, "title": old.title, "day": old.day,
+                                                     "amount": round(old.amount, 2)}}))
+        else:
+            ev.append((e.day, 0, e.id, {"kind": "spend", "id": e.id, "day": e.day, "title": e.title,
+                                        "amount": round(e.amount, 2)}))
+        if e.paid_on and e.id not in paid_by:
+            ev.append((e.paid_on, 1, e.id, {"kind": "paid", "id": e.id, "day": e.paid_on, "title": e.title,
+                                            "amount": -round(e.amount, 2)}))
+    bal, statement = 0.0, []
+    for _, _, _, r in sorted(ev, key=lambda x: (x[0], x[1], x[2])):
+        bal += r["amount"]
+        statement.append({**r, "running": round(bal, 2)})
+    paid = sum(e.amount for e in rows if e.paid_on and e.id not in paid_by)   # a replaced one was not paid off
+    return {"entries": out, "statement": statement, "total": round(run, 2), "paid": round(paid, 2),
             "open": sum(1 for e in rows if not e.paid_on), "count": len(rows)}
 
 
@@ -134,54 +139,60 @@ def edit_on_me(entry_id: int, payload: EntryEdit, db: Session = Depends(get_db),
         if payload.amount <= 0:
             raise HTTPException(400, "Amount must be above zero")
         e.amount = round(payload.amount, 2)
-        _settle(e)
     if payload.day is not None:
         e.day = _day(payload.day)
     if payload.note is not None:
         e.note = payload.note.strip() or None
     if payload.paid is not None:
         e.paid_on = _day(payload.paid_on) if payload.paid else None
-        if not payload.paid:
-            e.payments = None               # "Not paid": all of it on the person again
     db.commit()
     return _out(e)
 
 
-@router.post("/{entry_id}/payments", response_model=dict, status_code=201)
-def pay_part(entry_id: int, payload: PaymentIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    """Part of a spend paid - only the rest stays on the person."""
+@router.post("/{entry_id}/link", response_model=dict)
+def link_on_me(entry_id: int, payload: LinkIn, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """This entry (a card spend) paid off an older open one: that one is
+    marked paid on this one's day, and this one takes its place."""
     e = _own(db, entry_id, caller)
+    old = _own(db, payload.pays_off, caller)
+    if old.id == e.id:
+        raise HTTPException(400, "Pick another spend")
+    if old.paid_on:
+        raise HTTPException(400, "That one's paid already")
     if e.paid_on:
-        raise HTTPException(400, "This one's paid already")
-    if not payload.amount or payload.amount <= 0:
-        raise HTTPException(400, "An amount above zero")
-    left = _left(e)
-    if payload.amount > left + 0.005:
-        raise HTTPException(400, f"Only ₹{left:,.0f} is left on this one")
-    e.payments = json.dumps(_pays(e) + [{"day": _day(payload.day), "amount": round(payload.amount, 2)}])
-    _settle(e)
+        raise HTTPException(400, "This one's paid already - mark it not paid first")
+    if e.rolled_from:
+        raise HTTPException(400, "This one pays off another spend already - unlink that first")
+    if old.rolled_from == e.id:
+        raise HTTPException(400, "That one pays off this one")
+    e.rolled_from = old.id
+    old.paid_on = e.day
     db.commit()
     return _out(e)
 
 
-@router.delete("/{entry_id}/payments/{index}", response_model=dict)
-def undo_payment(entry_id: int, index: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    """Take back one part payment (its place in date order)."""
+def _reopen(db: Session, e: OnMeEntry, caller: User) -> None:
+    if e.rolled_from:
+        old = db.query(OnMeEntry).filter(OnMeEntry.id == e.rolled_from, OnMeEntry.user_id == caller.id).first()
+        if old:
+            old.paid_on = None
+        e.rolled_from = None
+
+
+@router.post("/{entry_id}/unlink", response_model=dict)
+def unlink_on_me(entry_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Undo a link: the spend it paid off is open again."""
     e = _own(db, entry_id, caller)
-    pays = sorted(_pays(e), key=lambda p: p["day"])
-    if not 0 <= index < len(pays):
-        raise HTTPException(404, "No such payment")
-    pays.pop(index)
-    e.payments = json.dumps(pays) if pays else None
-    e.paid_on = None
-    _settle(e)
+    _reopen(db, e, caller)
     db.commit()
     return _out(e)
 
 
 @router.delete("/{entry_id}", status_code=204)
 def delete_on_me(entry_id: int, db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    db.delete(_own(db, entry_id, caller))
+    e = _own(db, entry_id, caller)
+    _reopen(db, e, caller)          # the spend it paid off is on you again
+    db.delete(e)
     db.commit()
 
 

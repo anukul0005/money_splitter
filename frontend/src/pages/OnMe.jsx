@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { listOnMe, addOnMe, editOnMe, deleteOnMe, payOnMe, undoOnMePayment } from '../api'
+import { listOnMe, addOnMe, editOnMe, deleteOnMe, linkOnMe, unlinkOnMe } from '../api'
 import DatePicker from '../components/DatePicker'
+import Dropdown from '../components/Dropdown'
 
 const INR = (n) => `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const day = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '')
@@ -12,8 +13,9 @@ const BLANK = { title: '', amount: '', day: '' }
  * /on-me - spends you bear yourself, not split or passed on: added here by
  * hand or from a card bill's line ("Keep on me"). A running total of what's
  * still on you; one paid off is marked paid and stays, struck through.
- * "Pay part" records part of one paid (a bill paid short of the whole):
- * only what's left of it counts, and paying the rest marks it paid.
+ * Read as a statement: spends add on their day, "paid off" comes off on
+ * the day it was paid. "Link" ties a card spend to the older one it paid
+ * off: that one closes and the balance moves by the difference that day.
  */
 export default function OnMe() {
   const nav = useNavigate()
@@ -21,7 +23,7 @@ export default function OnMe() {
   const [error, setError] = useState('')
   const [form, setForm] = useState(null)          // the add form, open
   const [editing, setEditing] = useState(null)    // { id, title, amount, day }
-  const [paying, setPaying] = useState(null)      // { id, amount, day } - a part payment being entered
+  const [linking, setLinking] = useState(null)    // { id, to } - picking the spend this one paid off
   const [busy, setBusy] = useState(false)
   const load = () => listOnMe().then((r) => setD(r.data)).catch(() => setError('Could not load.'))
   useEffect(() => { load() }, [])
@@ -37,15 +39,18 @@ export default function OnMe() {
     e.preventDefault()
     if (await run(() => addOnMe({ title: form.title, amount: Number(form.amount), day: form.day || today() }))) setForm(null)
   }
-  const savePay = async () => {
-    if (await run(() => payOnMe(paying.id, { amount: Number(paying.amount), day: paying.day || today() }))) setPaying(null)
+  const saveLink = async () => {
+    if (await run(() => linkOnMe(linking.id, Number(linking.to)))) setLinking(null)
   }
   const saveEdit = async () => {
     if (await run(() => editOnMe(editing.id, { title: editing.title, amount: Number(editing.amount), day: editing.day }))) setEditing(null)
   }
 
-  // Newest first on screen; the running total is worked out oldest first (server)
-  const rows = d ? [...d.entries].reverse() : []
+  // The statement, newest first on screen; the running balance is worked out oldest first (server)
+  const rows = d ? [...(d.statement || [])].reverse() : []
+  const byId = Object.fromEntries((d?.entries || []).map((e) => [e.id, e]))
+  // What a spend can be linked to: another open spend, not itself linked to it
+  const linkable = (e) => (d?.entries || []).filter((o) => o.id !== e.id && !o.paid_on && o.rolled_from !== e.id && o.day <= e.day)
 
   return (
     <div className="pb-24 md:pb-8">
@@ -107,11 +112,15 @@ export default function OnMe() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((e) => (
-                  <tr key={e.id} className={`align-top border-t border-amber-100 ${e.paid_on ? 'text-gray-400' : ''}`}>
-                    <td className="py-1.5 pr-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">{day(e.day)}</td>
+                {rows.map((r) => {
+                  const e = byId[r.id]
+                  const actions = r.kind !== 'paid' && e
+                  const minus = r.amount < 0
+                  return (
+                  <tr key={`${r.kind}-${r.id}`} className={`align-top border-t border-amber-100 ${r.kind === 'spend' && e?.paid_on ? 'text-gray-400' : ''}`}>
+                    <td className="py-1.5 pr-1 text-[10px] font-semibold text-gray-500 whitespace-nowrap">{day(r.day)}</td>
                     <td className="py-1.5 pr-2 break-words">
-                      {editing?.id === e.id ? (
+                      {editing?.id === r.id && actions ? (
                         <div className="space-y-1.5">
                           <input value={editing.title} onChange={(ev) => setEditing((x) => ({ ...x, title: ev.target.value }))} className="input text-xs" />
                           <input value={editing.amount} inputMode="decimal"
@@ -120,63 +129,67 @@ export default function OnMe() {
                           <div className="flex gap-3">
                             <button onClick={saveEdit} disabled={busy} className="text-[11px] font-black text-brand-600">Save</button>
                             <button onClick={() => setEditing(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
-                            <button onClick={() => window.confirm(`Delete "${e.title}"?`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
+                            <button onClick={() => window.confirm(`Delete "${e.title}"?${e.rolled_from ? ' The spend it paid off goes back on you.' : ''}`) && run(() => deleteOnMe(e.id)).then(() => setEditing(null))}
                               className="text-[11px] font-bold text-red-500 ml-auto">Delete</button>
                           </div>
                         </div>
+                      ) : r.kind === 'paid' ? (
+                        <>
+                          <p className="font-semibold text-green-700">Paid off</p>
+                          <p className="text-[10px] text-gray-400">{r.title} of {day(e?.day)}</p>
+                        </>
                       ) : (
                         <>
-                          <p className={`font-semibold ${e.paid_on ? 'line-through' : 'text-gray-800'}`}>{e.title}</p>
-                          {e.payments?.length > 0 && (
-                            <div className="mt-0.5 space-y-0.5">
-                              {e.payments.map((p, i) => (
-                                <p key={i} className="text-[10px] text-green-700">
-                                  Paid {INR(p.amount)} on {day(p.day)}
-                                  <button onClick={() => window.confirm(`Take back the ${INR(p.amount)} paid on ${day(p.day)}?`) && run(() => undoOnMePayment(e.id, i))}
-                                    className="ml-1.5 text-gray-400 font-bold" aria-label="Remove this payment">✕</button>
-                                </p>
-                              ))}
-                              {!e.paid_on && <p className="text-[10px] font-bold text-gray-700">{INR(e.left)} left of {INR(e.amount)}</p>}
-                            </div>
+                          <p className={`font-semibold ${r.kind === 'spend' && e?.paid_on ? 'line-through' : 'text-gray-800'}`}>{r.title}</p>
+                          {r.kind === 'link' && (
+                            <p className="text-[10px] text-gray-600">
+                              Paid by card {INR(r.spend)} for {r.replaces.title} of {day(r.replaces.day)} ({INR(r.replaces.amount)})
+                              {' · '}<b className={minus ? 'text-green-700' : 'text-red-600'}>{INR(Math.abs(r.amount))} {minus ? 'less' : 'more'} on you</b>
+                            </p>
+                          )}
+                          {r.kind === 'spend' && e?.paid_by && (
+                            <p className="text-[10px] text-gray-500">paid by card {day(e.paid_by.day)} - {INR(e.paid_by.amount)} now on you instead</p>
                           )}
                           <p className="text-[10px] text-gray-400">
                             {e.source ? `${e.source} · ` : e.card_ref ? 'card bill · ' : 'added by hand · '}
-                            {e.paid_on ? `paid ${day(e.paid_on)} · ` : ''}
-                            <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
-                              className="font-bold text-brand-500">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
-                            {!e.paid_on && (
+                            {e.paid_on && !e.paid_by ? `paid ${day(e.paid_on)} · ` : ''}
+                            {!e.paid_by && (
                               <>
+                                <button onClick={() => run(() => editOnMe(e.id, { paid: !e.paid_on, paid_on: today() }))}
+                                  className="font-bold text-brand-500">{e.paid_on ? 'Not paid' : 'Mark paid'}</button>
                                 {' · '}
-                                <button onClick={() => setPaying({ id: e.id, amount: '', day: today() })}
-                                  className="font-bold text-brand-500">Pay part</button>
                               </>
                             )}
-                            {' · '}
+                            {e.rolled_from ? (
+                              <button onClick={() => run(() => unlinkOnMe(e.id))} className="font-bold text-brand-500">Unlink</button>
+                            ) : !e.paid_on && linkable(e).length > 0 && (
+                              <button onClick={() => setLinking({ id: e.id, to: '' })} className="font-bold text-brand-500">Link</button>
+                            )}
+                            {(e.rolled_from || (!e.paid_on && linkable(e).length > 0)) && ' · '}
                             <button onClick={() => setEditing({ id: e.id, title: e.title, amount: String(e.amount), day: e.day })}
                               className="font-bold text-gray-500">Edit</button>
                           </p>
-                          {paying?.id === e.id && (
+                          {linking?.id === e.id && (
                             <div className="mt-1.5 space-y-1.5">
-                              <input autoFocus value={paying.amount} inputMode="decimal" placeholder={`Paid, up to ${INR(e.left)}`}
-                                onChange={(ev) => setPaying((x) => ({ ...x, amount: ev.target.value.replace(/[^\d.]/g, '') }))} className="input text-xs" />
-                              <DatePicker value={paying.day} onChange={(v) => setPaying((x) => ({ ...x, day: v }))} />
+                              <p className="text-[10px] text-gray-500">This pays off which spend? That one closes, and this one stands in for it.</p>
+                              <Dropdown size="sm" value={linking.to} placeholder="Pick a spend" onChange={(v) => setLinking((x) => ({ ...x, to: v }))}
+                                options={linkable(e).map((o) => ({ value: String(o.id), label: `${day(o.day)} · ${o.title} · ${INR(o.amount)}` }))} />
                               <div className="flex gap-3">
-                                <button onClick={savePay} disabled={busy || !(Number(paying.amount) > 0)}
-                                  className="text-[11px] font-black text-brand-600 disabled:opacity-50">Save payment</button>
-                                <button onClick={() => setPaying(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
+                                <button onClick={saveLink} disabled={busy || !linking.to} className="text-[11px] font-black text-brand-600 disabled:opacity-50">Link</button>
+                                <button onClick={() => setLinking(null)} className="text-[11px] font-bold text-gray-400">Cancel</button>
                               </div>
                             </div>
                           )}
                         </>
                       )}
                     </td>
-                    <td className={`py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${e.paid_on ? 'line-through' : 'text-gray-900'}`}>
-                      {INR(!e.paid_on && e.paid_part > 0 ? e.left : e.amount)}
-                      {!e.paid_on && e.paid_part > 0 && <span className="block text-[10px] font-normal text-gray-400 line-through">{INR(e.amount)}</span>}
+                    <td className={`py-1.5 text-right font-bold tabular-nums whitespace-nowrap ${minus ? 'text-green-700' : r.kind === 'spend' && e?.paid_on ? '' : 'text-gray-900'}`}>
+                      {minus ? '−' : r.kind === 'link' ? '+' : ''}{INR(Math.abs(r.amount))}
                     </td>
-                    <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-gray-600">{INR(e.running)}</td>
+                    <td className="py-1.5 text-right tabular-nums whitespace-nowrap text-gray-600">{INR(r.running)}</td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-amber-200">
