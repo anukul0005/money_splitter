@@ -450,7 +450,7 @@ export function LoansBills({ tab, others }) {
             const card = l.card_bank ? cardLabel(l.card_bank, l.card_last4) : cardFromText(l.note)
             return (
               <div key={l.id} id={`loan-${l.id}`}
-                className={`card scroll-mt-4 transition-shadow ${l.paid ? 'opacity-60' : ''} ${flash === `loan-${l.id}` ? 'ring-2 ring-brand-400' : ''}`}>
+                className={`card scroll-mt-4 transition-shadow ${flash === `loan-${l.id}` ? 'ring-2 ring-brand-400' : ''}`}>
                 <div className="flex items-start justify-between gap-2">
                   {card ? (
                     !iOwe
@@ -471,9 +471,16 @@ export function LoansBills({ tab, others }) {
                     {l.note && <p className="mt-1.5 px-2 py-1 text-xs font-semibold text-amber-900 bg-amber-50 border-l-4 border-amber-400 rounded-r">{l.note}</p>}
                   </div>
                   <div className="text-right shrink-0">
-                    <p className={`text-base font-black ${l.paid ? 'text-gray-400' : iOwe ? 'text-red-600' : 'text-green-600'}`}>
-                      {l.paid ? 'Paid' : INR(l.total_due)}
-                    </p>
+                    {l.paid ? (
+                      <p className="flex items-center justify-end gap-1 text-sm font-black text-green-600">
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-green-600 text-white" aria-hidden>
+                          <svg viewBox="0 0 16 16" className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3.5 8.5l3 3 6-7" /></svg>
+                        </span>
+                        Paid
+                      </p>
+                    ) : (
+                      <p className={`text-base font-black ${iOwe ? 'text-red-600' : 'text-green-600'}`}>{INR(l.total_due)}</p>
+                    )}
                     {!l.paid && <p className="text-[10px] text-gray-400">this loan</p>}
                   </div>
                 </div>
