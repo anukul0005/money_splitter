@@ -4,7 +4,7 @@ import PaymentList from '../components/PaymentList'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   getFriends, getGroups, getLoans, paymentsBetween, listUpiIdsFor, listMyUpiIds, createPaymentClaim,
-  sendNudge, getRecentNudges,
+  sendNudge, getRecentNudges, listOnMe,
 } from '../api'
 import { MONEY_CHANGED } from '../components/PaymentClaimsInbox'
 import { useUser } from '../UserContext'
@@ -429,6 +429,7 @@ export default function Balances() {
   const [expanded, setExpanded] = useState(new Set())
   const [payOpen, setPayOpen] = useState(false)
   const [nudges, setNudges] = useState({})        // lower-cased name -> last reminder sent
+  const [onMe, setOnMe] = useState(null)          // the On me page's spends - what's on your cards
 
   const load = () => {
     if (!user?.name) { setLoading(false); return }
@@ -444,6 +445,7 @@ export default function Balances() {
 
   useEffect(() => { load() }, [user?.name])
   useEffect(() => { getRecentNudges().then((r) => setNudges(r.data)).catch(() => {}) }, [user?.name])
+  useEffect(() => { if (owing) listOnMe().then((r) => setOnMe(r.data)).catch(() => setOnMe(null)) }, [user?.name, owing])
 
   useEffect(() => {
     const onChanged = () => load()
@@ -460,6 +462,14 @@ export default function Balances() {
     .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
 
   const total = rows.reduce((s, r) => s + Math.abs(r.net), 0)
+  // On your cards (the On me page): EMIs apart from one-off spends
+  const open = (onMe?.entries || []).filter((e) => !e.paid_on)
+  const emiTotal = open.filter((e) => e.emi_group).reduce((s, e) => s + e.amount, 0)
+  const cards = owing && onMe && onMe.total > 0.5
+    ? { total: onMe.total, emi: emiTotal, card: Math.max(onMe.total - emiTotal, 0),
+        emis: open.filter((e) => e.emi_group).length,
+        next: open.filter((e) => e.emi_group).sort((a, b) => a.day.localeCompare(b.day))[0] }
+    : null
 
   const toggle = (name) => setExpanded((s) => {
     const next = new Set(s)
@@ -494,10 +504,15 @@ export default function Balances() {
         <p className="text-white/50 text-[0.739rem] mt-1 font-medium">
           across {rows.length} {rows.length === 1 ? 'person' : 'people'} · groups + loans & bills
         </p>
+        {cards && (
+          <p className="text-white/70 text-[0.739rem] mt-0.5 font-semibold">
+            with your cards: {INR(total + cards.total)} in all
+          </p>
+        )}
       </div>
 
       <div className="px-5 mt-5 space-y-3 max-w-2xl">
-        {rows.length === 0 && (
+        {rows.length === 0 && !cards && (
           <div className="text-center py-20">
             <p className="text-3xl mb-2">✅</p>
             <p className="text-[0.862rem] text-gray-400">
@@ -520,6 +535,28 @@ export default function Balances() {
             onNudged={(name, at) => setNudges((n) => ({ ...n, [name.trim().toLowerCase()]: at }))}
           />
         ))}
+
+        {/* What's on your cards - the On me page, EMIs apart */}
+        {cards && (
+          <button onClick={() => nav('/on-me')} className="card w-full text-left active:scale-[0.99] transition-transform">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[0.887rem] font-bold text-gray-900">Cards →</p>
+                <p className="text-[0.739rem] text-gray-500 mt-1">
+                  Card <b className="text-gray-800">{INR(cards.card)}</b> · EMIs <b className="text-gray-800">{INR(cards.emi)}</b>
+                  {cards.emis > 0 && <span className="text-gray-400"> ({cards.emis} left)</span>}
+                </p>
+                {cards.next && (
+                  <p className="text-[0.739rem] text-gray-700 font-semibold mt-1">
+                    Next EMI {shortDate(cards.next.day)}: {INR(cards.next.amount)}
+                    <span className="font-normal text-gray-400"> · {cards.next.title}</span>
+                  </p>
+                )}
+              </div>
+              <span className="text-[1.108rem] font-black text-red-600 shrink-0">{INR(cards.total)}</span>
+            </div>
+          </button>
+        )}
       </div>
 
       {payOpen && (
