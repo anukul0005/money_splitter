@@ -12,6 +12,7 @@ import TimePicker from '../components/TimePicker'
 import { dn } from '../utils/displayName'
 import { compressImage } from '../utils/compressImage'
 import GuestsEditor, { chargedTotal, guestsJson } from '../components/GuestsEditor'
+import SuggestInput from '../components/SuggestInput'
 
 const PAYMENT_MODES = [
   { value: 'cash',        label: 'Cash' },
@@ -39,7 +40,6 @@ export default function AddExpense() {
   const [error, setError]                 = useState('')
   const [successCount, setSuccessCount]   = useState(0)
   const [members, setMembers]             = useState([])
-  const [existingTitles, setExistingTitles] = useState([])
 
   // ── Receipt scan ──
   const [scanBusy, setScanBusy]   = useState(false)
@@ -99,7 +99,7 @@ export default function AddExpense() {
   }, [])
 
   useEffect(() => {
-    if (!form.group_id) { setMembers([]); setExistingTitles([]); return }
+    if (!form.group_id) { setMembers([]); return }
     import('../api').then(({ getGroup }) =>
       getGroup(form.group_id).then((r) => {
         const ms = r.data.members || []
@@ -112,8 +112,6 @@ export default function AddExpense() {
         setCustomPcts(Object.fromEntries(ms.map((m) => [m.name, ''])))
         setCustomAmts(Object.fromEntries(ms.map((m) => [m.name, ''])))
         setTouchedPcts({})
-        const titles = [...new Set((r.data.expenses || []).map((e) => e.title).filter(Boolean))]
-        setExistingTitles(titles)
       })
     )
   }, [form.group_id, groups])
@@ -847,27 +845,20 @@ export default function AddExpense() {
         )}
         </>)}
 
-        {/* Title with autocomplete from existing group expenses */}
+        {/* Description, suggesting what you've written before (the app's own list) */}
         <div>
           <label className="label">Description</label>
-          <input
+          <SuggestInput
             className="input"
             placeholder="e.g. dinner at Punjab Grill"
             autoFocus={askTitle}
             value={form.title}
             onChange={set('title')}
-            list="expense-title-suggestions"
-            autoComplete="off"
           />
           <p className="text-[10px] text-gray-400 mt-1">
             The category and subcategory are worked out from this and the notes, by AI, right after you save.
             {!form.title.trim() && ' No description yet? Save it anyway - it stays highlighted in the group until you add one.'}
           </p>
-          {existingTitles.length > 0 && (
-            <datalist id="expense-title-suggestions">
-              {existingTitles.map((t) => <option key={t} value={t} />)}
-            </datalist>
-          )}
         </div>
 
         {/* Date */}

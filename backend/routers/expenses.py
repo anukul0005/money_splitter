@@ -114,26 +114,26 @@ _FOOD_CATS = ("food", "dining", "alcohol", "drink", "bar", "cafe", "coffee", "re
 
 
 def _clean_name(name) -> str | None:
-    """A description or venue fit to suggest: short, not statement noise."""
+    """A description or venue fit to suggest: short, not statement noise
+    (a UPI reference runs to many digits; "1795*6 - QI SPINE" is fine)."""
     s = " ".join(str(name or "").split())
-    if not s or len(s) > 40 or len(s.split()) > 6 or sum(c.isdigit() for c in s) > 2 or "/" in s:
+    if not s or len(s) > 40 or len(s.split()) > 6 or sum(c.isdigit() for c in s) > 6 or "/" in s:
         return None
     return s
 
 
 @router.get("/food-suggestions", response_model=dict)
 def food_suggestions(db: Session = Depends(get_db), caller: User = Depends(current_user)):
-    """What the description box suggests while typing, so a place is written
+    """What the description box suggests while typing, so a thing is written
     the same way each time: the places (venues, and what follows "at" in a
-    description) and the descriptions of the caller's food and drink
-    expenses, commonest first."""
+    food or drink description) and the descriptions of all the caller's
+    expenses and On me spends, commonest first."""
+    from models import OnMeEntry
     gids = [g.id for g in caller_groups(db, caller)]
-    if not gids:
-        return {"places": [], "titles": []}
-    from sqlalchemy import or_
-    food = or_(*[Expense.category.ilike(f"%{w}%") for w in _FOOD_CATS])
-    rows = (db.query(Expense.title, Expense.venue)
-            .filter(Expense.group_id.in_(gids), food).all())
+    food_words = tuple(_FOOD_CATS)
+    rows = (db.query(Expense.title, Expense.venue, Expense.category)
+            .filter(Expense.group_id.in_(gids)).all()) if gids else []
+    rows += [(t, None, None) for (t,) in db.query(OnMeEntry.title).filter(OnMeEntry.user_id == caller.id)]
     places: dict[str, list] = {}
     titles: dict[str, list] = {}
 
@@ -147,14 +147,16 @@ def food_suggestions(db: Session = Depends(get_db), caller: User = Depends(curre
         else:
             bucket[k] = [s, 1]
 
-    for title, venue in rows:
-        add(places, venue)
+    for title, venue, cat in rows:
         add(titles, title)
+        if not any(w in (cat or "").lower() for w in food_words):
+            continue                        # places: food and drink only
+        add(places, venue)
         low = (title or "").lower()
         i = low.rfind(" at ")
         if i >= 0:
             add(places, title[i + 4:])
-    rank = lambda b: [{"name": s, "n": n} for s, n in sorted(b.values(), key=lambda x: -x[1])][:400]
+    rank = lambda b: [{"name": s, "n": n} for s, n in sorted(b.values(), key=lambda x: -x[1])][:1500]
     return {"places": rank(places), "titles": rank(titles)}
 
 

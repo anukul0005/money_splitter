@@ -18,7 +18,8 @@ export function useFoodSuggestions(value, { placesOnly = false } = {}) {
   const head = m ? m[1] : ''
   const token = (m ? m[2] : placesOnly ? '' : value || '').trim().toLowerCase()
   let list = []
-  if (token.length >= 2) {
+  // from the first letter; every letter more narrows it (matched anywhere in the name)
+  if (token.length >= 1) {
     const pool = m ? data.places : [...data.places, ...data.titles]
     const seen = new Set()
     list = pool
@@ -29,7 +30,7 @@ export function useFoodSuggestions(value, { placesOnly = false } = {}) {
         return true
       })
       .sort((a, b) => (b.name.toLowerCase().startsWith(token) - a.name.toLowerCase().startsWith(token)) || b.n - a.n)
-      .slice(0, 6)
+      .slice(0, 8)
   }
   return [list, (name) => (m ? head + name : name)]
 }
