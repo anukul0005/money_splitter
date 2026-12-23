@@ -59,7 +59,7 @@ function Merchant({ m, nav }) {
           )}
           <div className="space-y-1.5">
             {list.map((v) => (
-              <button key={v.id} onClick={() => nav(`/groups/${v.group_id}`)} className="w-full text-left flex items-start justify-between gap-3">
+              <button key={v.id} onClick={() => nav(v.group_id ? `/groups/${v.group_id}` : '/cards')} className="w-full text-left flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs text-gray-800 break-words">{v.title || 'No description'}</p>
                   <p className="text-[10px] text-gray-400">{fmtDate(v.date)} · {v.group}{v.category ? ` · ${v.category}` : ''}</p>
