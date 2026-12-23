@@ -1741,6 +1741,28 @@ class TripPlan(Base):
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
 
+class OutingPlan(Base):
+    """An AI plan for going out - eating out, drinks, a place to visit -
+    and what it will cost (outing_planner.py). One person's own; the same
+    shape as TripPlan without a discussion. `parent_id`: the plan it revises."""
+
+    __tablename__ = "outing_plans"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    parent_id = Column(Integer, ForeignKey("outing_plans.id", ondelete="SET NULL"), nullable=True)
+    prompt = Column(Text, nullable=False)
+    status = Column(String(10), nullable=False, default="running")      # running | done | failed
+    steps_json = Column(Text, nullable=True)
+    spec_json = Column(Text, nullable=True)
+    research_json = Column(Text, nullable=True)
+    plan_json = Column(Text, nullable=True)
+    budget_json = Column(Text, nullable=True)
+    error = Column(String(500), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class SalaryCardSkip(Base):
     """A credit card spend the caller marked as already counted elsewhere (put
     into a group by hand, say) - the salary dashboard leaves it out of what the
