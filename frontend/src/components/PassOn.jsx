@@ -160,8 +160,8 @@ export function PassOnSheet({ x, all = [], refKey, source, dueDate, already = 0,
         )}
         {grouping && (
           <p className="text-[11px] text-gray-600 bg-amber-50 border border-amber-200 rounded-md p-2">
-            The whole {INR(x.amount)} goes into your group for <b>{day(x.date)}</b> - or a new one of that name if there isn't one -
-            paid by you and split with the people you pick. Anyone not in that group is added to it.
+            The whole {INR(x.amount)} goes into your <b>{day(x.date)}</b> group with just you and the people you pick -
+            or a new one of that name if there isn't one - paid by you and split with them. Groups with anyone else stay as they are.
           </p>
         )}
         {!grouping && booking && (

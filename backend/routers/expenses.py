@@ -455,6 +455,46 @@ def expense_to_group(expense_id: int, payload: ToDateGroupIn, background_tasks: 
     return {"group_id": g.id, "group": g.name, "created": created, "expense_id": e.id}
 
 
+@router.post("/{expense_id}/to-monthly", response_model=dict)
+def expense_to_monthly(expense_id: int, background_tasks: BackgroundTasks,
+                       db: Session = Depends(get_db), caller: User = Depends(current_user)):
+    """Take a spend you paid out of a shared group and back onto your own
+    monthly sheet for its month - all on you again, as before it was split.
+    Undoes a move into the wrong group."""
+    from models import KnowledgeItem
+    e = db.query(Expense).filter(Expense.id == expense_id).first()
+    if not e:
+        raise HTTPException(404, "Expense not found")
+    src = member_group(e.group_id, caller, db, with_history=False)
+    me = caller.name
+    if len(src.members) < 2:
+        raise HTTPException(400, "This is on your own sheet already")
+    if (e.paid_by or "").strip().lower() != me.lower():
+        raise HTTPException(400, "Only a spend you paid goes back to your monthly sheet")
+    if db.query(Loan.id).filter(Loan.card_ref == f"exp:{e.id}").first():
+        raise HTTPException(400, "Part of this is a loan already - take that back first")
+    day = (e.date or "")[:10]
+    if len(day) != 10 or _days_apart(day, day) is None:
+        raise HTTPException(400, "This spend has no date")
+    g = merchant_memory._monthly_group(db, me, day)
+    if g is None:
+        raise HTTPException(400, "This spend has no date")
+    own = g.members[0].name if g.members else me
+    e.group_id = g.id
+    e.paid_by = own
+    e.participants = own
+    e.divider = 1
+    e.individual_amount = None
+    e.split_json = None
+    e.settled_by = None
+    db.query(KnowledgeItem).filter(KnowledgeItem.expense_id == e.id).update({"group_id": g.id})
+    summary = f"{e.title or e.category or 'Expense'}: ₹{e.amount:,.0f}"
+    record_activity(db, src, me, "took an expense out", summary)
+    db.commit()
+    background_tasks.add_task(notify_group_activity_bg, src.id, me, "took an expense out", summary)
+    return {"group_id": g.id, "group": g.name, "from_group_id": src.id}
+
+
 @router.delete("/{expense_id}", status_code=204)
 def delete_expense(expense_id: int, background_tasks: BackgroundTasks,
                    db: Session = Depends(get_db),

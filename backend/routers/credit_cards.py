@@ -1032,27 +1032,26 @@ def _date_group_key(name: str) -> str | None:
 
 
 def into_date_group(db: Session, caller: User, day: str, people: list[str], background_tasks: BackgroundTasks):
-    """The caller's group for a day ("17 Nov 26"), with `people` added if
-    they aren't in it - or a new group of that name with them. Returns
-    (group, created, names), names mapping lower-case to each member's own
-    spelling."""
+    """The caller's group for a day ("17 Nov 26") with exactly the caller and
+    `people` in it - or a new group of that name with them. A group for that
+    day with anyone else in it (or missing one of them) is left alone: people
+    are never added to an existing group. Returns (group, created, names),
+    names mapping lower-case to each member's own spelling."""
     from auth import caller_groups
     from models import Group
     from routers.groups import create_group, update_group
     from schemas import GroupCreate, GroupUpdate
     me = caller.name
+    want = {me.lower(), *(n.lower() for n in people)}
     group = next((g for g in caller_groups(db, caller, history=False)
-                  if _date_group_key(g.name) == day), None)
+                  if _date_group_key(g.name) == day
+                  and {(mb.name or "").strip().lower() for mb in g.members} == want), None)
     y, m, d = day.split("-")
     if group is None:
         made = create_group(GroupCreate(name=f"{int(d)} {_MON[int(m) - 1].title()} {y[2:]}", members=[me, *people],
                                         created_by=me), background_tasks, db, caller)
         group_id, created = made.id, True
     else:
-        have = {mb.name.lower() for mb in group.members}
-        missing = [n for n in people if n.lower() not in have]
-        if missing:
-            update_group(group.id, GroupUpdate(members_add=missing, updated_by=me), background_tasks, db, caller)
         group_id, created = group.id, False
     g = db.get(Group, group_id)
     db.refresh(g)

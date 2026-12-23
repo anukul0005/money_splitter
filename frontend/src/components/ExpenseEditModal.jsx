@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import SuggestInput from './SuggestInput'
-import { updateExpense } from '../api'
+import { updateExpense, expenseToMonthly } from '../api'
+import { ask } from './ConfirmDialog'
 import { useUser } from '../UserContext'
 import ReceiptInfo from './ReceiptInfo'
 import Dropdown from './Dropdown'
@@ -489,6 +490,21 @@ export default function ExpenseEditModal({ expense, group, onSave, onClose }) {
 
           {error && (
             <p className="text-xs text-red-500 bg-red-50 border border-red-100 rounded-md px-3 py-2">{error}</p>
+          )}
+
+          {/* A spend you paid, in a shared group: take it back onto your own monthly sheet (undoes a move into the wrong group) */}
+          {members.length > 1 && (expense.paid_by || '').toLowerCase() === (currentUser?.name || '').toLowerCase() && (
+            <button type="button" disabled={saving}
+              onClick={async () => {
+                if (!(await ask(`Move "${expense.title || 'this expense'}" back to your monthly sheet? It comes out of ${group.name} - all on you again, not split.`, { ok: 'Move back' }))) return
+                setSaving(true); setError('')
+                try { await expenseToMonthly(expense.id); onSave() } catch (e) {
+                  setError(e.response?.data?.detail || 'Could not move it.')
+                } finally { setSaving(false) }
+              }}
+              className="w-full text-xs font-bold text-brand-600 border border-dashed border-amber-200 rounded-md py-2.5 disabled:opacity-50">
+              Move back to my monthly sheet
+            </button>
           )}
         </div>
 
