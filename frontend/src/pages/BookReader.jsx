@@ -169,7 +169,10 @@ const Para = memo(function Para({ p, text, ws, active, mark, heading, size, nigh
     const on = i === active
     parts.push(
       <span key={i} data-w={i} onClick={() => onWord(p, i)}
-        className={on ? (night ? 'bg-[#e3b45c]/35 text-[#fff4dc] rounded-sm shadow-[0_0_0_2px_rgba(227,180,92,0.35)]' : 'bg-amber-300 text-gray-950 rounded-sm shadow-[0_0_0_2px_rgb(252,211,77)]')
+        // The word being read: made bolder (a text-shadow, so the line doesn't
+        // reflow as it moves) on a soft blue tint - no yellow.
+        className={on ? (night ? 'text-white bg-[#5c9ceb]/25 rounded-sm shadow-[0_0_0_2px_rgba(92,156,235,0.25)] [text-shadow:0.4px_0_0_currentColor,-0.4px_0_0_currentColor]'
+          : 'text-gray-950 bg-accent-500/15 rounded-sm shadow-[0_0_0_2px_rgba(59,130,246,0.15)] [text-shadow:0.4px_0_0_currentColor,-0.4px_0_0_currentColor]')
           : i === mark ? 'underline decoration-brand-400 decoration-2 underline-offset-4' : 'cursor-pointer'}>
         {text.slice(w.s, w.e)}
       </span>,
