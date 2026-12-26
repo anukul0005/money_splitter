@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { editBook, getBook, listVoices, prepareAudio, prepareProgress, speakText } from '../api'
+import { editBook, getBook, listVoices, pauseLaptopJob, prepareAudio, prepareProgress, resumeLaptopJob, speakText, stopLaptopJob } from '../api'
 import Dropdown from '../components/Dropdown'
 
 /*
@@ -206,6 +206,8 @@ export default function BookReader() {
   const [appNote, setAppNote] = useState('')
   const [preparing, setPreparing] = useState('')
   const [prep, setPrep] = useState(null)               // the server making this book's audio ahead
+  const prepRef = useRef(null)
+  prepRef.current = prep
   const [appSpeed, setAppSpeed] = useState(null)
   const aheadN = useRef(0)
   const appDown = useRef(false)
@@ -426,6 +428,12 @@ export default function BookReader() {
         clearTimers(); setPreparing('')
         if (eng.app.startsWith('lap:') && /made on your laptop yet/.test(e.message) && book) {
           // Not made yet: ask the laptop for this part first, and wait for it.
+          const pq = prepRef.current
+          if (pq?.paused || pq?.stopped) {
+            lapWait.current = 0; stop()
+            setAppNote(`This part isn't made yet, and making it on your laptop is ${pq.paused ? 'paused - tap ▶ Resume' : 'stopped - tap ▶ Make the rest'} to carry on.`)
+            return
+          }
           const n = (lapWait.current += 1)
           if (n === 1) {
             prepareAudio(book.id, eng.app, sentencesFrom(p, from, 30), 'ahead').then((r) => {
@@ -633,6 +641,13 @@ export default function BookReader() {
       if (last) setPrep(last)
     } catch { setAppNote('Could not ask the server to prepare the audio.') }
   }
+  // Pause, stop or carry on the laptop making this book in the background
+  const laptopJob = async (call) => {
+    try {
+      await call(prep.job)
+      setPrep((await prepareProgress(book.id, appNow)).data)
+    } catch { setAppNote("Couldn't reach the server - try again.") }
+  }
   // Playing in a laptop voice hands the laptop the rest of the book too, once:
   // it carries on making it in the background whenever it's on, and what's
   // made is kept on the server, so it plays on any device.
@@ -804,6 +819,12 @@ export default function BookReader() {
                   <span className="font-semibold">
                     {prep.done >= prep.total ? '✓ Made on your laptop - plays any time'
                       : `💻 Your laptop: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)${prep.paused ? ' · paused' : prep.up ? '' : " · laptop off - it carries on when it's on"}`}
+                    {prep.done < prep.total && prep.job && (prep.stopped ? (
+                      <>{' · stopped · '}<button onClick={() => laptopJob(resumeLaptopJob)} className="font-bold text-brand-600">▶ Make the rest</button></>
+                    ) : (
+                      <>{' · '}<button onClick={() => laptopJob(prep.paused ? resumeLaptopJob : pauseLaptopJob)} className="font-bold text-brand-600">{prep.paused ? '▶ Resume' : '❚❚ Pause'}</button>
+                        {' · '}<button onClick={() => laptopJob(stopLaptopJob)} className="font-bold text-brand-600">■ Stop</button></>
+                    ))}
                     {' · '}<button onClick={() => nav('/books/laptop')} className="font-bold text-brand-600">Laptop studio</button>
                   </span>
                 ) : (

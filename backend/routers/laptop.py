@@ -133,7 +133,7 @@ def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
     out = {"status": "ready" if is_up(lp) else "off", "speed": None, "laptop": True, "up": is_up(lp)}
     if job:
         failed = len(json.loads(job.failed_json or "[]"))
-        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id, paused=job.status == "paused",
+        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id, paused=job.status == "paused", stopped=job.status == "stopped",
                    waiting=0 if job.status != "making" else max(0, job.total - job.cursor),
                    error=job.error if job.status != "done" else None)
     return out
@@ -285,10 +285,22 @@ def pause_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(cur
     return {"ok": True}
 
 
+@router.post("/jobs/{job_id}/stop")
+def stop_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """No more of this book in the background - what's made stays and plays.
+    Playing it again doesn't restart it; only "Make the rest" (resume) does."""
+    job = _own_job(db, me, job_id)
+    if job.status in ("making", "paused"):
+        job.status, job.updated_at = "stopped", _now()
+        _FIRST.pop(job.id, None)
+        db.commit()
+    return {"ok": True}
+
+
 @router.post("/jobs/{job_id}/resume")
 def resume_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
     job = _own_job(db, me, job_id)
-    if job.status == "paused":
+    if job.status in ("paused", "stopped"):
         job.status, job.updated_at = "making", _now()
         _advance(job)
         db.commit()

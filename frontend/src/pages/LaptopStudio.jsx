@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   askLaptop, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
-  linkLaptop, pauseLaptopJob, resumeLaptopJob, unlinkLaptop,
+  linkLaptop, pauseLaptopJob, resumeLaptopJob, stopLaptopJob, unlinkLaptop,
 } from '../api'
 import { ask } from '../components/ConfirmDialog'
 import Dropdown from '../components/Dropdown'
@@ -176,8 +176,8 @@ function Job({ j, onChange }) {
           <p className="text-sm font-bold text-gray-900 truncate">{j.title}</p>
           <p className="text-[10px] text-gray-400">{j.voice_name} · {j.done} of {j.total} sentences{j.failed ? ` · ${j.failed} skipped` : ''}</p>
         </button>
-        <span className={`text-[10px] font-bold shrink-0 ${j.status === 'done' ? 'text-emerald-600' : j.status === 'paused' ? 'text-gray-400' : 'text-brand-600'}`}>
-          {j.status === 'done' ? '✓ Ready' : j.status === 'paused' ? 'Paused' : `${pct}%`}
+        <span className={`text-[10px] font-bold shrink-0 ${j.status === 'done' ? 'text-emerald-600' : j.status === 'paused' || j.status === 'stopped' ? 'text-gray-400' : 'text-brand-600'}`}>
+          {j.status === 'done' ? '✓ Ready' : j.status === 'paused' ? `Paused · ${pct}%` : j.status === 'stopped' ? `Stopped · ${pct}%` : `${pct}%`}
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-amber-100 mt-1.5 overflow-hidden">
@@ -187,6 +187,8 @@ function Job({ j, onChange }) {
       <div className="flex gap-3 mt-1.5 text-[11px] font-bold">
         {j.status === 'making' && <button onClick={() => act('…', () => pauseLaptopJob(j.id))} className="text-gray-500">❚❚ Pause</button>}
         {j.status === 'paused' && <button onClick={() => act('…', () => resumeLaptopJob(j.id))} className="text-brand-600">▶ Resume</button>}
+        {(j.status === 'making' || j.status === 'paused') && <button onClick={() => act('…', () => stopLaptopJob(j.id))} className="text-gray-500">■ Stop</button>}
+        {j.status === 'stopped' && <button onClick={() => act('…', () => resumeLaptopJob(j.id))} className="text-brand-600">▶ Make the rest</button>}
         {j.done > 0 && <button onClick={download} className="text-brand-600">⬇ Download MP3</button>}
         <button onClick={remove} className="text-gray-400">Delete</button>
         {busy && <span className="text-gray-400 font-normal">{busy}</span>}

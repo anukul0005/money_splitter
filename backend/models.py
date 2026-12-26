@@ -2407,7 +2407,7 @@ class LaptopJob(Base):
     cursor = Column(Integer, nullable=False, default=0, server_default="0")
     done = Column(Integer, nullable=False, default=0, server_default="0")
     failed_json = Column(Text, nullable=True)
-    status = Column(String(12), nullable=False, default="making", server_default="making")  # making | paused | done
+    status = Column(String(12), nullable=False, default="making", server_default="making")  # making | paused | stopped | done
     error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=True)
