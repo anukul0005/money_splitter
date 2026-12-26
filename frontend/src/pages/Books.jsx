@@ -269,8 +269,22 @@ export default function Books() {
   const onFile = async (file) => {
     if (!file) return
     setBusy(`Reading “${file.name}”…`); setError('')
+    // Read it on the phone first: an iPhone can hand over a file it can't
+    // actually open (still in iCloud, or an .epub that's really a folder),
+    // which otherwise fails as a bare "Network Error".
+    let data
     try {
-      const b = (await importBook(file)).data
+      const buf = await file.arrayBuffer()
+      if (!buf.byteLength) throw new Error('empty')
+      data = new File([buf], file.name, { type: file.type || 'application/octet-stream' })
+    } catch {
+      setBusy(''); if (fileRef.current) fileRef.current.value = ''
+      setError(`Your phone couldn't open “${file.name}”. If it's in iCloud, open it once in the Files app so it downloads, then try again. An .epub from Apple Books or a Mac is really a folder - share it as a file (or zip it) first.`)
+      return
+    }
+    if (data.size > 25 * 1024 * 1024) { setBusy(''); if (fileRef.current) fileRef.current.value = ''; setError('That file is over 25 MB.'); return }
+    try {
+      const b = (await importBook(data)).data
       setRows((r) => [b, ...(r || [])])
     } catch (e) { setError(err(e, 'Could not import that file.')) }
     finally { setBusy(''); if (fileRef.current) fileRef.current.value = '' }
