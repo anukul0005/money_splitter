@@ -245,6 +245,7 @@ def _words(text: str) -> int:
 def _row(b: Book) -> dict:
     return {
         "id": b.id, "title": b.title, "author": b.author, "kind": b.kind, "source": b.source,
+        "has_cover": bool(getattr(b, "cover_type", None)) or bool(b.source == "classic" and _classic_cover(b.title)),
         "words": b.words, "chars": b.chars, "pos": b.pos,
         "progress": round(min(1.0, b.pos / b.chars), 4) if b.chars else 0,
         "created_at": b.created_at.isoformat() if b.created_at else None,
@@ -276,7 +277,7 @@ def _mine(db: Session, book_id: int, me: User) -> Book:
 @router.get("")
 def list_books(db: Session = Depends(get_db), me: User = Depends(current_user)):
     cols = (Book.id, Book.title, Book.author, Book.kind, Book.source, Book.words, Book.chars,
-            Book.pos, Book.created_at, Book.read_at)
+            Book.pos, Book.created_at, Book.read_at, Book.cover_type)
     rows = (db.query(*cols).filter(Book.owner == me.name)
             .order_by(Book.read_at.desc().nullslast(), Book.created_at.desc()).all())
     return [_row(r) for r in rows]
@@ -444,6 +445,11 @@ CLASSICS = [
      "blurb": "पढ़ाई में डूबे रहने वाले बड़े भाई और खेलों के शौकीन छोटे भाई की कहानी।"},
     {"slug": "namak-ka-daroga", "title": "नमक का दारोगा", "author": "प्रेमचंद", "kind": "story", "file": "hi_namak_ka_daroga.txt", "year": None,
      "blurb": "ईमानदार दारोगा वंशीधर और धनी अलोपीदीन - धर्म और धन की टक्कर।"},
+    # Project Gutenberg #1399, Constance Garnett's translation; "Part One — Chapter 1"
+    # headings because every part starts its chapters again at 1
+    {"slug": "anna-karenina", "title": "Anna Karenina", "author": "Leo Tolstoy", "kind": "book",
+     "file": "anna_karenina.txt", "year": 1878, "cover": "anna_karenina.svg",
+     "blurb": "A married woman in Petersburg society falls for a young officer, and pays for it - beside her, Levin looks for a life that means something."},
 ]
 _CLASSICS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "classics")
 
@@ -458,8 +464,17 @@ def list_classics(db: Session = Depends(get_db), me: User = Depends(current_user
     out = []
     for c in CLASSICS:
         b = _classic_copy(db, me, c)
-        out.append({k: c[k] for k in ("slug", "title", "author", "kind", "year", "blurb")} | {"book_id": b.id if b else None})
+        out.append({k: c[k] for k in ("slug", "title", "author", "kind", "year", "blurb")}
+                   | {"book_id": b.id if b else None, "cover": bool(c.get("cover"))})
     return out
+
+
+@router.get("/classics/{slug}/cover")
+def classic_cover(slug: str, me: User = Depends(current_user)):
+    c = next((x for x in CLASSICS if x["slug"] == slug and x.get("cover")), None)
+    if not c:
+        raise HTTPException(404, "No cover")
+    return _cover_file(os.path.join(_COVERS_DIR, c["cover"]))
 
 
 @router.post("/classics/{slug}")
@@ -473,6 +488,79 @@ def add_classic(slug: str, db: Session = Depends(get_db), me: User = Depends(cur
     with open(os.path.join(_CLASSICS_DIR, c["file"]), encoding="utf-8") as f:
         body, chapters = _from_text(f.read())
     return _save(db, me, c["title"], c["author"], c["kind"], "classic", body, chapters)
+
+
+# --------------------------------------------------------------- covers
+# The owner's own image for a book, or the one a classic comes with
+# (classics/covers). Shown as an <img> from a blob, so an SVG's scripts never
+# run; served with a CSP that forbids them anyway.
+
+_COVERS_DIR = os.path.join(_CLASSICS_DIR, "covers")
+COVER_TYPES = {"image/png", "image/jpeg", "image/webp", "image/svg+xml"}
+MAX_COVER = 2 * 1024 * 1024
+_SAFE = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+         "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"}
+
+
+def _classic_cover(title: str) -> str | None:
+    c = next((x for x in CLASSICS if x["title"] == title and x.get("cover")), None)
+    path = os.path.join(_COVERS_DIR, c["cover"]) if c else None
+    return path if path and os.path.exists(path) else None
+
+
+def _cover_file(path: str) -> Response:
+    with open(path, "rb") as f:
+        data = f.read()
+    return Response(data, media_type="image/svg+xml" if path.endswith(".svg") else "image/png", headers=_SAFE)
+
+
+def _sniff(data: bytes) -> str | None:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    head = data[:512].lstrip().lower()
+    if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in data[:2048].lower()):
+        return "image/svg+xml"
+    return None
+
+
+@router.get("/{book_id}/cover")
+def get_cover(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    if b.cover and b.cover_type:
+        return Response(b.cover, media_type=b.cover_type, headers=_SAFE)
+    path = _classic_cover(b.title) if b.source == "classic" else None
+    if not path:
+        raise HTTPException(404, "No cover")
+    return _cover_file(path)
+
+
+@router.post("/{book_id}/cover")
+async def set_cover(book_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
+                    me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    data = await file.read(MAX_COVER + 1)
+    if len(data) > MAX_COVER:
+        raise HTTPException(400, "That image is over 2 MB.")
+    kind = _sniff(data)
+    if kind not in COVER_TYPES:
+        raise HTTPException(400, "Use a PNG, JPEG, WebP or SVG image.")
+    if kind == "image/svg+xml" and re.search(rb"<script|\son\w+\s*=|javascript:", data, re.I):
+        raise HTTPException(400, "That SVG has scripts in it.")
+    b.cover, b.cover_type = data, kind
+    db.commit()
+    return _row(b)
+
+
+@router.delete("/{book_id}/cover")
+def clear_cover(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    b.cover, b.cover_type = None, None
+    db.commit()
+    return _row(b)
 
 
 @router.get("/{book_id}")

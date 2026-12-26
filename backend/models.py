@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, Integer, String, Float, Boolean, Text, ForeignKey, DateTime, Date, UniqueConstraint,
+    Column, Integer, String, Float, Boolean, Text, ForeignKey, DateTime, Date, UniqueConstraint, LargeBinary,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -2370,6 +2370,8 @@ class Book(Base):
     pos = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     read_at = Column(DateTime(timezone=True), nullable=True)
+    cover = Column(LargeBinary, nullable=True)          # the owner's own cover image (classics have theirs in classics/covers)
+    cover_type = Column(String(40), nullable=True)      # its media type, e.g. image/png
 
 
 class Laptop(Base):

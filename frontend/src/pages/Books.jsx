@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { addClassic, deleteBook, editBook, importBook, laptopOverview, listBooks, listClassics, pasteBook } from '../api'
+import {
+  addClassic, bookCover, classicCover, clearBookCover, deleteBook, editBook, importBook, laptopOverview, listBooks,
+  listClassics, pasteBook, setBookCover,
+} from '../api'
 import { ask } from '../components/ConfirmDialog'
 
 const TABS = [
@@ -20,6 +23,26 @@ const ago = (iso) => {
   const d = (Date.now() - new Date(iso)) / 86400000
   return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago`
     : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+// A book's cover: its image when it has one (fetched with the sign-in, kept
+// for the visit), else its first letter on a plain colour.
+const covers = new Map()
+function Cover({ id, load, letter, dark }) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    if (!id) { setUrl(null); return }
+    let live = true
+    if (!covers.has(id)) covers.set(id, load().then((r) => URL.createObjectURL(r.data)).catch(() => null))
+    covers.get(id).then((u) => { if (live) setUrl(u) })
+    return () => { live = false }
+  }, [id])
+  if (url) return <img src={url} alt="" className="w-14 h-20 shrink-0 rounded-sm object-cover shadow-sm bg-gray-100" />
+  return (
+    <span className={`w-14 h-20 shrink-0 rounded-sm flex items-center justify-center text-xl font-black shadow-sm ${dark ? 'bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 font-serif' : 'bg-gradient-to-br from-brand-300 to-brand-500 text-white'}`}>
+      {letter}
+    </span>
+  )
 }
 
 // The owner's laptop as a narrator: up or off, and what it's making (pages/LaptopStudio.jsx).
@@ -104,6 +127,17 @@ function Row({ b, nav, onChange, onGone }) {
   const [author, setAuthor] = useState(b.author || '')
   const [kind, setKind] = useState(b.kind)
   const [error, setError] = useState('')
+  const [coverV, setCoverV] = useState(0)
+  const coverRef = useRef(null)
+  const pickCover = async (file) => {
+    if (!file) return
+    setError('')
+    try { onChange((await setBookCover(b.id, file)).data); setCoverV((v) => v + 1) }
+    catch (e) { setError(err(e, 'Could not use that image.')) }
+  }
+  const dropCover = async () => {
+    try { onChange((await clearBookCover(b.id)).data); setCoverV((v) => v + 1) } catch (e) { setError(err(e, 'Could not remove the cover.')) }
+  }
   const save = async () => {
     try { onChange((await editBook(b.id, { title, author, kind })).data); setEdit(false) }
     catch (e) { setError(err(e, 'Could not save.')) }
@@ -116,9 +150,7 @@ function Row({ b, nav, onChange, onGone }) {
   return (
     <div className="card">
       <button onClick={() => nav(`/books/${b.id}`)} className="w-full text-left flex items-start gap-3">
-        <span className="w-10 h-14 shrink-0 rounded-sm bg-gradient-to-br from-brand-300 to-brand-500 text-white flex items-center justify-center text-lg font-black shadow-sm">
-          {(b.title || '?')[0].toUpperCase()}
-        </span>
+        <Cover id={b.has_cover ? `b${b.id}.${coverV}` : null} load={() => bookCover(b.id)} letter={[...(b.title || '?')][0].toUpperCase()} />
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-bold text-gray-900 break-words">{b.title}</span>
           <span className="block text-[11px] text-gray-500 mt-0.5">
@@ -136,7 +168,7 @@ function Row({ b, nav, onChange, onGone }) {
         </span>
       </button>
       {!edit && (
-        <div className="flex gap-4 mt-2 pl-[3.25rem] text-[11px] font-bold">
+        <div className="flex gap-4 mt-2 pl-[4.25rem] text-[11px] font-bold">
           <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>
@@ -146,6 +178,13 @@ function Row({ b, nav, onChange, onGone }) {
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" autoComplete="off" />
           <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Author" autoComplete="off" />
           <Kind value={kind} onChange={setKind} />
+          <input ref={coverRef} type="file" className="hidden" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg"
+            onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = '' }} />
+          <div className="flex items-center gap-3 text-xs font-bold">
+            <button type="button" onClick={() => coverRef.current?.click()} className="text-brand-600">🖼 {b.has_cover ? 'Change cover' : 'Add a cover'}</button>
+            {b.has_cover && b.source !== 'classic' && <button type="button" onClick={dropCover} className="text-gray-400">Remove cover</button>}
+            <span className="font-normal text-gray-400">PNG, JPEG, WebP or SVG, up to 2 MB</span>
+          </div>
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button onClick={save} className="btn-primary py-2 text-sm">Save</button>
@@ -248,9 +287,7 @@ export default function Books() {
               {notYet.map((c) => (
                 <button key={c.slug} onClick={() => openClassic(c)} disabled={!!busy}
                   className="w-full text-left bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 flex items-start gap-3">
-                  <span className="w-10 h-14 shrink-0 rounded-sm bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 flex items-center justify-center text-lg font-black font-serif shadow-sm">
-                    {[...c.title.replace(/^The /, '')][0]}
-                  </span>
+                  <Cover id={c.cover ? `c${c.slug}` : null} load={() => classicCover(c.slug)} letter={[...c.title.replace(/^The /, '')][0]} dark />
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-gray-900">{c.title}</span>
                     <span className="block text-[11px] text-gray-500">{c.author}{c.year ? ` · ${c.year}` : ''} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
