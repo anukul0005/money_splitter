@@ -45,7 +45,7 @@ const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|je
 // only in its voiceURI (com.apple.voice.premium.en-US.Ava), so look at both.
 const vid = (v) => `${v.name} ${v.voiceURI || ''}`.toLowerCase()
 const isNatural = (v) => /natural|neural|premium|enhanced|wavenet|studio|journey/.test(vid(v))
-const voiceScore = (v) => {
+const voiceScore = (v, lang = 'en') => {
   const n = vid(v)
   let s = 0
   if (/natural|neural|wavenet|studio|journey/.test(n)) s += 100
@@ -55,7 +55,7 @@ const voiceScore = (v) => {
   const w = WARM.findIndex((x) => new RegExp(`\\b${x}\\b`).test(n))
   if (w >= 0) s += 40 - w
   if (NOVELTY.test(n) || /\b(zira|david|mark|compact)\b/.test(n)) s -= 80
-  if ((v.lang || '').toLowerCase().startsWith('en')) s += 30
+  if ((v.lang || '').toLowerCase().startsWith(lang)) s += lang === 'en' ? 30 : 200   // a Hindi book wants a Hindi voice above all
   return s
 }
 const voiceLabel = (v) => {
@@ -267,26 +267,35 @@ export default function BookReader() {
     listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || ''); setAppSpeed(r.data.speed) })
       .catch(() => setAppVoices([]))
   }, [])
-  const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name)), [voices])
+  // The book's language - Hindi when much of it is Devanagari - picks the
+  // voices offered, and its own remembered choice (prefs.voiceHi).
+  const bookLang = useMemo(() => {
+    const t = (book?.body || '').slice(0, 3000).replace(/\s/g, '')
+    return t && (t.match(/[\u0900-\u097F]/g) || []).length / t.length > 0.3 ? 'hi' : 'en'
+  }, [book])
+  const vk = bookLang === 'hi' ? 'voiceHi' : 'voice'
+  const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
   const best = ranked[0]
-  const hasApp = !!appVoices?.length
+  const appList = useMemo(() => (appVoices || []).filter((v) => (v.lang || 'en') === bookLang), [appVoices, bookLang])
+  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList[0]?.id
+  const hasApp = !!appList.length
   const voiceOptions = useMemo(() => {
-    const app = (appVoices || []).map((v) => ({ value: `app:${v.id}`, label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.accent}` }))
-    const dflt = (appVoices || []).find((v) => v.id === appDefault)
+    const app = appList.map((v) => ({ value: `app:${v.id}`, label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.accent}` }))
+    const dflt = appList.find((v) => v.id === appDflt)
     return [
       { value: '', label: dflt ? `Best: ${dflt.label}` : best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
       ...app,
       ...ranked.map((v) => ({ value: v.voiceURI, label: `${app.length ? 'Device · ' : ''}${voiceLabel(v)}` })),
     ]
-  }, [appVoices, appDefault, ranked, best])
+  }, [appList, appDflt, ranked, best])
   // Which voice reads: the app's (its id) or the device's (a SpeechSynthesisVoice)
-  const engineOf = useCallback((pv) => {
+  const engineOf = useCallback((pv = '') => {
     if (hasApp && !appDown.current) {
-      if (pv.startsWith('app:')) return { app: pv.slice(4) }
-      if (!pv) return { app: appDefault }
+      if (pv.startsWith('app:') && appList.some((v) => `app:${v.id}` === pv)) return { app: pv.slice(4) }
+      if (!pv || pv.startsWith('app:')) return { app: appDflt }
     }
     return { device: voices.find((x) => x.voiceURI === pv) || best }
-  }, [hasApp, appDefault, voices, best])
+  }, [hasApp, appList, appDflt, voices, best])
 
   // The sentences the app's voice will be given, in order, from character
   // `at` of paragraph p - the same pieces speakFrom asks for, so what's made
@@ -338,7 +347,7 @@ export default function BookReader() {
     const text = paras[p].text
     const from = ws[w].s
     const pr = prefsRef.current
-    const eng = engineOf(pr.voice)
+    const eng = engineOf(pr[vk])
     const { end, mark } = pieceEnd(text, from, !!eng.app)
     const st = STYLES[pr.style] || STYLES.storyteller
     const rate = pr.rate * st.rate
@@ -438,10 +447,10 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book])
+  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book, vk])
 
   const play = () => {
-    const eng = engineOf(prefsRef.current.voice)
+    const eng = engineOf(prefsRef.current[vk])
     if (!eng.app && !tts) return
     if (eng.app) { const au = audio(); au.src = silentUrl(); au.play().catch(() => {}) }
     setAppNote('')
@@ -452,7 +461,7 @@ export default function BookReader() {
   }
   const pause = () => {
     // The app's voice picks up from the start of its sentence - already made
-    if (engineOf(prefsRef.current.voice).app && !after.current && pieceStart.current) after.current = pieceStart.current
+    if (engineOf(prefsRef.current[vk]).app && !after.current && pieceStart.current) after.current = pieceStart.current
     stop(); save(curRef.current)
   }
 
@@ -474,7 +483,7 @@ export default function BookReader() {
   useEffect(() => {
     if (firstRun.current++ < 1) return
     if (!playing) return
-    if (engineOf(prefs.voice).app && audioRef.current && !audioRef.current.paused) {
+    if (engineOf(prefs[vk]).app && audioRef.current && !audioRef.current.paused) {
       const st = STYLES[prefs.style] || STYLES.storyteller
       audioRef.current.playbackRate = prefs.rate * st.rate
     } else speakFrom(curRef.current.p, curRef.current.w)
@@ -486,7 +495,7 @@ export default function BookReader() {
     appDown.current = false; setAppNote('')
     if (playing) speakFrom(curRef.current.p, curRef.current.w)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.voice])
+  }, [prefs[vk]])
 
   // The narrator turns the page, and keeps the lit word in view.
   useEffect(() => {
@@ -523,7 +532,7 @@ export default function BookReader() {
   }
 
   // How far the server has got making this book's audio ahead, while it's at it.
-  const appNow = book ? engineOf(prefs.voice).app : null
+  const appNow = book ? engineOf(prefs[vk]).app : null
   useEffect(() => {
     if (!book || !appNow) { setPrep(null); return }
     let live = true, timer
@@ -631,7 +640,7 @@ export default function BookReader() {
               <button onClick={() => skip(1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Next paragraph">⏭</button>
               <Dropdown size="sm" className="w-[6.5rem]" value={prefs.style} options={STYLE_OPTIONS} onChange={(v) => setPref('style', v)} />
               <Dropdown size="sm" className="w-16" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
-              <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
+              <Dropdown size="sm" className="flex-1 min-w-0" value={prefs[vk] || ''} options={voiceOptions} onChange={(v) => setPref(vk, v)} />
             </div>
           )}
           {canSpeak && appNow && (

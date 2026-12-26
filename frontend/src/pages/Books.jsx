@@ -212,11 +212,11 @@ export default function Books() {
                 <button key={c.slug} onClick={() => openClassic(c)} disabled={!!busy}
                   className="w-full text-left bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 flex items-start gap-3">
                   <span className="w-10 h-14 shrink-0 rounded-sm bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 flex items-center justify-center text-lg font-black font-serif shadow-sm">
-                    {c.title.replace(/^The /, '')[0]}
+                    {[...c.title.replace(/^The /, '')][0]}
                   </span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-gray-900">{c.title}</span>
-                    <span className="block text-[11px] text-gray-500">{c.author} · {c.year} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
+                    <span className="block text-[11px] text-gray-500">{c.author}{c.year ? ` · ${c.year}` : ''} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
                     <span className="block text-[11px] text-gray-500 mt-1 leading-snug">{c.blurb}</span>
                   </span>
                   <span className="text-xs font-bold text-brand-600 shrink-0 self-center">Read ›</span>

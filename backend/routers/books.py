@@ -391,6 +391,15 @@ CLASSICS = [
     {"slug": "tell-tale-heart", "title": "The Tell-Tale Heart", "author": "Edgar Allan Poe",
      "kind": "story", "file": "tell_tale_heart.txt", "year": 1843,
      "blurb": "A man swears he is not mad as he tells how he killed the old man - and what he heard afterwards."},
+    # Premchand (1880-1936), out of copyright; texts from Hindi Wikisource
+    {"slug": "idgah", "title": "ईदगाह", "author": "प्रेमचंद", "kind": "story", "file": "hi_idgah.txt", "year": None,
+     "blurb": "ईद के मेले में चार पैसे लेकर गया नन्हा हामिद अपनी दादी के लिए चिमटा ले आता है।"},
+    {"slug": "poos-ki-raat", "title": "पूस की रात", "author": "प्रेमचंद", "kind": "story", "file": "hi_poos_ki_raat.txt", "year": None,
+     "blurb": "कड़ाके की ठंड में खेत की रखवाली करता किसान हल्कू और उसका कुत्ता जबरा।"},
+    {"slug": "bade-bhai-sahab", "title": "बड़े भाई साहब", "author": "प्रेमचंद", "kind": "story", "file": "hi_bade_bhai_sahab.txt", "year": None,
+     "blurb": "पढ़ाई में डूबे रहने वाले बड़े भाई और खेलों के शौकीन छोटे भाई की कहानी।"},
+    {"slug": "namak-ka-daroga", "title": "नमक का दारोगा", "author": "प्रेमचंद", "kind": "story", "file": "hi_namak_ka_daroga.txt", "year": None,
+     "blurb": "ईमानदार दारोगा वंशीधर और धनी अलोपीदीन - धर्म और धन की टक्कर।"},
 ]
 _CLASSICS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "classics")
 

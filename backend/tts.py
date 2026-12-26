@@ -43,6 +43,11 @@ VOICES = {
     "heart":   ("Heart - warm", "af_heart", "en-us", "female", "US"),
     "bella":   ("Bella - bright", "af_bella", "en-us", "female", "US"),
     "emma":    ("Emma - calm", "bf_emma", "en-gb", "female", "UK"),
+    # Hindi - for books in Devanagari
+    "omega":   ("Omega - Hindi", "hm_omega", "hi", "male", "IN"),
+    "psi":     ("Psi - Hindi", "hm_psi", "hi", "male", "IN"),
+    "alpha":   ("Alpha - Hindi", "hf_alpha", "hi", "female", "IN"),
+    "beta":    ("Beta - Hindi", "hf_beta", "hi", "female", "IN"),
 }
 
 
@@ -59,7 +64,8 @@ state = {"status": "off", "error": None, "speed": None, "made": 0}
 
 
 def voices() -> list[dict]:
-    return [{"id": k, "label": v[0], "gender": v[3], "accent": v[4]} for k, v in VOICES.items()]
+    return [{"id": k, "label": v[0], "gender": v[3], "accent": v[4], "lang": "hi" if v[2] == "hi" else "en"}
+            for k, v in VOICES.items()]
 
 
 def _free_mb() -> int | None:
