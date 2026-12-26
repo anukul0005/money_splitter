@@ -568,6 +568,15 @@ export default function BookReader() {
   // How far the server has got making this book's audio ahead, while it's at it.
   const appNow = book ? engineOf(prefs[vk]).app : null
   const onLaptop = !!appNow && appNow.startsWith('lap:')
+  const speaker = useMemo(() => {
+    if (!book) return null
+    if (appNow) {
+      const v = appList.find((x) => x.id === appNow)
+      return v ? { icon: v.provider === 'Laptop' ? '💻' : '🔊', name: v.label } : null
+    }
+    const d = engineOf(prefs[vk]).device
+    return d ? { icon: '🔊', name: voiceLabel(d).replace('✦ ', '').replace(/ \([^)]*\)$/, '') } : null
+  }, [book, appNow, appList, engineOf, prefs, vk])
   useEffect(() => {
     if (!book || !appNow) { setPrep(null); return }
     let live = true, timer
@@ -644,15 +653,20 @@ export default function BookReader() {
             <Icon label="Bigger text" onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))}><span className="text-sm font-bold">A+</span></Icon>
           </div>
         </div>
-        {chapterParas.length > 1 && (
-          <div className="mt-2">
-            <Dropdown size="sm" tone={night ? 'dark' : 'light'} className="w-44" value={chapterNow?.p ?? ''} placeholder="Chapters"
+        {(chapterParas.length > 1 || (narrating && speaker)) && (
+          <div className="mt-2 flex items-center gap-2 min-w-0">
+            {chapterParas.length > 1 && <Dropdown size="sm" tone={night ? 'dark' : 'light'} className="w-44" value={chapterNow?.p ?? ''} placeholder="Chapters"
               options={chapterParas.map((c) => ({ value: c.p, label: c.title }))}
               onChange={(v) => {
                 const p = Number(v)
                 if (playing) speakFrom(p, 0)
                 else { const c = { p, w: 0 }; setCur(c); setPage(pageOf(p)); save(c) }
-              }} />
+              }} />}
+            {narrating && speaker && (
+              <span className={`text-xs truncate min-w-0 ${T.muted}`} title={`Read by ${speaker.name}`}>
+                <span aria-hidden>{speaker.icon}</span> {speaker.name}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -686,10 +700,7 @@ export default function BookReader() {
             <button onClick={() => setPref('panel', !prefs.panel)} aria-expanded={!!prefs.panel}
               className="flex-1 min-w-0 flex items-center gap-2 text-left py-1" aria-label={prefs.panel ? 'Hide the narrator controls' : 'Show the narrator controls'}>
               <svg className={`w-4 h-4 shrink-0 transition-transform ${prefs.panel ? 'rotate-180' : ''} ${T.muted}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
-              <span className={`text-[9px] font-bold uppercase tracking-widest shrink-0 ${T.muted}`}>Narrator</span>
-              {!prefs.panel && canSpeak && (
-                <span className={`text-xs font-semibold truncate ${T.title}`}>{voiceOptions.find((o) => o.value === (prefs[vk] || ''))?.label || voiceOptions[0]?.label}</span>
-              )}
+              {prefs.panel && <span className={`text-[9px] font-bold uppercase tracking-widest shrink-0 ${T.muted}`}>Narrator</span>}
             </button>
             {!prefs.panel && canSpeak && (
               <button onClick={playing ? pause : play}
