@@ -20,6 +20,28 @@ const RATES = [0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2].map((r) => ({ value: r, la
 const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
 const tts = typeof window !== 'undefined' ? window.speechSynthesis : null
 
+// The device's voices, warm and human-sounding first: neural ("Natural",
+// "Neural", "Premium", "Enhanced") ahead of the old robotic ones, and among
+// those the warm storytelling voices by name. No choice made = the best one.
+const WARM = ['ava', 'emma', 'andrew', 'brian', 'jenny', 'aria', 'sonia', 'libby', 'neerja', 'prabhat',
+  'natasha', 'william', 'guy', 'ryan', 'samantha', 'daniel', 'serena', 'arthur', 'moira', 'karen']
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|espeak)\b/
+const isNatural = (v) => /natural|neural|premium|enhanced|wavenet|studio|journey/i.test(v.name)
+const voiceScore = (v) => {
+  const n = v.name.toLowerCase()
+  let s = 0
+  if (/natural|neural|wavenet|studio|journey/.test(n)) s += 100
+  else if (/premium/.test(n)) s += 90
+  else if (/enhanced/.test(n)) s += 70
+  else if (/google/.test(n) || !v.localService) s += 40
+  const w = WARM.findIndex((x) => new RegExp(`\\b${x}\\b`).test(n))
+  if (w >= 0) s += 40 - w
+  if (NOVELTY.test(n) || /\b(zira|david|mark|compact)\b/.test(n)) s -= 80
+  if ((v.lang || '').toLowerCase().startsWith('en')) s += 30
+  return s
+}
+const voiceLabel = (v) => `${isNatural(v) ? '✦ ' : ''}${v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '').replace(/ - [^-]+$/, '')} (${v.lang})`
+
 const loadPrefs = () => {
   try { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } }
   catch { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1 } }
@@ -155,11 +177,12 @@ export default function BookReader() {
     tts.addEventListener?.('voiceschanged', load)
     return () => tts.removeEventListener?.('voiceschanged', load)
   }, [])
-  const voiceOptions = useMemo(() => {
-    const lang = (navigator.language || 'en').slice(0, 2)
-    const vs = [...voices].sort((a, b) => (b.lang.startsWith(lang) - a.lang.startsWith(lang)) || (b.lang.startsWith('en') - a.lang.startsWith('en')) || a.name.localeCompare(b.name))
-    return [{ value: '', label: 'Default voice' }, ...vs.map((v) => ({ value: v.voiceURI, label: `${v.name} (${v.lang})` }))]
-  }, [voices])
+  const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name)), [voices])
+  const best = ranked[0]
+  const voiceOptions = useMemo(() => [
+    { value: '', label: best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
+    ...ranked.map((v) => ({ value: v.voiceURI, label: voiceLabel(v) })),
+  ], [ranked, best])
 
   const posOf = useCallback(({ p, w }) => (paras[p] ? paras[p].start + (wordsOf(p)[w]?.s || 0) : 0), [paras, wordsOf])
   const save = useCallback((c) => {
@@ -194,8 +217,9 @@ export default function BookReader() {
     const u = new SpeechSynthesisUtterance(text.slice(from, end))
     const pr = prefsRef.current
     u.rate = pr.rate
-    const v = voices.find((x) => x.voiceURI === pr.voice)
+    const v = voices.find((x) => x.voiceURI === pr.voice) || best
     if (v) { u.voice = v; u.lang = v.lang }
+    u.pitch = 0.96          // a touch lower reads warmer
     let heard = false
     const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
     u.onboundary = (e) => {
@@ -234,7 +258,7 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, voices, save, stop])
+  }, [paras, wordsOf, voices, best, save, stop])
 
   const play = () => {
     if (!tts) return
@@ -379,6 +403,11 @@ export default function BookReader() {
               <Dropdown size="sm" className="w-20" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
               <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
             </div>
+          )}
+          {tts && voices.length > 0 && !ranked.some(isNatural) && (
+            <p className="text-[10px] text-gray-400 mt-1 max-w-2xl leading-snug">
+              This device has no natural voices, so it may sound robotic. For a warm, human voice: open the app in Microsoft Edge (Ava, Emma, Andrew), on Android pick Google's voices in Settings → Text-to-speech, or on iPhone download an Enhanced voice in Settings → Accessibility → Spoken Content → Voices.
+            </p>
           )}
           {playing && estimated && prefs.highlight && (
             <p className="text-[10px] text-gray-400 mt-1 max-w-2xl">This voice doesn't say which word it's on, so the light follows its pace - pick another voice for an exact match.</p>
