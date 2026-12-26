@@ -1,0 +1,361 @@
+"""Books: novels and short stories their owner imports to read, and to have
+read to them (the narration and its word highlight are in the browser -
+pages/BookReader.jsx). Private to the owner.
+
+Import takes a .txt, .epub or .pdf, or pasted text. Every source becomes the
+same thing: plain paragraphs split by a blank line, with where each chapter
+starts (a character offset), so the reader can page, jump and remember
+where it was by one number (`pos`)."""
+from __future__ import annotations
+
+import io
+import json
+import posixpath
+import re
+import zipfile
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+from urllib.parse import unquote
+from xml.etree import ElementTree as ET
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from auth import current_user
+from database import get_db
+from models import Book, User
+
+router = APIRouter(prefix="/books", tags=["books"])
+
+MAX_FILE = 25 * 1024 * 1024       # bytes uploaded
+MAX_CHARS = 4_000_000             # text kept - a long novel is ~1-2M
+MAX_PDF_PAGES = 2000
+KINDS = ("book", "story")
+
+
+# --------------------------------------------------------------- text tidy
+
+def _paras(text: str) -> list[str]:
+    """Paragraphs: split on blank lines, each one's whitespace collapsed."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\u00a0", " ")
+    out = []
+    for p in re.split(r"\n\s*\n", text):
+        p = " ".join(p.split())
+        if p:
+            out.append(p)
+    return out
+
+
+_CHAPTER = re.compile(
+    r"^(chapter|part|book|prologue|epilogue|act)\b[\s\w:.\-–—'’]{0,60}$|^[IVXLC]{1,7}\.?$|^\d{1,3}\.?$",
+    re.I,
+)
+
+
+def _txt_chapters(paras: list[str]) -> list[tuple[str, int]]:
+    """(title, paragraph index) for lines that look like a heading:
+    "Chapter 3", "PART TWO", "IV", "12"."""
+    return [(p[:80], i) for i, p in enumerate(paras) if len(p) <= 70 and _CHAPTER.match(p)]
+
+
+def _build(sections: list[tuple[str | None, list[str]]]) -> tuple[str, list[dict]]:
+    """Join sections (title or None, paragraphs) into the body and the
+    chapter offsets into it."""
+    body, chapters, n = [], [], 0
+    for title, paras in sections:
+        if not paras:
+            continue
+        if title:
+            chapters.append({"title": title[:120], "start": n})
+        for p in paras:
+            body.append(p)
+            n += len(p) + 2
+    text = "\n\n".join(body)
+    if len(text) > MAX_CHARS:
+        raise HTTPException(400, "That is longer than the app keeps (about 4 million characters) - split it into parts.")
+    return text, chapters
+
+
+# --------------------------------------------------------------- .txt
+
+def _decode(raw: bytes) -> str:
+    enc = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    try:
+        return raw.decode(enc)
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
+def _from_text(text: str) -> tuple[str, list[dict]]:
+    paras = _paras(text)
+    # A text with single newlines only (hard-wrapped, no blank lines) is one
+    # giant paragraph - read each line break as a paragraph break instead.
+    if len(paras) <= 2 and text.count("\n") > 20:
+        paras = _paras(re.sub(r"\n", "\n\n", text))
+    heads = _txt_chapters(paras)
+    if len(heads) < 2:
+        return _build([(None, paras)])
+    sections = [(None, paras[: heads[0][1]])]
+    for k, (title, i) in enumerate(heads):
+        end = heads[k + 1][1] if k + 1 < len(heads) else len(paras)
+        sections.append((title, paras[i:end]))
+    return _build(sections)
+
+
+# --------------------------------------------------------------- .epub
+
+_BLOCK = {"p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote",
+          "tr", "section", "article", "pre", "hr", "dd", "dt", "figcaption"}
+
+
+class _Html(HTMLParser):
+    """An XHTML chapter as paragraphs, plus its first heading."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.heading: str | None = None
+        self._h: list[str] | None = None
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "head"):
+            self._skip += 1
+        if tag in _BLOCK:
+            self.parts.append("\n\n")
+        if tag in ("h1", "h2", "h3") and self.heading is None:
+            self._h = []
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "head"):
+            self._skip = max(0, self._skip - 1)
+        if tag in _BLOCK:
+            self.parts.append("\n\n")
+        if tag in ("h1", "h2", "h3") and self._h is not None:
+            h = " ".join("".join(self._h).split())
+            self.heading = h or None
+            self._h = None
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        self.parts.append(data)
+        if self._h is not None:
+            self._h.append(data)
+
+
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _from_epub(raw: bytes) -> tuple[str, list[dict], str | None, str | None]:
+    try:
+        z = zipfile.ZipFile(io.BytesIO(raw))
+        container = ET.fromstring(z.read("META-INF/container.xml"))
+        opf_path = next(e.get("full-path") for e in container.iter() if _local(e.tag) == "rootfile")
+        opf = ET.fromstring(z.read(opf_path))
+    except Exception:
+        raise HTTPException(400, "That .epub could not be opened - it may be damaged or locked (DRM).")
+    base = posixpath.dirname(opf_path)
+    title = author = None
+    manifest, spine = {}, []
+    for e in opf.iter():
+        t = _local(e.tag)
+        if t == "title" and not title and (e.text or "").strip():
+            title = e.text.strip()
+        elif t == "creator" and not author and (e.text or "").strip():
+            author = e.text.strip()
+        elif t == "item":
+            manifest[e.get("id")] = (e.get("href") or "", e.get("media-type") or "")
+        elif t == "itemref":
+            spine.append(e.get("idref"))
+    sections = []
+    for idref in spine:
+        href, media = manifest.get(idref, ("", ""))
+        if not href or "html" not in media and not href.endswith((".html", ".htm", ".xhtml")):
+            continue
+        path = posixpath.normpath(posixpath.join(base, unquote(href.split("#")[0])))
+        try:
+            html = z.read(path).decode("utf-8", errors="replace")
+        except KeyError:
+            continue
+        p = _Html()
+        try:
+            p.feed(html)
+        except Exception:
+            continue
+        paras = _paras("".join(p.parts))
+        if paras:
+            sections.append((p.heading or (paras[0][:60] if len(paras[0]) <= 60 else None), paras))
+    if not sections:
+        raise HTTPException(400, "No text was found in that .epub - it may be locked (DRM) or all pictures.")
+    body, chapters = _build(sections)
+    return body, chapters, title, author
+
+
+# --------------------------------------------------------------- .pdf
+
+def _from_pdf(raw: bytes) -> tuple[str, list[dict], str | None, str | None]:
+    import pdfplumber
+    lines_by_page = []
+    title = author = None
+    try:
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            meta = pdf.metadata or {}
+            title = (meta.get("Title") or "").strip() or None
+            author = (meta.get("Author") or "").strip() or None
+            for page in pdf.pages[:MAX_PDF_PAGES]:
+                lines_by_page.append((page.extract_text() or "").split("\n"))
+    except Exception as e:
+        raise HTTPException(400, f"Could not open that PDF ({type(e).__name__}) - it may have a password.")
+    # A PDF breaks every line, not every paragraph: join lines back up and
+    # start a new paragraph only after a short line that ends a sentence.
+    # A bare page number on its own line is dropped.
+    widths = sorted(len(l.strip()) for pg in lines_by_page for l in pg if l.strip())
+    if not widths:
+        raise HTTPException(400, "That PDF is scanned pictures with no text in it.")
+    full = widths[int(len(widths) * 0.8)]
+    paras, cur = [], ""
+    for pg in lines_by_page:
+        for line in pg:
+            s = line.strip()
+            if not s or re.fullmatch(r"(page\s*)?\d{1,4}", s, re.I):
+                continue
+            if cur.endswith("-") and s[:1].islower():
+                cur = cur[:-1] + s
+            else:
+                cur = f"{cur} {s}" if cur else s
+            if s[-1:] in '.!?"”’\'' and len(s) < full * 0.8:
+                paras.append(cur)
+                cur = ""
+    if cur:
+        paras.append(cur)
+    body, chapters = _from_text("\n\n".join(paras))
+    return body, chapters, title, author
+
+
+# --------------------------------------------------------------- endpoints
+
+def _words(text: str) -> int:
+    return len(text.split())
+
+
+def _row(b: Book) -> dict:
+    return {
+        "id": b.id, "title": b.title, "author": b.author, "kind": b.kind, "source": b.source,
+        "words": b.words, "chars": b.chars, "pos": b.pos,
+        "progress": round(min(1.0, b.pos / b.chars), 4) if b.chars else 0,
+        "created_at": b.created_at.isoformat() if b.created_at else None,
+        "read_at": b.read_at.isoformat() if b.read_at else None,
+    }
+
+
+def _save(db: Session, me: User, title: str, author: str | None, kind: str,
+          source: str, body: str, chapters: list[dict]) -> dict:
+    if not body.strip():
+        raise HTTPException(400, "There's no text to keep.")
+    kind = kind if kind in KINDS else ("story" if _words(body) < 20000 else "book")
+    b = Book(owner=me.name, title=(title or "Untitled")[:300], author=(author or None) and author[:200],
+             kind=kind, source=source, body=body, chapters_json=json.dumps(chapters) if chapters else None,
+             words=_words(body), chars=len(body), pos=0)
+    db.add(b)
+    db.commit()
+    db.refresh(b)
+    return _row(b)
+
+
+def _mine(db: Session, book_id: int, me: User) -> Book:
+    b = db.query(Book).filter(Book.id == book_id, Book.owner == me.name).first()
+    if not b:
+        raise HTTPException(404, "Book not found")
+    return b
+
+
+@router.get("")
+def list_books(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    cols = (Book.id, Book.title, Book.author, Book.kind, Book.source, Book.words, Book.chars,
+            Book.pos, Book.created_at, Book.read_at)
+    rows = (db.query(*cols).filter(Book.owner == me.name)
+            .order_by(Book.read_at.desc().nullslast(), Book.created_at.desc()).all())
+    return [_row(r) for r in rows]
+
+
+@router.post("/import")
+async def import_book(file: UploadFile = File(...), title: str = Form(""), author: str = Form(""),
+                      kind: str = Form(""), db: Session = Depends(get_db), me: User = Depends(current_user)):
+    raw = await file.read(MAX_FILE + 1)
+    if len(raw) > MAX_FILE:
+        raise HTTPException(400, "That file is over 25 MB.")
+    name = (file.filename or "").lower()
+    stem = re.sub(r"[_\-]+", " ", (file.filename or "Untitled").rsplit(".", 1)[0]).strip()
+    meta_title = meta_author = None
+    if name.endswith(".epub") or raw[:2] == b"PK":
+        body, chapters, meta_title, meta_author = _from_epub(raw)
+        source = "epub"
+    elif name.endswith(".pdf") or raw[:5] == b"%PDF-":
+        body, chapters, meta_title, meta_author = _from_pdf(raw)
+        source = "pdf"
+    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" not in raw[:4000]:
+        body, chapters = _from_text(_decode(raw))
+        source = "txt"
+    else:
+        raise HTTPException(400, "Import a .txt, .epub or .pdf file.")
+    return _save(db, me, title.strip() or meta_title or stem, author.strip() or meta_author,
+                 kind, source, body, chapters)
+
+
+class PasteIn(BaseModel):
+    title: str
+    author: str | None = None
+    kind: str | None = None
+    text: str
+
+
+@router.post("")
+def paste_book(payload: PasteIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    if len(payload.text) > MAX_CHARS:
+        raise HTTPException(400, "That is longer than the app keeps - split it into parts.")
+    body, chapters = _from_text(payload.text)
+    return _save(db, me, payload.title.strip(), (payload.author or "").strip() or None,
+                 payload.kind or "", "paste", body, chapters)
+
+
+@router.get("/{book_id}")
+def get_book(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    out = _row(b)
+    out["body"] = b.body
+    out["chapters"] = json.loads(b.chapters_json) if b.chapters_json else []
+    return out
+
+
+class BookEdit(BaseModel):
+    title: str | None = None
+    author: str | None = None
+    kind: str | None = None
+    pos: int | None = None
+
+
+@router.patch("/{book_id}")
+def edit_book(book_id: int, payload: BookEdit, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    if payload.title is not None and payload.title.strip():
+        b.title = payload.title.strip()[:300]
+    if payload.author is not None:
+        b.author = payload.author.strip()[:200] or None
+    if payload.kind in KINDS:
+        b.kind = payload.kind
+    if payload.pos is not None:
+        b.pos = max(0, min(payload.pos, b.chars))
+        b.read_at = datetime.now(timezone.utc)
+    db.commit()
+    return _row(b)
+
+
+@router.delete("/{book_id}")
+def delete_book(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    b = _mine(db, book_id, me)
+    db.delete(b)
+    db.commit()
+    return {"ok": True}

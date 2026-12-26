@@ -1,0 +1,206 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { deleteBook, editBook, importBook, listBooks, pasteBook } from '../api'
+import { ask } from '../components/ConfirmDialog'
+
+const TABS = [
+  { value: 'all', label: 'All' },
+  { value: 'book', label: 'Books' },
+  { value: 'story', label: 'Short stories' },
+]
+const err = (e, fallback) => e?.response?.data?.detail || fallback
+
+// Reading ~230 words a minute; a narrator at normal speed ~160.
+const mins = (words, wpm) => {
+  const m = Math.max(1, Math.round(words / wpm))
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim()
+}
+const ago = (iso) => {
+  if (!iso) return ''
+  const d = (Date.now() - new Date(iso)) / 86400000
+  return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago`
+    : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+function Kind({ value, onChange }) {
+  return (
+    <div className="flex gap-1">
+      {[['book', 'Book'], ['story', 'Short story']].map(([v, l]) => (
+        <button key={v} type="button" onClick={() => onChange(v)}
+          className={`px-3 py-1.5 rounded-md text-xs font-bold border ${value === v ? 'bg-brand-400 text-white border-brand-400' : 'bg-white text-gray-600 border-amber-200'}`}>
+          {l}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Paste({ onDone, onCancel }) {
+  const [title, setTitle] = useState('')
+  const [author, setAuthor] = useState('')
+  const [kind, setKind] = useState('story')
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const save = async () => {
+    if (!title.trim() || !text.trim()) { setError('Give it a title and paste the text.'); return }
+    setBusy(true); setError('')
+    try { onDone((await pasteBook({ title, author, kind, text })).data) }
+    catch (e) { setError(err(e, 'Could not keep that.')) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div className="card space-y-2">
+      <p className="text-sm font-bold text-gray-900">Paste a story</p>
+      <input className="input" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} autoComplete="off" />
+      <input className="input" placeholder="Author (optional)" value={author} onChange={(e) => setAuthor(e.target.value)} autoComplete="off" />
+      <Kind value={kind} onChange={setKind} />
+      <textarea className="input min-h-[10rem] font-serif" placeholder="Paste the text here - a blank line between paragraphs"
+        value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex gap-2">
+        <button onClick={save} disabled={busy} className="btn-primary py-2 text-sm">{busy ? 'Keeping…' : 'Keep it'}</button>
+        <button onClick={onCancel} className="btn-ghost px-4 text-sm font-semibold">Cancel</button>
+      </div>
+    </div>
+  )
+}
+
+function Row({ b, nav, onChange, onGone }) {
+  const [edit, setEdit] = useState(false)
+  const [title, setTitle] = useState(b.title)
+  const [author, setAuthor] = useState(b.author || '')
+  const [kind, setKind] = useState(b.kind)
+  const [error, setError] = useState('')
+  const save = async () => {
+    try { onChange((await editBook(b.id, { title, author, kind })).data); setEdit(false) }
+    catch (e) { setError(err(e, 'Could not save.')) }
+  }
+  const remove = async () => {
+    if (!(await ask(`Delete “${b.title}”? Its text and where you were are gone for good.`))) return
+    try { await deleteBook(b.id); onGone(b.id) } catch (e) { setError(err(e, 'Could not delete.')) }
+  }
+  const pct = Math.round((b.progress || 0) * 100)
+  return (
+    <div className="card">
+      <button onClick={() => nav(`/books/${b.id}`)} className="w-full text-left flex items-start gap-3">
+        <span className="w-10 h-14 shrink-0 rounded-sm bg-gradient-to-br from-brand-300 to-brand-500 text-white flex items-center justify-center text-lg font-black shadow-sm">
+          {(b.title || '?')[0].toUpperCase()}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold text-gray-900 break-words">{b.title}</span>
+          <span className="block text-[11px] text-gray-500 mt-0.5">
+            {b.author ? `${b.author} · ` : ''}{b.kind === 'story' ? 'Short story' : 'Book'} · {b.words.toLocaleString('en-IN')} words
+          </span>
+          <span className="block text-[10px] text-gray-400 mt-0.5">
+            ~{mins(b.words, 230)} to read · ~{mins(b.words, 160)} to listen{b.read_at ? ` · read ${ago(b.read_at)}` : ''}
+          </span>
+          <span className="flex items-center gap-2 mt-1.5">
+            <span className="flex-1 h-1.5 bg-amber-100 rounded-full overflow-hidden">
+              <span className="block h-full bg-brand-400" style={{ width: `${pct}%` }} />
+            </span>
+            <span className="text-[10px] font-bold text-gray-500 tabular-nums w-14 text-right">{pct ? `${pct}%` : 'Not started'}</span>
+          </span>
+        </span>
+      </button>
+      {!edit && (
+        <div className="flex gap-4 mt-2 pl-[3.25rem] text-[11px] font-bold">
+          <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
+          <button onClick={remove} className="text-red-500">Delete</button>
+        </div>
+      )}
+      {edit && (
+        <div className="mt-3 pt-3 border-t border-amber-100 space-y-2">
+          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" autoComplete="off" />
+          <input className="input" value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Author" autoComplete="off" />
+          <Kind value={kind} onChange={setKind} />
+          {error && <p className="text-xs text-red-600">{error}</p>}
+          <div className="flex gap-2">
+            <button onClick={save} className="btn-primary py-2 text-sm">Save</button>
+            <button onClick={() => setEdit(false)} className="btn-ghost px-4 text-sm font-semibold">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function Books() {
+  const nav = useNavigate()
+  const [rows, setRows] = useState(null)
+  const [tab, setTab] = useState('all')
+  const [paste, setPaste] = useState(false)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const fileRef = useRef(null)
+
+  useEffect(() => {
+    listBooks().then((r) => setRows(r.data)).catch((e) => setError(err(e, 'Could not load your books.')))
+  }, [])
+
+  const onFile = async (file) => {
+    if (!file) return
+    setBusy(`Reading “${file.name}”…`); setError('')
+    try {
+      const b = (await importBook(file)).data
+      setRows((r) => [b, ...(r || [])])
+    } catch (e) { setError(err(e, 'Could not import that file.')) }
+    finally { setBusy(''); if (fileRef.current) fileRef.current.value = '' }
+  }
+
+  const shown = (rows || []).filter((b) => tab === 'all' || b.kind === tab)
+
+  return (
+    <div className="pb-28 md:pb-10">
+      <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
+        <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
+        <h1 className="text-xl font-black tracking-tight">Books</h1>
+        <p className="text-xs text-gray-400 mt-1">Novels and short stories - read them, or have them read to you with each word lit up as it's spoken. Only you see these.</p>
+        <div className="flex gap-1 mt-3">
+          {TABS.map((t) => (
+            <button key={t.value} onClick={() => setTab(t.value)}
+              className={`px-3 py-1.5 rounded-md text-xs font-bold ${tab === t.value ? 'bg-field-950 text-white' : 'bg-white border border-amber-200 text-gray-600'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="px-5 mt-4 space-y-3 max-w-2xl">
+        <input ref={fileRef} type="file" className="hidden" accept=".txt,.epub,.pdf,text/plain,application/epub+zip,application/pdf"
+          onChange={(e) => onFile(e.target.files?.[0])} />
+        {!paste && (
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => fileRef.current?.click()} disabled={!!busy}
+              className="bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 text-left">
+              <span className="block text-sm font-bold text-gray-900">＋ Import a file</span>
+              <span className="block text-[10px] text-gray-500">.epub, .pdf or .txt</span>
+            </button>
+            <button onClick={() => setPaste(true)} disabled={!!busy}
+              className="bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 text-left">
+              <span className="block text-sm font-bold text-gray-900">✎ Paste text</span>
+              <span className="block text-[10px] text-gray-500">A story you copied</span>
+            </button>
+          </div>
+        )}
+        {paste && <Paste onCancel={() => setPaste(false)} onDone={(b) => { setRows((r) => [b, ...(r || [])]); setPaste(false) }} />}
+        {busy && <p className="text-xs text-brand-600 font-semibold">{busy}</p>}
+        {error && <p className="text-sm text-red-600">{error}</p>}
+        {!rows && !error && <p className="text-xs text-gray-400 text-center py-10">Loading…</p>}
+        {rows?.length === 0 && (
+          <p className="text-sm text-gray-400 text-center py-10">
+            Nothing here yet. Import an .epub, .pdf or .txt, or paste a story. Locked (DRM) e-books and scanned PDFs can't be read.
+          </p>
+        )}
+        {rows?.length > 0 && shown.length === 0 && (
+          <p className="text-sm text-gray-400 text-center py-6">No {tab === 'story' ? 'short stories' : 'books'} yet.</p>
+        )}
+        {shown.map((b) => (
+          <Row key={b.id} b={b} nav={nav}
+            onChange={(n) => setRows((r) => r.map((x) => (x.id === n.id ? n : x)))}
+            onGone={(id) => setRows((r) => r.filter((x) => x.id !== id))} />
+        ))}
+      </div>
+    </div>
+  )
+}

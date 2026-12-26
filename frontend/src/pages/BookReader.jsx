@@ -1,0 +1,389 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { editBook, getBook } from '../api'
+import Dropdown from '../components/Dropdown'
+
+/*
+ * Reads a book (routers/books.py) a page at a time and, with the narrator on,
+ * reads it aloud through the browser's own voices (speechSynthesis), lighting
+ * up each word as it is spoken.
+ *
+ * The voice is given a sentence at a time: browsers cut off or stall on long
+ * utterances, and a short one can be stopped and picked up at any word. The
+ * word comes from the voice's "boundary" events; a voice that sends none (some
+ * network voices) gets an estimate from its speed instead.
+ */
+
+const PAGE_CHARS = 2600
+const PREFS_KEY = 'settle.books.prefs'
+const RATES = [0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2].map((r) => ({ value: r, label: `${r}×` }))
+const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
+const tts = typeof window !== 'undefined' ? window.speechSynthesis : null
+
+const loadPrefs = () => {
+  try { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } }
+  catch { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1 } }
+}
+
+const tokens = (text) => {
+  const out = []
+  const re = /\S+/g
+  let m
+  while ((m = re.exec(text))) out.push({ s: m.index, e: m.index + m[0].length })
+  return out
+}
+
+// The last word starting at or before `off`.
+const wordAt = (ws, off) => {
+  let lo = 0, hi = ws.length - 1, ans = 0
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (ws[mid].s <= off) { ans = mid; lo = mid + 1 } else hi = mid - 1
+  }
+  return ans
+}
+
+// Where the piece read from `from` ends: the first sentence end at least a
+// few words in, else a word break near 260 characters, else the paragraph's end.
+const pieceEnd = (text, from) => {
+  const re = /[.!?…;:]["'”’)\]]*(\s|$)/g
+  re.lastIndex = Math.min(text.length, from + 30)
+  const m = re.exec(text)
+  if (m && m.index < from + 320) return m.index + m[0].length
+  if (text.length - from <= 320) return text.length
+  const sp = text.lastIndexOf(' ', from + 260)
+  return sp > from + 40 ? sp + 1 : text.length
+}
+
+const Para = memo(function Para({ p, text, ws, active, mark, heading, size, onWord }) {
+  const cls = heading ? 'font-black text-center text-gray-900 mt-8 mb-4 text-[1.3em]' : 'mb-4 indent-6'
+  if (!ws) return <p data-p={p} className={cls}>{text}</p>
+  const parts = []
+  let at = 0
+  ws.forEach((w, i) => {
+    if (w.s > at) parts.push(text.slice(at, w.s))
+    const on = i === active
+    parts.push(
+      <span key={i} data-w={i} onClick={() => onWord(p, i)}
+        className={on ? 'bg-amber-300 text-gray-950 rounded-sm shadow-[0_0_0_2px_rgb(252,211,77)]'
+          : i === mark ? 'underline decoration-brand-400 decoration-2 underline-offset-4' : 'cursor-pointer'}>
+        {text.slice(w.s, w.e)}
+      </span>,
+    )
+    at = w.e
+  })
+  return <p data-p={p} className={`${cls} ${size}`}>{parts}</p>
+})
+
+export default function BookReader() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const [book, setBook] = useState(null)
+  const [error, setError] = useState('')
+  const [prefs, setPrefs] = useState(loadPrefs)
+  const [page, setPage] = useState(0)
+  const [cur, setCur] = useState({ p: 0, w: 0 })
+  const [playing, setPlaying] = useState(false)
+  const [voices, setVoices] = useState([])
+  const [estimated, setEstimated] = useState(false)
+  const playingRef = useRef(false)
+  playingRef.current = playing
+
+  const token = useRef(0)
+  const timers = useRef([])
+  const curRef = useRef(cur)
+  const prefsRef = useRef(prefs)
+  const lastSaved = useRef(-1)
+  const wake = useRef(null)
+  const textRef = useRef(null)
+  curRef.current = cur
+  prefsRef.current = prefs
+
+  const setPref = (k, v) => setPrefs((p) => {
+    const n = { ...p, [k]: v }
+    localStorage.setItem(PREFS_KEY, JSON.stringify(n))
+    return n
+  })
+
+  useEffect(() => {
+    getBook(id).then((r) => setBook(r.data)).catch((e) => setError(e?.response?.data?.detail || 'Could not open that book.'))
+  }, [id])
+
+  // Paragraphs with where each starts in the body; chapter starts mark headings.
+  const { paras, pages, chapterParas } = useMemo(() => {
+    if (!book) return { paras: [], pages: [], chapterParas: [] }
+    const paras = []
+    let at = 0
+    for (const t of book.body.split('\n\n')) { paras.push({ text: t, start: at }); at += t.length + 2 }
+    const byStart = new Map(paras.map((x, i) => [x.start, i]))
+    const chapterParas = (book.chapters || []).map((c) => ({ ...c, p: byStart.get(c.start) })).filter((c) => c.p != null)
+    const heads = new Set(chapterParas.map((c) => c.p))
+    const pages = []
+    let from = 0, n = 0
+    paras.forEach((x, i) => {
+      if (i > from && (n + x.text.length > PAGE_CHARS || heads.has(i))) { pages.push([from, i]); from = i; n = 0 }
+      n += x.text.length
+    })
+    if (paras.length) pages.push([from, paras.length])
+    return { paras, pages, chapterParas }
+  }, [book])
+  const heads = useMemo(() => new Set(chapterParas.filter((c) => c.title === paras[c.p]?.text.slice(0, 120)).map((c) => c.p)), [chapterParas, paras])
+
+  const wordsCache = useRef(new Map())
+  const wordsOf = useCallback((p) => {
+    let ws = wordsCache.current.get(p)
+    if (!ws) { ws = tokens(paras[p]?.text || ''); wordsCache.current.set(p, ws) }
+    return ws
+  }, [paras])
+  const pageOf = useCallback((p) => Math.max(0, pages.findIndex(([a, b]) => p >= a && p < b)), [pages])
+
+  // Open where it was left.
+  useEffect(() => {
+    if (!book || !paras.length) return
+    let p = 0
+    while (p + 1 < paras.length && paras[p + 1].start <= book.pos) p++
+    const w = wordAt(wordsOf(p), book.pos - paras[p].start)
+    setCur({ p, w }); setPage(pageOf(p)); lastSaved.current = book.pos
+  }, [book, paras, wordsOf, pageOf])
+
+  // Voices load late in Chrome; list the book's language first.
+  useEffect(() => {
+    if (!tts) return
+    const load = () => setVoices(tts.getVoices())
+    load()
+    tts.addEventListener?.('voiceschanged', load)
+    return () => tts.removeEventListener?.('voiceschanged', load)
+  }, [])
+  const voiceOptions = useMemo(() => {
+    const lang = (navigator.language || 'en').slice(0, 2)
+    const vs = [...voices].sort((a, b) => (b.lang.startsWith(lang) - a.lang.startsWith(lang)) || (b.lang.startsWith('en') - a.lang.startsWith('en')) || a.name.localeCompare(b.name))
+    return [{ value: '', label: 'Default voice' }, ...vs.map((v) => ({ value: v.voiceURI, label: `${v.name} (${v.lang})` }))]
+  }, [voices])
+
+  const posOf = useCallback(({ p, w }) => (paras[p] ? paras[p].start + (wordsOf(p)[w]?.s || 0) : 0), [paras, wordsOf])
+  const save = useCallback((c) => {
+    if (!book) return
+    const pos = posOf(c)
+    if (Math.abs(pos - lastSaved.current) < 1) return
+    lastSaved.current = pos
+    editBook(book.id, { pos }).catch(() => {})
+  }, [book, posOf])
+
+  const clearTimers = () => { timers.current.forEach(clearInterval); timers.current = [] }
+
+  const stop = useCallback(() => {
+    token.current++
+    clearTimers()
+    tts?.cancel()
+    setPlaying(false)
+    wake.current?.release?.().catch(() => {})
+    wake.current = null
+  }, [])
+
+  const speakFrom = useCallback((p, w) => {
+    const t = ++token.current
+    clearTimers()
+    if (p >= paras.length) { stop(); save({ p: paras.length - 1, w: 0 }); return }
+    const ws = wordsOf(p)
+    if (!ws.length) { speakFrom(p + 1, 0); return }
+    w = Math.min(Math.max(0, w), ws.length - 1)
+    const text = paras[p].text
+    const from = ws[w].s
+    const end = pieceEnd(text, from)
+    const u = new SpeechSynthesisUtterance(text.slice(from, end))
+    const pr = prefsRef.current
+    u.rate = pr.rate
+    const v = voices.find((x) => x.voiceURI === pr.voice)
+    if (v) { u.voice = v; u.lang = v.lang }
+    let heard = false
+    const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
+    u.onboundary = (e) => {
+      if (t !== token.current || (e.name && e.name !== 'word')) return
+      if (!heard) { heard = true; clearTimers(); setEstimated(false) }
+      go(wordAt(ws, from + e.charIndex))
+    }
+    u.onstart = () => {
+      if (t !== token.current) return
+      // No word events within a moment: move the light by the voice's speed.
+      const began = Date.now()
+      const cps = 14.5 * pr.rate
+      const iv = setInterval(() => {
+        if (heard || t !== token.current) { clearInterval(iv); return }
+        const ms = Date.now() - began
+        if (ms < 700) return
+        setEstimated(true)
+        go(Math.min(wordAt(ws, from + (ms / 1000) * cps), wordAt(ws, end - 1)))
+      }, 120)
+      timers.current.push(iv)
+    }
+    u.onend = () => {
+      if (t !== token.current) return
+      clearTimers()
+      const next = ws.findIndex((x) => x.s >= end)
+      if (next === -1) { save({ p: p + 1, w: 0 }); speakFrom(p + 1, 0) }
+      else speakFrom(p, next)
+    }
+    u.onerror = (e) => {
+      if (t !== token.current || e.error === 'interrupted' || e.error === 'canceled') return
+      clearTimers(); setPlaying(false)
+    }
+    setCur({ p, w })
+    const busy = tts.speaking || tts.pending
+    if (busy) tts.cancel()
+    // Chrome drops a speak() that comes straight after cancel().
+    if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
+    else tts.speak(u)
+  }, [paras, wordsOf, voices, save, stop])
+
+  const play = () => {
+    if (!tts) return
+    setPlaying(true)
+    navigator.wakeLock?.request?.('screen').then((l) => { wake.current = l }).catch(() => {})
+    speakFrom(curRef.current.p, curRef.current.w)
+  }
+  const pause = () => { stop(); save(curRef.current) }
+
+  // Stop speaking when leaving; keep where it was.
+  useEffect(() => () => { token.current++; clearTimers(); tts?.cancel(); wake.current?.release?.().catch(() => {}) }, [])
+  useEffect(() => () => save(curRef.current), [save])
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') save(curRef.current) }
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [save])
+
+  // A new rate or voice applies from the word being read.
+  const firstRun = useRef(true)
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return }
+    if (playing) speakFrom(curRef.current.p, curRef.current.w)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.rate, prefs.voice])
+
+  // The narrator turns the page, and keeps the lit word in view.
+  useEffect(() => {
+    if (!playing || !pages.length) return
+    const pg = pageOf(cur.p)
+    if (pg !== page) { setPage(pg); textRef.current?.scrollIntoView({ block: 'start' }) }
+  }, [cur.p, playing, pages, pageOf, page])
+  useEffect(() => {
+    if (!playing || !prefs.highlight) return
+    const el = textRef.current?.querySelector(`[data-p="${cur.p}"] [data-w="${cur.w}"]`)
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (r.top < 90 || r.bottom > window.innerHeight - 170) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [cur, playing, prefs.highlight])
+
+  const onWord = useCallback((p, w) => {
+    if (!prefsRef.current.narrator) return
+    if (playingRef.current) speakFrom(p, w)
+    else setCur({ p, w })
+  }, [speakFrom])
+
+  const goPage = (n) => {
+    const pg = Math.max(0, Math.min(pages.length - 1, n))
+    if (playing) stop()
+    setPage(pg)
+    const c = { p: pages[pg][0], w: 0 }
+    setCur(c); save(c)
+    textRef.current?.scrollIntoView({ block: 'start' })
+  }
+  const skip = (d) => {
+    const p = Math.max(0, Math.min(paras.length - 1, curRef.current.p + d))
+    if (playing) speakFrom(p, 0)
+    else { setCur({ p, w: 0 }); setPage(pageOf(p)) }
+  }
+
+  if (error) return <div className="px-5 pt-10"><button onClick={() => nav('/books')} className="text-xs font-bold text-gray-400 mb-2">← Books</button><p className="text-sm text-red-600">{error}</p></div>
+  if (!book || !pages.length) return <p className="text-xs text-gray-400 text-center py-16">Opening…</p>
+
+  const [a, b] = pages[page]
+  const chapterNow = [...chapterParas].reverse().find((c) => c.p <= (playing ? cur.p : a))
+  const pct = Math.round((posOf(cur) / Math.max(1, book.chars)) * 100)
+  const narrating = prefs.narrator && !!tts
+  const size = SIZES[prefs.size] || SIZES[1]
+
+  return (
+    <div className="pb-28 md:pb-10 min-h-full flex flex-col">
+      <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
+        <button onClick={() => { stop(); nav('/books') }} className="text-xs font-bold text-gray-400 mb-1">← Books</button>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-lg font-black tracking-tight leading-tight break-words">{book.title}</h1>
+            <p className="text-[11px] text-gray-400 truncate">{book.author ? `${book.author} · ` : ''}{chapterNow ? `${chapterNow.title} · ` : ''}{pct}%</p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button onClick={() => setPref('size', Math.max(0, prefs.size - 1))} className="w-8 h-8 rounded-md border border-amber-200 bg-white text-xs font-bold" aria-label="Smaller text">A−</button>
+            <button onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))} className="w-8 h-8 rounded-md border border-amber-200 bg-white text-sm font-bold" aria-label="Bigger text">A+</button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 mt-2 flex-wrap">
+          <button onClick={() => { if (prefs.narrator) stop(); setPref('narrator', !prefs.narrator) }}
+            className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${prefs.narrator ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-500 border-amber-200'}`}>
+            🔊 Narrator {prefs.narrator ? 'on' : 'off'}
+          </button>
+          {prefs.narrator && (
+            <button onClick={() => setPref('highlight', !prefs.highlight)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${prefs.highlight ? 'bg-amber-300 text-gray-900 border-amber-300' : 'bg-white text-gray-500 border-amber-200'}`}>
+              ✦ Highlight {prefs.highlight ? 'on' : 'off'}
+            </button>
+          )}
+          {chapterParas.length > 1 && (
+            <Dropdown size="sm" className="w-44" value={chapterNow?.p ?? ''} placeholder="Chapters"
+              options={chapterParas.map((c) => ({ value: c.p, label: c.title }))}
+              onChange={(v) => {
+                const p = Number(v)
+                if (playing) speakFrom(p, 0)
+                else { const c = { p, w: 0 }; setCur(c); setPage(pageOf(p)); save(c) }
+              }} />
+          )}
+        </div>
+      </div>
+
+      <div ref={textRef} className={`px-5 md:px-10 pt-5 max-w-2xl font-serif leading-relaxed text-gray-800 ${size}`}>
+        {narrating && page === pageOf(cur.p) && !playing && (
+          <p className="text-[11px] font-sans text-gray-400 mb-3">Tap any word to start reading from there.</p>
+        )}
+        {paras.slice(a, b).map((x, k) => {
+          const p = a + k
+          const here = narrating && p === cur.p
+          return (
+            <Para key={p} p={p} text={x.text} heading={heads.has(p)} size={size}
+              ws={narrating ? wordsOf(p) : null}
+              active={here && playing && prefs.highlight ? cur.w : -1}
+              mark={here && !playing ? cur.w : -1}
+              onWord={onWord} />
+          )
+        })}
+        <div className="flex items-center justify-between font-sans text-xs font-bold text-gray-500 py-6 border-t border-amber-100 mt-6">
+          <button onClick={() => goPage(page - 1)} disabled={page === 0} className="px-3 py-2 disabled:opacity-30">‹ Previous</button>
+          <span className="tabular-nums">Page {page + 1} of {pages.length}</span>
+          <button onClick={() => goPage(page + 1)} disabled={page >= pages.length - 1} className="px-3 py-2 disabled:opacity-30">Next ›</button>
+        </div>
+      </div>
+
+      {prefs.narrator && (
+        <div className="sticky bottom-0 z-20 mt-auto bg-cream border-t border-amber-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+          {!tts ? (
+            <p className="text-xs text-gray-500 text-center">This browser can't read aloud - try Chrome, Edge or Safari.</p>
+          ) : (
+            <div className="max-w-2xl flex items-center gap-2">
+              <button onClick={() => skip(-1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Previous paragraph">⏮</button>
+              <button onClick={playing ? pause : play}
+                className="w-12 h-12 rounded-full bg-brand-400 hover:bg-brand-500 text-white text-lg font-black shadow-sm active:scale-95"
+                aria-label={playing ? 'Pause' : 'Read aloud'}>
+                {playing ? '❚❚' : '▶'}
+              </button>
+              <button onClick={() => skip(1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Next paragraph">⏭</button>
+              <Dropdown size="sm" className="w-20" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
+              <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
+            </div>
+          )}
+          {playing && estimated && prefs.highlight && (
+            <p className="text-[10px] text-gray-400 mt-1 max-w-2xl">This voice doesn't say which word it's on, so the light follows its pace - pick another voice for an exact match.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

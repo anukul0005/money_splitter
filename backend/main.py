@@ -10,7 +10,7 @@ from routers import (
     groups, expenses, settlements, stats, users, payments, activity, recommend,
     food, knowledge_api, forecast, cron, receipts, push, loans, gmail_auth,
     credit_cards, payment_claims, nudges, ledger, drinks, tennis, bets, badminton, hockey, cricket, football, picks, recipes, ask, salary, discussions, lessons, gplaces, treats, notes, wellness,
-    sync_reminder, onex, on_me, sql_lab, merchants,
+    sync_reminder, onex, on_me, sql_lab, merchants, books,
 )
 
 
@@ -202,6 +202,7 @@ app.include_router(sync_reminder.router)
 app.include_router(onex.router)
 app.include_router(on_me.router)
 app.include_router(sql_lab.router)
+app.include_router(books.router)
 
 
 @app.get("/health")

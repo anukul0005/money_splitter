@@ -2347,3 +2347,26 @@ class SqlLabProgress(Base):
     solved_at = Column(DateTime(timezone=True), nullable=True)
     revealed = Column(Boolean, nullable=False, default=False, server_default="false")
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class Book(Base):
+    """A book or short story its owner imported to read and have narrated
+    (routers/books.py). Private to its owner. `body` is the text as
+    paragraphs split by a blank line; `chapters_json` is
+    [{"title", "start"}] - where each chapter begins, as a character offset
+    into body; `pos` is where the owner last was, the same way."""
+    __tablename__ = "books"
+
+    id = Column(Integer, primary_key=True, index=True)
+    owner = Column(String(100), nullable=False, index=True)
+    title = Column(String(300), nullable=False)
+    author = Column(String(200), nullable=True)
+    kind = Column(String(10), nullable=False, default="book", server_default="book")   # book | story
+    source = Column(String(10), nullable=True)      # txt | epub | pdf | paste
+    body = Column(Text, nullable=False)
+    chapters_json = Column(Text, nullable=True)
+    words = Column(Integer, nullable=False, default=0, server_default="0")
+    chars = Column(Integer, nullable=False, default=0, server_default="0")
+    pos = Column(Integer, nullable=False, default=0, server_default="0")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    read_at = Column(DateTime(timezone=True), nullable=True)

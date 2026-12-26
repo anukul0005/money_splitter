@@ -337,6 +337,19 @@ export default function Home() {
           <span className="text-brand-500 text-lg font-bold">›</span>
         </button>
 
+        {/* Books & stories, read aloud with each word lit as it's spoken (pages/Books.jsx) */}
+        <button
+          onClick={() => nav('/books')}
+          className="w-full flex items-center gap-3 bg-white border border-amber-200 hover:border-brand-300 px-3 py-3 rounded-md active:scale-[0.99] transition-all text-left"
+        >
+          <span className="text-2xl leading-none">📚</span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-bold text-gray-900">Books</span>
+            <span className="block text-[10px] text-gray-500 leading-snug">Your novels and short stories, read to you word by word</span>
+          </span>
+          <span className="text-brand-500 text-lg font-bold">›</span>
+        </button>
+
         {/* Discussions: planning with the group - enquiries, invites, quotes (pages/Discussions.jsx) */}
         <button
           onClick={() => nav('/discuss')}

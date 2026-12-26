@@ -63,6 +63,8 @@ const Balances = page(() => import('./pages/Balances'))
 const MasterGroupDetail = page(() => import('./pages/MasterGroupDetail'))
 const FriendDetail = page(() => import('./pages/FriendDetail'))
 const Recommend = page(() => import('./pages/Recommend'))
+const Books = page(() => import('./pages/Books'))
+const BookReader = page(() => import('./pages/BookReader'))
 import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess, hasHealthAccess } from './UserContext'
 import { getMe, listUsersBasic } from './api'
 import { setDirectory } from './utils/displayName'
@@ -198,6 +200,8 @@ export default function App() {
                 <Route path="/credit-cards/card/:id" element={<CardBill />} />
                 <Route path="/food/places" element={<MyPlaces />} />
                 <Route path="/places" element={<Places />} />
+                <Route path="/books" element={<Books />} />
+                <Route path="/books/:id" element={<BookReader />} />
                 <Route path="/places/:pid" element={<PlaceDetail />} />
                 <Route path="/places/name/:name" element={<PlaceDetail />} />
                 <Route path="/drinks/bottles" element={<MyBottles />} />

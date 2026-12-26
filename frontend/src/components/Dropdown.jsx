@@ -23,6 +23,7 @@ export default function Dropdown({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [alignRight, setAlignRight] = useState(true)
+  const [up, setUp] = useState(false)
   const ref = useRef(null)
 
   useEffect(() => {
@@ -56,6 +57,8 @@ export default function Dropdown({
           // edge keeps it on screen (a trigger on the left opens rightwards)
           const r = ref.current?.getBoundingClientRect()
           if (r) setAlignRight(r.left + MENU_W > window.innerWidth - 8)
+          // Near the foot of the screen (a bar at the bottom), open upwards
+          if (r) setUp(r.bottom + 280 > window.innerHeight && r.top > window.innerHeight - r.bottom)
           setOpen((o) => !o)
         }}
         className={`${trigger} w-full flex items-center justify-between gap-2 text-left disabled:opacity-50`}
@@ -69,7 +72,7 @@ export default function Dropdown({
         </svg>
       </button>
       {open && (
-        <div className={`absolute top-full mt-1 z-30 bg-white border border-amber-200 rounded-md shadow-lg overflow-hidden ${
+        <div className={`absolute ${up ? 'bottom-full mb-1' : 'top-full mt-1'} z-30 bg-white border border-amber-200 rounded-md shadow-lg overflow-hidden ${
           size === 'sm' ? `${alignRight ? 'right-0' : 'left-0'} min-w-[10rem] max-w-[calc(100vw-16px)]` : 'left-0 right-0'
         }`}>
           {searchable && (

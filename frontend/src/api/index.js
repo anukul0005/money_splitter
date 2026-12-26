@@ -572,3 +572,16 @@ export const noteLive      = (id, rev, doing) => api.get(`/notes/${id}/live`, { 
 export const askNoteChange    = (id, row_id, cells, message) => api.post(`/notes/${id}/requests`, { row_id, cells, message })
 export const acceptNoteChange = (id, rid) => api.post(`/notes/${id}/requests/${rid}/accept`)
 export const declineNoteChange = (id, rid) => api.post(`/notes/${id}/requests/${rid}/decline`)
+
+// Books & stories, read to you (routers/books.py, pages/Books.jsx, pages/BookReader.jsx)
+export const listBooks   = ()            => api.get('/books')
+export const getBook     = (id)          => api.get(`/books/${id}`)
+export const pasteBook   = (data)        => api.post('/books', data)
+export const importBook  = (file, extra = {}) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  Object.entries(extra).forEach(([k, v]) => v && fd.append(k, v))
+  return api.post('/books/import', fd, { timeout: 180000 })
+}
+export const editBook    = (id, data)    => api.patch(`/books/${id}`, data)
+export const deleteBook  = (id)          => api.delete(`/books/${id}`)
