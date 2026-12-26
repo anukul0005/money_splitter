@@ -581,7 +581,7 @@ export const importBook  = (file, extra = {}) => {
   const fd = new FormData()
   fd.append('file', file)
   Object.entries(extra).forEach(([k, v]) => v && fd.append(k, v))
-  return api.post('/books/import', fd, { timeout: 180000 })
+  return api.post('/books/import', fd, { timeout: 600000 })   // a big book over a phone connection
 }
 export const editBook    = (id, data)    => api.patch(`/books/${id}`, data)
 export const deleteBook  = (id)          => api.delete(`/books/${id}`)

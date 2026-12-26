@@ -30,7 +30,7 @@ from models import Book, User
 
 router = APIRouter(prefix="/books", tags=["books"])
 
-MAX_FILE = 25 * 1024 * 1024       # bytes uploaded
+MAX_FILE = 80 * 1024 * 1024       # bytes uploaded (Caddy allows this much on /books/import)
 MAX_CHARS = 4_000_000             # text kept - a long novel is ~1-2M
 MAX_PDF_PAGES = 2000
 KINDS = ("book", "story")
@@ -290,7 +290,7 @@ async def import_book(file: UploadFile = File(...), title: str = Form(""), autho
                       kind: str = Form(""), db: Session = Depends(get_db), me: User = Depends(current_user)):
     raw = await file.read(MAX_FILE + 1)
     if len(raw) > MAX_FILE:
-        raise HTTPException(400, "That file is over 25 MB.")
+        raise HTTPException(400, "That file is over 80 MB.")
     name = (file.filename or "").lower()
     stem = re.sub(r"[_\-]+", " ", (file.filename or "Untitled").rsplit(".", 1)[0]).strip()
     meta_title = meta_author = None

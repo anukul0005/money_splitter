@@ -11,9 +11,15 @@ settle0.in.net {
 www.settle0.in.net {
 	encode zstd gzip
 
-	# Statement PDFs and attachment photos
-	request_body {
+	# Statement PDFs and attachment photos; a book (an .epub or .pdf with
+	# pictures) can be bigger - only its text is kept
+	@book_import path /api/books/import
+	@other_upload not path /api/books/import
+	request_body @other_upload {
 		max_size 30MB
+	}
+	request_body @book_import {
+		max_size 80MB
 	}
 
 	handle_path /api/* {

@@ -282,7 +282,8 @@ export default function Books() {
       setError(`Your phone couldn't open “${file.name}”. If it's in iCloud, open it once in the Files app so it downloads, then try again. An .epub from Apple Books or a Mac is really a folder - share it as a file (or zip it) first.`)
       return
     }
-    if (data.size > 25 * 1024 * 1024) { setBusy(''); if (fileRef.current) fileRef.current.value = ''; setError('That file is over 25 MB.'); return }
+    if (data.size > 80 * 1024 * 1024) { setBusy(''); if (fileRef.current) fileRef.current.value = ''; setError('That file is over 80 MB - the most Settle takes for a book.'); return }
+    if (data.size > 15 * 1024 * 1024) setBusy(`Uploading “${file.name}” (${Math.round(data.size / 1048576)} MB) - this can take a minute or two…`)
     try {
       const b = (await importBook(data)).data
       setRows((r) => [b, ...(r || [])])
