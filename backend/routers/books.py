@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import posixpath
 import re
 import zipfile
@@ -319,6 +320,44 @@ def paste_book(payload: PasteIn, db: Session = Depends(get_db), me: User = Depen
     body, chapters = _from_text(payload.text)
     return _save(db, me, payload.title.strip(), (payload.author or "").strip() or None,
                  payload.kind or "", "paste", body, chapters)
+
+
+# Famous stories old enough to be free to everyone, kept with the app
+# (backend/classics/): listed in every library, and copied into one when
+# its owner first opens it.
+CLASSICS = [
+    {"slug": "tell-tale-heart", "title": "The Tell-Tale Heart", "author": "Edgar Allan Poe",
+     "kind": "story", "file": "tell_tale_heart.txt", "year": 1843,
+     "blurb": "A man swears he is not mad as he tells how he killed the old man - and what he heard afterwards."},
+]
+_CLASSICS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "classics")
+
+
+def _classic_copy(db: Session, me: User, c: dict) -> Book | None:
+    return (db.query(Book).filter(Book.owner == me.name, Book.source == "classic", Book.title == c["title"])
+            .order_by(Book.id).first())
+
+
+@router.get("/classics")
+def list_classics(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    out = []
+    for c in CLASSICS:
+        b = _classic_copy(db, me, c)
+        out.append({k: c[k] for k in ("slug", "title", "author", "kind", "year", "blurb")} | {"book_id": b.id if b else None})
+    return out
+
+
+@router.post("/classics/{slug}")
+def add_classic(slug: str, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    c = next((x for x in CLASSICS if x["slug"] == slug), None)
+    if not c:
+        raise HTTPException(404, "No such story")
+    b = _classic_copy(db, me, c)
+    if b:
+        return _row(b)
+    with open(os.path.join(_CLASSICS_DIR, c["file"]), encoding="utf-8") as f:
+        body, chapters = _from_text(f.read())
+    return _save(db, me, c["title"], c["author"], c["kind"], "classic", body, chapters)
 
 
 @router.get("/{book_id}")

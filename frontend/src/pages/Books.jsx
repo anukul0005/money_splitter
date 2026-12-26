@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { deleteBook, editBook, importBook, listBooks, pasteBook } from '../api'
+import { addClassic, deleteBook, editBook, importBook, listBooks, listClassics, pasteBook } from '../api'
 import { ask } from '../components/ConfirmDialog'
 
 const TABS = [
@@ -132,10 +132,12 @@ export default function Books() {
   const [paste, setPaste] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [classics, setClassics] = useState([])
   const fileRef = useRef(null)
 
   useEffect(() => {
     listBooks().then((r) => setRows(r.data)).catch((e) => setError(err(e, 'Could not load your books.')))
+    listClassics().then((r) => setClassics(r.data)).catch(() => {})
   }, [])
 
   const onFile = async (file) => {
@@ -149,6 +151,13 @@ export default function Books() {
   }
 
   const shown = (rows || []).filter((b) => tab === 'all' || b.kind === tab)
+  const ids = new Set((rows || []).map((b) => b.id))
+  const notYet = classics.filter((c) => !(c.book_id && ids.has(c.book_id)) && (tab === 'all' || c.kind === tab))
+  const openClassic = async (c) => {
+    setBusy(`Opening “${c.title}”…`); setError('')
+    try { nav(`/books/${(await addClassic(c.slug)).data.id}`) }
+    catch (e) { setError(err(e, 'Could not open that story.')); setBusy('') }
+  }
 
   return (
     <div className="pb-28 md:pb-10">
@@ -194,6 +203,27 @@ export default function Books() {
         )}
         {rows?.length > 0 && shown.length === 0 && (
           <p className="text-sm text-gray-400 text-center py-6">No {tab === 'story' ? 'short stories' : 'books'} yet.</p>
+        )}
+        {notYet.length > 0 && (
+          <div>
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Classics to start with</p>
+            <div className="space-y-2">
+              {notYet.map((c) => (
+                <button key={c.slug} onClick={() => openClassic(c)} disabled={!!busy}
+                  className="w-full text-left bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 flex items-start gap-3">
+                  <span className="w-10 h-14 shrink-0 rounded-sm bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 flex items-center justify-center text-lg font-black font-serif shadow-sm">
+                    {c.title.replace(/^The /, '')[0]}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-bold text-gray-900">{c.title}</span>
+                    <span className="block text-[11px] text-gray-500">{c.author} · {c.year} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
+                    <span className="block text-[11px] text-gray-500 mt-1 leading-snug">{c.blurb}</span>
+                  </span>
+                  <span className="text-xs font-bold text-brand-600 shrink-0 self-center">Read ›</span>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
         {shown.map((b) => (
           <Row key={b.id} b={b} nav={nav}

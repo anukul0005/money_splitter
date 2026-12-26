@@ -585,3 +585,5 @@ export const importBook  = (file, extra = {}) => {
 }
 export const editBook    = (id, data)    => api.patch(`/books/${id}`, data)
 export const deleteBook  = (id)          => api.delete(`/books/${id}`)
+export const listClassics = ()          => api.get('/books/classics')
+export const addClassic   = (slug)      => api.post(`/books/classics/${slug}`)

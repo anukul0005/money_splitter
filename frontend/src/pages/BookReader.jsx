@@ -27,7 +27,8 @@ const loadPrefs = () => {
 
 const tokens = (text) => {
   const out = []
-  const re = /\S+/g
+  // A dash between words ("nervous—very") splits them, so each is lit on its own
+  const re = /[^\s—–]+[—–]?|[—–]+/g
   let m
   while ((m = re.exec(text))) out.push({ s: m.index, e: m.index + m[0].length })
   return out
