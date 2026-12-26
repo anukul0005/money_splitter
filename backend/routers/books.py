@@ -615,6 +615,10 @@ def edit_book(book_id: int, payload: BookEdit, db: Session = Depends(get_db), me
 @router.delete("/{book_id}")
 def delete_book(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
     b = _mine(db, book_id, me)
+    from models import LaptopJob
+    from routers import laptop
+    for job in db.query(LaptopJob).filter(LaptopJob.book_id == b.id).all():
+        laptop._remove(db, job)          # its laptop audio goes with it
     db.delete(b)
     db.commit()
     return {"ok": True}

@@ -228,7 +228,7 @@ export default function LaptopStudio() {
           <h1 className="text-xl font-black tracking-tight">Laptop studio</h1>
           {o && <Status o={o} />}
         </div>
-        <p className="text-xs text-gray-400 mt-1">Your laptop reads your books with its own voices (VoiceStudio) while it's on - overnight is fine - and sends the audio here to play anywhere.</p>
+        <p className="text-xs text-gray-400 mt-1">Your laptop reads your books with its own voices (VoiceStudio) while it's on - overnight is fine - and sends the audio here to play anywhere. To save space, a book's audio is cleared if you haven't opened it in 60 days (the book stays).</p>
       </div>
 
       <div className="px-5 mt-4 space-y-4 max-w-2xl">

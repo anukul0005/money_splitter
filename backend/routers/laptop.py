@@ -38,6 +38,7 @@ DATA = os.path.join(os.environ.get("TTS_DIR") or os.path.join(
 MAX_AUDIO = 8 * 1024 * 1024        # one sentence's MP3
 MAX_TEXTS = 30000                  # sentences in one job
 STUCK = timedelta(minutes=10)      # a request picked up and never answered is offered again
+UNREAD = timedelta(days=60)        # laptop audio of a book not opened this long is cleared, to save space
 
 
 def _now() -> datetime:
@@ -294,16 +295,42 @@ def resume_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(cu
     return {"ok": True}
 
 
+def _remove(db: Session, job: LaptopJob) -> None:
+    """A job and the audio made for it (the caller commits)."""
+    for t in json.loads(job.texts_json):
+        try:
+            os.remove(audio_path(job.user_id, job.voice, t))
+        except OSError:
+            pass
+    _FIRST.pop(job.id, None)
+    db.delete(job)
+
+
+_pruned: dict[int, datetime] = {}
+
+
+def prune_unread(db: Session, user_id: int) -> int:
+    """Clear the laptop audio of books this user hasn't opened in UNREAD
+    (or, never opened, made that long ago) - at most once a day each.
+    The book stays; its audio can be made again."""
+    if user_id in _pruned and _now() - _pruned[user_id] < timedelta(days=1):
+        return 0
+    _pruned[user_id] = _now()
+    cut = _now() - UNREAD
+    gone = 0
+    for job, read_at in (db.query(LaptopJob, Book.read_at).join(Book, Book.id == LaptopJob.book_id)
+                         .filter(LaptopJob.user_id == user_id).all()):
+        last = max(x for x in (_aware(read_at), _aware(job.updated_at), _aware(job.created_at), cut - timedelta(days=1)) if x)
+        if last < cut:
+            _remove(db, job)
+            gone += 1
+    return gone
+
+
 @router.delete("/jobs/{job_id}")
 def delete_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
     """The job and the audio made for it."""
-    job = _own_job(db, me, job_id)
-    for t in json.loads(job.texts_json):
-        try:
-            os.remove(audio_path(me.id, job.voice, t))
-        except OSError:
-            pass
-    db.delete(job)
+    _remove(db, _own_job(db, me, job_id))
     db.commit()
     return {"ok": True}
 
@@ -358,6 +385,7 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
     lp.state_json = json.dumps({"studio": payload.studio, "voices": voices, "making": payload.making,
                                 "speed": payload.speed, "helper": payload.helper}, ensure_ascii=False)
     lp.last_seen = _now()
+    prune_unread(db, lp.user_id)
     reqs = (db.query(LaptopRequest).filter(LaptopRequest.user_id == lp.user_id,
                                           LaptopRequest.status.in_(("waiting", "working")))
             .order_by(LaptopRequest.id).all())
