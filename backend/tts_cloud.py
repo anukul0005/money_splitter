@@ -9,12 +9,12 @@ A service's voices are offered only when its key is set in the environment:
     AZURE_SPEECH_KEY, AZURE_SPEECH_REGION       Azure AI Speech
     AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,   Amazon Polly
       AWS_REGION (default ap-south-1)
-    SARVAM_API_KEY                              Sarvam AI (Bulbul)
     ELEVENLABS_API_KEY                          ElevenLabs
 
 Every character sent is counted per allowance ("bucket") and stops at about
-90% of what the service gives free - a month's worth, or for Sarvam the
-sign-up credit - so it never bills. Past that (or if a service fails) the
+90% of what the service gives free each month, so it never bills. Only
+services with a free allowance every month are here - not one-off sign-up
+credits. Past that (or if a service fails) the
 sentence is read by one of the app's own voices instead (tts.py)."""
 from __future__ import annotations
 
@@ -36,7 +36,6 @@ BUCKETS = {
     "google_wavenet": ("Google WaveNet", 3_600_000, "month"), # 4M free a month
     "azure":          ("Azure", 450_000, "month"),            # 0.5M neural free a month
     "polly":          ("Amazon Polly", 900_000, "month"),     # 1M neural a month, first months only
-    "sarvam":         ("Sarvam", int(os.environ.get("SARVAM_FREE_CHARS", "30000")), "total"),   # sign-up credit
     "eleven":         ("ElevenLabs", 9_000, "month"),         # 10k a month, personal use
 }
 
@@ -64,15 +63,11 @@ VOICES = {
     "pl-hi-f":     ("Kajal - Hindi", "polly", "Kajal", "hi-IN", "female", "IN", "hi", "polly"),
     "pl-gb-m":     ("Arthur", "polly", "Arthur", "en-GB", "male", "UK", "en", "polly"),
     "pl-en-m":     ("Matthew", "polly", "Matthew", "en-US", "male", "US", "en", "polly"),
-    "sv-hi-m":     ("Shubh - Hindi", "sarvam", "shubh", "hi-IN", "male", "IN", "hi", "sarvam"),
-    "sv-hi-m2":    ("Aditya - Hindi", "sarvam", "aditya", "hi-IN", "male", "IN", "hi", "sarvam"),
-    "sv-hi-f":     ("Ritu - Hindi", "sarvam", "ritu", "hi-IN", "female", "IN", "hi", "sarvam"),
-    "sv-hi-f2":    ("Priya - Hindi", "sarvam", "priya", "hi-IN", "female", "IN", "hi", "sarvam"),
     "el-m":        ("Brian", "eleven", "nPczCjzI2devNBz1zQrb", "", "male", "US", "both", "eleven"),
     "el-gb-m":     ("George", "eleven", "JBFqnCBsd6RMkjVDRZzb", "", "male", "UK", "both", "eleven"),
     "el-f":        ("Rachel", "eleven", "21m00Tcm4TlvDq8ikWAM", "", "female", "US", "both", "eleven"),
 }
-PROVIDER_NAME = {"google": "Google", "azure": "Azure", "polly": "Amazon", "sarvam": "Sarvam", "eleven": "ElevenLabs"}
+PROVIDER_NAME = {"google": "Google", "azure": "Azure", "polly": "Amazon", "eleven": "ElevenLabs"}
 
 
 class CloudError(Exception):
@@ -89,8 +84,7 @@ def configured(provider: str) -> bool:
         "google": bool(_google_key()),
         "azure": bool(e("AZURE_SPEECH_KEY") and e("AZURE_SPEECH_REGION")),
         "polly": bool(e("AWS_ACCESS_KEY_ID") and e("AWS_SECRET_ACCESS_KEY")),
-        "sarvam": bool(e("SARVAM_API_KEY")),
-        "eleven": bool(e("ELEVENLABS_API_KEY")),
+            "eleven": bool(e("ELEVENLABS_API_KEY")),
     }[provider]
 
 
@@ -216,21 +210,13 @@ def _polly(text: str, name: str, lang: str) -> bytes:
     })
 
 
-def _sarvam(text: str, name: str, lang: str) -> bytes:
-    body = json.dumps({"text": text, "language_code": lang, "speaker": name, "model": "bulbul:v3",
-                       "output_audio_codec": "mp3", "speech_sample_rate": 24000}).encode()
-    out = json.loads(_post("https://api.sarvam.ai/text-to-speech", body, {
-        "Content-Type": "application/json", "api-subscription-key": os.environ["SARVAM_API_KEY"]}))
-    return b"".join(base64.b64decode(a) for a in out.get("audios") or [])
-
-
 def _eleven(text: str, name: str, lang: str) -> bytes:
     body = json.dumps({"text": text, "model_id": "eleven_multilingual_v2"}).encode()
     return _post(f"https://api.elevenlabs.io/v1/text-to-speech/{name}?output_format=mp3_44100_64", body, {
         "Content-Type": "application/json", "xi-api-key": os.environ["ELEVENLABS_API_KEY"]})
 
 
-_CALL = {"google": _google, "azure": _azure, "polly": _polly, "sarvam": _sarvam, "eleven": _eleven}
+_CALL = {"google": _google, "azure": _azure, "polly": _polly, "eleven": _eleven}
 
 
 def make(voice: str, text: str) -> bytes:
