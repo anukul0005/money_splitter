@@ -285,7 +285,11 @@ export default function BookReader() {
   }, [book])
   const vk = bookLang === 'hi' ? 'voiceHi' : 'voice'
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
-  const best = ranked[0]
+  // Only the natural (neural) device voices are offered - the old robotic
+  // ones are left out. A device with none keeps just its single best voice,
+  // so the narrator still has something to read with.
+  const shown = useMemo(() => { const h = ranked.filter(isNatural); return h.length ? h : ranked.slice(0, 1) }, [ranked])
+  const best = shown[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
   const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
   const hasApp = !!appList.length
@@ -300,17 +304,17 @@ export default function BookReader() {
     return [
       { value: '', label: dflt ? `Best: ${dflt.label}` : best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
       ...app,
-      ...ranked.map((v) => ({ value: v.voiceURI, label: `${app.length ? 'Device · ' : ''}${voiceLabel(v)}` })),
+      ...shown.map((v) => ({ value: v.voiceURI, label: `${app.length ? 'Device · ' : ''}${voiceLabel(v)}` })),
     ]
-  }, [appList, appDflt, ranked, best])
+  }, [appList, appDflt, shown, best])
   // Which voice reads: the app's (its id) or the device's (a SpeechSynthesisVoice)
   const engineOf = useCallback((pv = '') => {
     if (hasApp && !appDown.current) {
       if (pv.startsWith('app:') && appList.some((v) => `app:${v.id}` === pv)) return { app: pv.slice(4) }
       if ((!pv || pv.startsWith('app:')) && appDflt) return { app: appDflt }
     }
-    return { device: voices.find((x) => x.voiceURI === pv) || best }
-  }, [hasApp, appList, appDflt, voices, best])
+    return { device: shown.find((x) => x.voiceURI === pv) || best }
+  }, [hasApp, appList, appDflt, shown, best])
 
   // The sentences the app's voice will be given, in order, from character
   // `at` of paragraph p - the same pieces speakFrom asks for, so what's made
