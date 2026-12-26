@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  addClassic, bookCover, classicCover, classicTrailerUrl, clearBookCover, deleteBook, editBook, importBook, laptopOverview, listBooks,
+  addClassic, bookCover, bookTrailer, classicCover, classicTrailerUrl, clearBookCover, clearBookTrailer, setBookTrailer, deleteBook, editBook, importBook, laptopOverview, listBooks,
   listClassics, pasteBook, setBookCover,
 } from '../api'
 import { ask } from '../components/ConfirmDialog'
@@ -132,11 +132,22 @@ function Paste({ onDone, onCancel }) {
 
 // A classic's teaser: it takes the whole app, and the phone's full screen
 // where the browser allows it; at the end, read the book or watch again.
-function Trailer({ slug, title, onClose, onRead }) {
+// A classic's trailer streams from its open address; your own book's is
+// fetched with your sign-in (`load`) and played from memory.
+function Trailer({ slug, load, title, onClose, onRead }) {
   const box = useRef(null)
   const vid = useRef(null)
   const [ended, setEnded] = useState(false)
   const [blocked, setBlocked] = useState(false)
+  const [src, setSrc] = useState(slug ? classicTrailerUrl(slug) : null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (slug || !load) return
+    let url = null, live = true
+    load().then((r) => { url = URL.createObjectURL(r.data); if (live) setSrc(url) }).catch(() => live && setFailed(true))
+    return () => { live = false; if (url) URL.revokeObjectURL(url) }
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (src && !slug) vid.current?.play().catch(() => setBlocked(true)) }, [src, slug])
   const close = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
     onClose()
@@ -153,7 +164,9 @@ function Trailer({ slug, title, onClose, onRead }) {
   const again = () => { setEnded(false); vid.current.currentTime = 0; vid.current.play().catch(() => setBlocked(true)) }
   return (
     <div ref={box} className="fixed inset-0 z-[60] bg-black flex items-center justify-center" style={{ height: '100dvh' }}>
-      <video ref={vid} src={classicTrailerUrl(slug)} playsInline controls={!ended} preload="auto"
+      {!src && !failed && <p className="absolute text-white/70 text-sm">Loading the trailer…</p>}
+      {failed && <p className="absolute text-white/80 text-sm px-8 text-center">Couldn't load the trailer - check your connection.</p>}
+      <video ref={vid} src={src || undefined} playsInline controls={!ended} preload="auto"
         onPlay={() => setBlocked(false)} onEnded={() => setEnded(true)}
         className="w-full h-full object-contain bg-black" aria-label={`${title} - trailer`} />
       <button onClick={close} aria-label="Close"
@@ -180,7 +193,22 @@ function Row({ b, nav, onChange, onGone }) {
   const [error, setError] = useState('')
   const [coverV, setCoverV] = useState(0)
   const [trailer, setTrailer] = useState(false)
+  const [trailerBusy, setTrailerBusy] = useState('')
   const coverRef = useRef(null)
+  const trailerRef = useRef(null)
+  const pickTrailer = async (file) => {
+    if (!file) return
+    setError('')
+    if (file.size > 30 * 1024 * 1024) { setError('That video is over 30 MB.'); return }
+    setTrailerBusy('Uploading the trailer…')
+    try { onChange((await setBookTrailer(b.id, file)).data) }
+    catch (e) { setError(err(e, 'Could not use that video.')) }
+    finally { setTrailerBusy('') }
+  }
+  const dropTrailer = async () => {
+    if (!(await ask(`Remove the trailer from “${b.title}”?`, { ok: 'Remove', danger: true }))) return
+    try { onChange((await clearBookTrailer(b.id)).data) } catch (e) { setError(err(e, 'Could not remove the trailer.')) }
+  }
   const pickCover = async (file) => {
     if (!file) return
     setError('')
@@ -221,12 +249,12 @@ function Row({ b, nav, onChange, onGone }) {
       </button>
       {!edit && (
         <div className="flex gap-4 mt-2 pl-[4.25rem] text-[11px] font-bold">
-          {b.trailer && <button onClick={() => setTrailer(true)} className="text-brand-600">▶ Trailer</button>}
+          {(b.trailer || b.own_trailer) && <button onClick={() => setTrailer(true)} className="text-brand-600">▶ Trailer</button>}
           <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>
       )}
-      {trailer && <Trailer slug={b.trailer} title={b.title} onClose={() => setTrailer(false)} onRead={() => nav(`/books/${b.id}`)} />}
+      {trailer && <Trailer slug={b.trailer} load={b.trailer ? null : () => bookTrailer(b.id)} title={b.title} onClose={() => setTrailer(false)} onRead={() => nav(`/books/${b.id}`)} />}
       {edit && (
         <div className="mt-3 pt-3 border-t border-amber-100 space-y-2">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" autoComplete="off" />
@@ -239,6 +267,19 @@ function Row({ b, nav, onChange, onGone }) {
             {b.has_cover && b.source !== 'classic' && <button type="button" onClick={dropCover} className="text-gray-400">Remove cover</button>}
             <span className="font-normal text-gray-400">PNG, JPEG, WebP or SVG, up to 2 MB</span>
           </div>
+          {b.source !== 'classic' && (
+            <>
+              <input ref={trailerRef} type="file" className="hidden" accept="video/mp4,.mp4"
+                onChange={(e) => { pickTrailer(e.target.files?.[0]); e.target.value = '' }} />
+              <div className="flex items-center gap-3 text-xs font-bold">
+                <button type="button" disabled={!!trailerBusy} onClick={() => trailerRef.current?.click()} className="text-brand-600">
+                  🎬 {trailerBusy || (b.own_trailer ? 'Change trailer' : 'Add a trailer')}
+                </button>
+                {b.own_trailer && !trailerBusy && <button type="button" onClick={dropTrailer} className="text-gray-400">Remove trailer</button>}
+                <span className="font-normal text-gray-400">MP4 video, up to 30 MB</span>
+              </div>
+            </>
+          )}
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button onClick={save} className="btn-primary py-2 text-sm">Save</button>
