@@ -15,10 +15,11 @@ const MENU_W = 160       // px - a compact menu's min-w-[10rem]
  *   placeholder  shown when no option matches `value`
  *   disabled     greys the trigger out and won't open
  *   size         'sm' for a compact trigger (filters, toolbars)
+ *   tone         'dark' for a compact trigger on a dark surface
  */
 export default function Dropdown({
   options, value, onChange, placeholder = 'Select…', disabled = false, wrap = false,
-  size = 'md', className = '',
+  size = 'md', className = '', tone = 'light',
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -42,8 +43,10 @@ export default function Dropdown({
   const q = query.trim().toLowerCase()
   const shown = q ? options.filter((o) => String(o.label).toLowerCase().includes(q)) : options
 
+  // tone 'dark': a trigger for a dark surface (the book reader's night mode)
   const trigger = size === 'sm'
-    ? 'border border-amber-200 rounded-md bg-cream text-gray-700 font-bold text-xs px-2 py-1'
+    ? (tone === 'dark' ? 'border border-[#3a3127] rounded-md bg-[#241f19] text-[#e3d6bf] font-bold text-xs px-2 py-1'
+      : 'border border-amber-200 rounded-md bg-cream text-gray-700 font-bold text-xs px-2 py-1')
     : 'input text-sm'
 
   return (

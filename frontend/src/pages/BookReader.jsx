@@ -152,8 +152,8 @@ const clip = (voice, text) => {
   return clips.get(key)
 }
 
-const Para = memo(function Para({ p, text, ws, active, mark, heading, size, onWord }) {
-  const cls = heading ? 'font-black text-center text-gray-900 mt-8 mb-4 text-[1.3em]' : 'mb-4 indent-6'
+const Para = memo(function Para({ p, text, ws, active, mark, heading, size, night, onWord }) {
+  const cls = heading ? `font-black text-center mt-8 mb-4 text-[1.3em] ${night ? 'text-[#f3e8d4]' : 'text-gray-900'}` : 'mb-4 indent-6'
   if (!ws) return <p data-p={p} className={cls}>{text}</p>
   const parts = []
   let at = 0
@@ -162,7 +162,7 @@ const Para = memo(function Para({ p, text, ws, active, mark, heading, size, onWo
     const on = i === active
     parts.push(
       <span key={i} data-w={i} onClick={() => onWord(p, i)}
-        className={on ? 'bg-amber-300 text-gray-950 rounded-sm shadow-[0_0_0_2px_rgb(252,211,77)]'
+        className={on ? (night ? 'bg-[#e3b45c]/35 text-[#fff4dc] rounded-sm shadow-[0_0_0_2px_rgba(227,180,92,0.35)]' : 'bg-amber-300 text-gray-950 rounded-sm shadow-[0_0_0_2px_rgb(252,211,77)]')
           : i === mark ? 'underline decoration-brand-400 decoration-2 underline-offset-4' : 'cursor-pointer'}>
         {text.slice(w.s, w.e)}
       </span>,
@@ -566,59 +566,78 @@ export default function BookReader() {
   const narrating = prefs.narrator && canSpeak
   const size = SIZES[prefs.size] || SIZES[1]
 
+  // Day or night: night is a dark, warm page for reading with the lights off.
+  const night = !!prefs.night
+  const T = night
+    ? { page: 'bg-[#15120e] text-[#e3d6bf]', bar: 'bg-[#1c1813] border-[#3a3127]', title: 'text-[#f3e8d4]', muted: 'text-[#8f8270]',
+        btn: 'border-[#3a3127] bg-[#241f19] text-[#e3d6bf]', on: 'bg-[#e3b45c] text-[#1c1813] border-[#e3b45c]', rule: 'border-[#3a3127]' }
+    : { page: 'bg-cream text-gray-800', bar: 'bg-cream border-amber-200', title: 'text-gray-900', muted: 'text-gray-400',
+        btn: 'border-amber-200 bg-white text-gray-700', on: 'bg-field-950 text-white border-field-950', rule: 'border-amber-100' }
+  const Icon = ({ on, onClick, label, children }) => (
+    <button onClick={onClick} aria-label={label} title={label} aria-pressed={on}
+      className={`w-8 h-8 rounded-md border flex items-center justify-center ${on ? T.on : T.btn}`}>
+      {children}
+    </button>
+  )
+  const svg = 'w-4 h-4'
+
   return (
-    <div className="pb-28 md:pb-10 min-h-full flex flex-col">
-      <div className="px-5 pt-10 md:pt-6 pb-3 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
-        <button onClick={() => { stop(); nav('/books') }} className="text-xs font-bold text-gray-400 mb-1">← Books</button>
+    <div className={`pb-28 md:pb-10 min-h-full flex flex-col ${T.page}`}>
+      <div className={`px-5 pt-10 md:pt-6 pb-3 sticky top-0 z-10 border-b ${T.bar}`}>
+        <button onClick={() => { stop(); nav('/books') }} className={`text-xs font-bold mb-1 ${T.muted}`}>← Books</button>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-lg font-black tracking-tight leading-tight break-words">{book.title}</h1>
-            <p className="text-[11px] text-gray-400 truncate">{book.author ? `${book.author} · ` : ''}{chapterNow ? `${chapterNow.title} · ` : ''}{pct}%</p>
+            <h1 className={`text-lg font-black tracking-tight leading-tight break-words ${T.title}`}>{book.title}</h1>
+            <p className={`text-[11px] truncate ${T.muted}`}>{book.author ? `${book.author} · ` : ''}{chapterNow ? `${chapterNow.title} · ` : ''}{pct}%</p>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <button onClick={() => setPref('size', Math.max(0, prefs.size - 1))} className="w-8 h-8 rounded-md border border-amber-200 bg-white text-xs font-bold" aria-label="Smaller text">A−</button>
-            <button onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))} className="w-8 h-8 rounded-md border border-amber-200 bg-white text-sm font-bold" aria-label="Bigger text">A+</button>
+            {canSpeak && (
+              <Icon on={prefs.narrator} label={prefs.narrator ? 'Narrator on - tap to turn off' : 'Narrator off - tap to turn on'}
+                onClick={() => { if (prefs.narrator) stop(); setPref('narrator', !prefs.narrator) }}>
+                <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M11 5L6 9H2v6h4l5 4V5z" />{prefs.narrator ? <path strokeLinecap="round" d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13" /> : <path strokeLinecap="round" d="M16 9l5 6M21 9l-5 6" />}</svg>
+              </Icon>
+            )}
+            {canSpeak && prefs.narrator && (
+              <Icon on={prefs.highlight} label={prefs.highlight ? 'Word highlight on' : 'Word highlight off'} onClick={() => setPref('highlight', !prefs.highlight)}>
+                <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 4l5 5-9 9H6v-5l9-9zM4 21h16" /></svg>
+              </Icon>
+            )}
+            <Icon on={night} label={night ? 'Night mode on' : 'Night mode off'} onClick={() => setPref('night', !night)}>
+              <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" /></svg>
+            </Icon>
+            <Icon label="Smaller text" onClick={() => setPref('size', Math.max(0, prefs.size - 1))}><span className="text-[11px] font-bold">A−</span></Icon>
+            <Icon label="Bigger text" onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))}><span className="text-sm font-bold">A+</span></Icon>
           </div>
         </div>
-        <div className="flex items-center gap-2 mt-2 flex-wrap">
-          <button onClick={() => { if (prefs.narrator) stop(); setPref('narrator', !prefs.narrator) }}
-            className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${prefs.narrator ? 'bg-field-950 text-white border-field-950' : 'bg-white text-gray-500 border-amber-200'}`}>
-            🔊 Narrator {prefs.narrator ? 'on' : 'off'}
-          </button>
-          {prefs.narrator && (
-            <button onClick={() => setPref('highlight', !prefs.highlight)}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border ${prefs.highlight ? 'bg-amber-300 text-gray-900 border-amber-300' : 'bg-white text-gray-500 border-amber-200'}`}>
-              ✦ Highlight {prefs.highlight ? 'on' : 'off'}
-            </button>
-          )}
-          {chapterParas.length > 1 && (
-            <Dropdown size="sm" className="w-44" value={chapterNow?.p ?? ''} placeholder="Chapters"
+        {chapterParas.length > 1 && (
+          <div className="mt-2">
+            <Dropdown size="sm" tone={night ? 'dark' : 'light'} className="w-44" value={chapterNow?.p ?? ''} placeholder="Chapters"
               options={chapterParas.map((c) => ({ value: c.p, label: c.title }))}
               onChange={(v) => {
                 const p = Number(v)
                 if (playing) speakFrom(p, 0)
                 else { const c = { p, w: 0 }; setCur(c); setPage(pageOf(p)); save(c) }
               }} />
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      <div ref={textRef} className={`px-5 md:px-10 pt-5 max-w-2xl font-serif leading-relaxed text-gray-800 ${size}`}>
+      <div ref={textRef} className={`px-5 md:px-10 pt-5 max-w-2xl font-serif leading-relaxed ${size}`}>
         {narrating && page === pageOf(cur.p) && !playing && (
-          <p className="text-[11px] font-sans text-gray-400 mb-3">Tap any word to start reading from there.</p>
+          <p className={`text-[11px] font-sans mb-3 ${T.muted}`}>Tap any word to start reading from there.</p>
         )}
         {paras.slice(a, b).map((x, k) => {
           const p = a + k
           const here = narrating && p === cur.p
           return (
-            <Para key={p} p={p} text={x.text} heading={heads.has(p)} size={size}
+            <Para key={p} p={p} text={x.text} heading={heads.has(p)} size={size} night={night}
               ws={narrating ? wordsOf(p) : null}
               active={here && playing && prefs.highlight ? cur.w : -1}
               mark={here && !playing ? cur.w : -1}
               onWord={onWord} />
           )
         })}
-        <div className="flex items-center justify-between font-sans text-xs font-bold text-gray-500 py-6 border-t border-amber-100 mt-6">
+        <div className={`flex items-center justify-between font-sans text-xs font-bold py-6 border-t mt-6 ${T.muted} ${T.rule}`}>
           <button onClick={() => goPage(page - 1)} disabled={page === 0} className="px-3 py-2 disabled:opacity-30">‹ Previous</button>
           <span className="tabular-nums">Page {page + 1} of {pages.length}</span>
           <button onClick={() => goPage(page + 1)} disabled={page >= pages.length - 1} className="px-3 py-2 disabled:opacity-30">Next ›</button>
@@ -626,25 +645,40 @@ export default function BookReader() {
       </div>
 
       {prefs.narrator && (
-        <div className="sticky bottom-0 z-20 mt-auto bg-cream border-t border-amber-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+        <div className={`sticky bottom-0 z-20 mt-auto border-t px-4 py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] ${T.bar}`}>
           {!canSpeak ? (
             <p className="text-xs text-gray-500 text-center">This browser can't read aloud - try Chrome, Edge or Safari.</p>
           ) : (
-            <div className="max-w-2xl flex items-center gap-2">
-              <button onClick={() => skip(-1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Previous paragraph">⏮</button>
-              <button onClick={playing ? pause : play}
-                className="w-12 h-12 rounded-full bg-brand-400 hover:bg-brand-500 text-white text-lg font-black shadow-sm active:scale-95"
-                aria-label={playing ? 'Pause' : 'Read aloud'}>
-                {playing ? '❚❚' : '▶'}
-              </button>
-              <button onClick={() => skip(1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Next paragraph">⏭</button>
-              <Dropdown size="sm" className="w-[6.5rem]" value={prefs.style} options={STYLE_OPTIONS} onChange={(v) => setPref('style', v)} />
-              <Dropdown size="sm" className="w-16" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
-              <Dropdown size="sm" className="flex-1 min-w-0" value={prefs[vk] || ''} options={voiceOptions} onChange={(v) => setPref(vk, v)} />
+            <div className="max-w-2xl space-y-2">
+              {/* Row 1: who reads (the narrator's name, in full) and the controls */}
+              <div className="flex items-center gap-2">
+                <button onClick={() => skip(-1)} className={`w-9 h-9 shrink-0 rounded-full border flex items-center justify-center ${T.btn}`} aria-label="Previous paragraph">
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z" /></svg>
+                </button>
+                <button onClick={playing ? pause : play}
+                  className="w-11 h-11 shrink-0 rounded-full bg-brand-400 hover:bg-brand-500 text-white shadow-sm active:scale-95 flex items-center justify-center"
+                  aria-label={playing ? 'Pause' : 'Read aloud'}>
+                  {playing
+                    ? <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+                    : <svg className="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" /></svg>}
+                </button>
+                <button onClick={() => skip(1)} className={`w-9 h-9 shrink-0 rounded-full border flex items-center justify-center ${T.btn}`} aria-label="Next paragraph">
+                  <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-[9px] font-bold uppercase tracking-widest ${T.muted}`}>Narrator</p>
+                  <Dropdown size="sm" tone={night ? 'dark' : 'light'} wrap className="w-full" value={prefs[vk] || ''} options={voiceOptions} onChange={(v) => setPref(vk, v)} />
+                </div>
+              </div>
+              {/* Row 2: how it's read */}
+              <div className="flex items-center gap-2">
+                <Dropdown size="sm" tone={night ? 'dark' : 'light'} className="flex-1 min-w-0" value={prefs.style} options={STYLE_OPTIONS} onChange={(v) => setPref('style', v)} />
+                <Dropdown size="sm" tone={night ? 'dark' : 'light'} className="w-20 shrink-0" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
+              </div>
             </div>
           )}
           {canSpeak && appNow && (
-            <div className="max-w-2xl flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-2 text-[10px] text-gray-500">
+            <div className={`max-w-2xl flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1.5 text-[10px] ${T.muted}`}>
               {prep?.book && prep.total > 0 ? (
                 <span className="font-semibold">
                   {prep.done >= prep.total ? '✓ Audio ready for the rest of the book' : `Preparing audio: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)`}
@@ -653,7 +687,7 @@ export default function BookReader() {
                 <button onClick={prepareBook} className="font-bold text-brand-600">⬇ Prepare audio for the rest of the book</button>
               )}
               {appSpeed && (
-                <span>· server voice {appSpeed}× real time{appSpeed < 1 ? ' - slower than listening, so prepare ahead for no gaps' : ''}</span>
+                <span>· voice {appSpeed}×{appSpeed < 1 ? ' - prepare ahead for no gaps' : ''}</span>
               )}
               {prep?.error && <span className="text-red-500">· {prep.error}</span>}
             </div>
