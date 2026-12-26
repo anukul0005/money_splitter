@@ -284,13 +284,14 @@ export default function BookReader() {
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
   const best = ranked[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
-  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList[0]?.id
+  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id || appList[0]?.id
   const hasApp = !!appList.length
   const voiceOptions = useMemo(() => {
     const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`)
     const app = appList.map((v) => ({
       value: `app:${v.id}`,
-      label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.provider && v.provider !== 'Settle' ? `${v.bucket || v.provider}${v.left != null ? ` (${k(v.left)} free)` : ''}` : v.accent}`,
+      label: v.provider === 'Laptop' ? `💻 ${v.label} · your laptop${v.up ? '' : ' (off)'}`
+        : `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.provider && v.provider !== 'Settle' ? `${v.bucket || v.provider}${v.left != null ? ` (${k(v.left)} free)` : ''}` : v.accent}`,
     }))
     const dflt = appList.find((v) => v.id === appDflt)
     return [
@@ -545,6 +546,7 @@ export default function BookReader() {
 
   // How far the server has got making this book's audio ahead, while it's at it.
   const appNow = book ? engineOf(prefs[vk]).app : null
+  const onLaptop = !!appNow && appNow.startsWith('lap:')
   useEffect(() => {
     if (!book || !appNow) { setPrep(null); return }
     let live = true, timer
@@ -691,14 +693,24 @@ export default function BookReader() {
           )}
           {canSpeak && appNow && (
             <div className={`max-w-2xl flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1.5 text-[10px] ${T.muted}`}>
-              {prep?.book && prep.total > 0 ? (
+              {onLaptop ? (
+                prep?.book && prep.total > 0 ? (
+                  <span className="font-semibold">
+                    {prep.done >= prep.total ? '✓ Made on your laptop - plays any time'
+                      : `💻 Your laptop: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)${prep.paused ? ' · paused' : prep.up ? '' : " · laptop off - it carries on when it's on"}`}
+                    {' · '}<button onClick={() => nav('/books/laptop')} className="font-bold text-brand-600">Laptop studio</button>
+                  </span>
+                ) : (
+                  <button onClick={prepareBook} className="font-bold text-brand-600">💻 Make the rest of the book on your laptop</button>
+                )
+              ) : prep?.book && prep.total > 0 ? (
                 <span className="font-semibold">
                   {prep.done >= prep.total ? '✓ Audio ready for the rest of the book' : `Preparing audio: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)`}
                 </span>
               ) : (
                 <button onClick={prepareBook} className="font-bold text-brand-600">⬇ Prepare audio for the rest of the book</button>
               )}
-              {appSpeed && (
+              {appSpeed && !onLaptop && (
                 <span>· voice {appSpeed}×{appSpeed < 1 ? ' - prepare ahead for no gaps' : ''}</span>
               )}
               {prep?.error && <span className="text-red-500">· {prep.error}</span>}

@@ -66,6 +66,7 @@ const Recommend = page(() => import('./pages/Recommend'))
 const Books = page(() => import('./pages/Books'))
 const BookReader = page(() => import('./pages/BookReader'))
 const NarratorUsage = page(() => import('./pages/NarratorUsage'))
+const LaptopStudio = page(() => import('./pages/LaptopStudio'))
 import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess, hasHealthAccess } from './UserContext'
 import { getMe, listUsersBasic } from './api'
 import { setDirectory } from './utils/displayName'
@@ -203,6 +204,7 @@ export default function App() {
                 <Route path="/places" element={<Places />} />
                 <Route path="/books" element={<Books />} />
                 <Route path="/books/usage" element={<NarratorUsage />} />
+                <Route path="/books/laptop" element={<LaptopStudio />} />
                 <Route path="/books/:id" element={<BookReader />} />
                 <Route path="/places/:pid" element={<PlaceDetail />} />
                 <Route path="/places/name/:name" element={<PlaceDetail />} />

@@ -1,0 +1,465 @@
+"""The owner's laptop as a narrator: a helper on it (laptop/settle_laptop.py)
+makes books' audio with the voice studio installed there and uploads it, so
+voices too heavy for the server can read books here.
+
+The server can't reach the laptop, so the laptop calls in: every ~20 s it
+says hello (its token in X-Laptop-Token) with the studio's state and its
+voices, and gets back what's asked of it - previews, voices to design, and
+books to read. It's "up" while it has said hello in the last LIVE seconds.
+
+Audio is kept on the server (DATA/laptop, apart from the server's own cache,
+which is pruned), so a book made overnight plays when the laptop is off.
+
+Used by books.py too: the laptop's voices join the narrator list as
+"lap:<voice id>", and preparing a book in one hands it to the laptop."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+
+from auth import current_user
+from database import get_db
+from models import Book, Laptop, LaptopJob, LaptopRequest, User
+
+router = APIRouter(prefix="/laptop", tags=["laptop"])
+
+LIVE = 75                          # seconds since its last hello for the laptop to count as up
+DATA = os.path.join(os.environ.get("TTS_DIR") or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".cache", "tts"), "laptop")
+MAX_AUDIO = 8 * 1024 * 1024        # one sentence's MP3
+MAX_TEXTS = 30000                  # sentences in one job
+STUCK = timedelta(minutes=10)      # a request picked up and never answered is offered again
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _aware(t):
+    return t.replace(tzinfo=timezone.utc) if t is not None and t.tzinfo is None else t
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _key(user_id: int, voice: str, text: str) -> str:
+    return hashlib.sha1(f"lap|{user_id}|{voice}|{' '.join(text.split())}".encode()).hexdigest()
+
+
+def audio_path(user_id: int, voice: str, text: str) -> str:
+    k = _key(user_id, voice, text)
+    return os.path.join(DATA, str(user_id), k[:2], k + ".mp3")
+
+
+def _preview_path(user_id: int, req_id: int) -> str:
+    return os.path.join(DATA, str(user_id), "previews", f"{req_id}.mp3")
+
+
+def _state(lp: Laptop | None) -> dict:
+    try:
+        return json.loads(lp.state_json or "{}") if lp else {}
+    except ValueError:
+        return {}
+
+
+def is_up(lp: Laptop | None) -> bool:
+    seen = _aware(lp.last_seen) if lp else None
+    return bool(seen and (_now() - seen).total_seconds() < LIVE)
+
+
+def _mine(db: Session, me: User) -> Laptop | None:
+    return db.query(Laptop).filter(Laptop.user_id == me.id).first()
+
+
+# ------------------------------------------------------------ for books.py
+
+def voices(db: Session, me: User) -> list[dict]:
+    """The laptop's voices for the narrator list - kept while it's off, so
+    what it has already made still plays."""
+    lp = _mine(db, me)
+    out = []
+    for v in _state(lp).get("voices") or []:
+        out.append({"id": f"lap:{v['id']}", "label": v.get("name") or "Laptop voice", "gender": v.get("gender"),
+                    "accent": "", "lang": "both", "provider": "Laptop", "bucket": "Laptop",
+                    "up": is_up(lp)})
+    return out
+
+
+def voice_name(db: Session, me: User, voice: str) -> str:
+    for v in _state(_mine(db, me)).get("voices") or []:
+        if v.get("id") == voice:
+            return v.get("name") or voice
+    return voice
+
+
+def _job(db: Session, me: User, book_id: int, voice: str) -> LaptopJob | None:
+    return (db.query(LaptopJob).filter(LaptopJob.user_id == me.id, LaptopJob.book_id == book_id,
+                                       LaptopJob.voice == voice).order_by(LaptopJob.id.desc()).first())
+
+
+def _advance(job: LaptopJob, texts: list[str] | None = None) -> None:
+    """Move the cursor past every sentence that's made (or failed), counting
+    the made ones - so a sentence is counted once, whoever made it."""
+    texts = texts if texts is not None else json.loads(job.texts_json)
+    failed = set(json.loads(job.failed_json or "[]"))
+    while job.cursor < job.total:
+        i = job.cursor
+        if i in failed:
+            pass
+        elif os.path.exists(audio_path(job.user_id, job.voice, texts[i])):
+            job.done += 1
+        else:
+            break
+        job.cursor += 1
+    if job.cursor >= job.total and job.status == "making":
+        job.status = "done"
+
+
+def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
+    """In the shape tts.progress gives, so the reader shows it the same way."""
+    lp = _mine(db, me)
+    job = _job(db, me, book_id, voice)
+    out = {"status": "ready" if is_up(lp) else "off", "speed": None, "laptop": True, "up": is_up(lp)}
+    if job:
+        failed = len(json.loads(job.failed_json or "[]"))
+        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id, paused=job.status == "paused",
+                   waiting=0 if job.status != "making" else max(0, job.total - job.cursor),
+                   error=job.error if job.status != "done" else None)
+    return out
+
+
+def add_texts(db: Session, me: User, book: Book, voice: str, texts: list[str]) -> dict:
+    """Hand the laptop these sentences of the book to read in `voice` - added
+    to its job for this book and voice, or a new one."""
+    clean = [" ".join(t.split()) for t in texts if t and t.strip()]
+    job = _job(db, me, book.id, voice)
+    if job:
+        have = json.loads(job.texts_json)
+        seen = set(have)
+        more = [t for t in clean if t not in seen and not seen.add(t)][: max(0, MAX_TEXTS - len(have))]
+        if more:
+            have += more
+            job.texts_json = json.dumps(have, ensure_ascii=False)
+            job.total = len(have)
+            if job.status == "done":
+                job.status = "making"
+        _advance(job, have)
+    else:
+        seen = set()
+        uniq = [t for t in clean if t not in seen and not seen.add(t)][:MAX_TEXTS]
+        job = LaptopJob(user_id=me.id, book_id=book.id, voice=voice, voice_name=voice_name(db, me, voice),
+                        texts_json=json.dumps(uniq, ensure_ascii=False), total=len(uniq), cursor=0, done=0,
+                        status="making")
+        db.add(job)
+        _advance(job, uniq)
+    job.updated_at = _now()
+    db.commit()
+    return progress(db, me, book.id, voice)
+
+
+# ------------------------------------------------------------ the app
+
+@router.get("")
+def overview(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    lp = _mine(db, me)
+    jobs = (db.query(LaptopJob, Book.title).join(Book, Book.id == LaptopJob.book_id)
+            .filter(LaptopJob.user_id == me.id).order_by(LaptopJob.id.desc()).limit(50).all())
+    st = _state(lp)
+    seen = _aware(lp.last_seen) if lp else None
+    reqs = (db.query(LaptopRequest).filter(LaptopRequest.user_id == me.id)
+            .order_by(LaptopRequest.id.desc()).limit(10).all())
+    return {
+        "linked": bool(lp), "up": is_up(lp),
+        "last_seen": seen.isoformat() if seen else None,
+        "studio": st.get("studio") or {}, "voices": st.get("voices") or [], "making": st.get("making"),
+        "speed": st.get("speed"), "helper": st.get("helper"),
+        "jobs": [{"id": j.id, "book_id": j.book_id, "title": t, "voice": j.voice, "voice_name": j.voice_name or j.voice,
+                  "total": j.total, "done": j.done, "failed": len(json.loads(j.failed_json or "[]")),
+                  "status": j.status, "error": j.error,
+                  "updated_at": _aware(j.updated_at).isoformat() if j.updated_at else None} for j, t in jobs],
+        "requests": [_req_out(r) for r in reqs],
+    }
+
+
+@router.post("/link")
+def link(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """A new token for the laptop's helper, shown once. Replaces any before it."""
+    token = "stl_" + secrets.token_urlsafe(32)
+    lp = _mine(db, me)
+    if lp:
+        lp.token_hash, lp.last_seen = _hash(token), None
+    else:
+        db.add(Laptop(user_id=me.id, token_hash=_hash(token)))
+    db.commit()
+    return {"token": token}
+
+
+@router.delete("/link")
+def unlink(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    lp = _mine(db, me)
+    if lp:
+        db.delete(lp)
+        db.commit()
+    return {"ok": True}
+
+
+class RequestIn(BaseModel):
+    kind: str
+    voice: str | None = None
+    text: str | None = None
+    description: str | None = None
+    name: str | None = None
+    language: str | None = None
+
+
+def _req_out(r: LaptopRequest) -> dict:
+    return {"id": r.id, "kind": r.kind, "status": r.status, "payload": json.loads(r.payload_json),
+            "result": json.loads(r.result_json) if r.result_json else None,
+            "created_at": _aware(r.created_at).isoformat() if r.created_at else None}
+
+
+@router.post("/requests")
+def ask(payload: RequestIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    if not _mine(db, me):
+        raise HTTPException(400, "Link your laptop first")
+    if payload.kind == "preview":
+        text = " ".join((payload.text or "").split())
+        if not payload.voice or not text:
+            raise HTTPException(400, "Pick a voice and a line to hear")
+        body = {"voice": payload.voice, "text": text[:300], "language": payload.language or "Auto"}
+    elif payload.kind == "design":
+        desc, name = " ".join((payload.description or "").split()), " ".join((payload.name or "").split())
+        if not desc or not name:
+            raise HTTPException(400, "Describe the voice and give it a name")
+        body = {"description": desc[:400], "name": name[:60], "language": payload.language or "Auto",
+                "text": " ".join((payload.text or "").split())[:300]}
+    else:
+        raise HTTPException(400, "Unknown request")
+    r = LaptopRequest(user_id=me.id, kind=payload.kind, payload_json=json.dumps(body, ensure_ascii=False))
+    db.add(r)
+    db.commit()
+    return _req_out(r)
+
+
+@router.get("/requests/{req_id}")
+def ask_status(req_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    r = db.get(LaptopRequest, req_id)
+    if not r or r.user_id != me.id:
+        raise HTTPException(404, "Not found")
+    return _req_out(r)
+
+
+@router.get("/requests/{req_id}/audio")
+def ask_audio(req_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    r = db.get(LaptopRequest, req_id)
+    path = _preview_path(me.id, req_id)
+    if not r or r.user_id != me.id or not os.path.exists(path):
+        raise HTTPException(404, "No audio")
+    return FileResponse(path, media_type="audio/mpeg")
+
+
+def _own_job(db: Session, me: User, job_id: int) -> LaptopJob:
+    job = db.get(LaptopJob, job_id)
+    if not job or job.user_id != me.id:
+        raise HTTPException(404, "Not found")
+    return job
+
+
+@router.post("/jobs/{job_id}/pause")
+def pause_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    job = _own_job(db, me, job_id)
+    if job.status == "making":
+        job.status, job.updated_at = "paused", _now()
+        db.commit()
+    return {"ok": True}
+
+
+@router.post("/jobs/{job_id}/resume")
+def resume_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    job = _own_job(db, me, job_id)
+    if job.status == "paused":
+        job.status, job.updated_at = "making", _now()
+        _advance(job)
+        db.commit()
+    return {"ok": True}
+
+
+@router.delete("/jobs/{job_id}")
+def delete_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """The job and the audio made for it."""
+    job = _own_job(db, me, job_id)
+    for t in json.loads(job.texts_json):
+        try:
+            os.remove(audio_path(me.id, job.voice, t))
+        except OSError:
+            pass
+    db.delete(job)
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/jobs/{job_id}/download")
+def download_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """Everything made so far, in reading order, as one MP3 (MP3 frames join
+    end to end)."""
+    job = _own_job(db, me, job_id)
+    texts = json.loads(job.texts_json)
+    book = db.get(Book, job.book_id)
+    paths = [p for p in (audio_path(me.id, job.voice, t) for t in texts) if os.path.exists(p)]
+    if not paths:
+        raise HTTPException(404, "Nothing has been made yet")
+
+    def chunks():
+        for p in paths:
+            with open(p, "rb") as f:
+                yield f.read()
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "", (book.title if book else "book")).strip() or "book"
+    full = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "", f"{name} - {job.voice_name or 'laptop'}.mp3")
+    ascii_name = full.encode("ascii", "ignore").decode().strip(" -") or "book.mp3"
+    from urllib.parse import quote
+    return StreamingResponse(chunks(), media_type="audio/mpeg", headers={
+        "Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(full)}"})
+
+
+# ------------------------------------------------------------ the laptop's helper
+
+def _laptop(db: Session, token: str | None) -> Laptop:
+    lp = db.query(Laptop).filter(Laptop.token_hash == _hash(token or "")).first() if token else None
+    if not lp:
+        raise HTTPException(401, "This laptop isn't linked - link it again from Books → Laptop")
+    return lp
+
+
+class HelloIn(BaseModel):
+    studio: dict = {}
+    voices: list[dict] = []
+    making: int | None = None
+    speed: float | None = None
+    helper: str | None = None
+
+
+@router.post("/hello")
+def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    voices = [{"id": str(v.get("id"))[:200], "name": str(v.get("name") or "")[:100],
+               "language": str(v.get("language") or "")[:30], "kind": str(v.get("kind") or "")[:20],
+               "gender": v.get("gender") if v.get("gender") in ("male", "female") else None}
+              for v in payload.voices[:200] if v.get("id")]
+    lp.state_json = json.dumps({"studio": payload.studio, "voices": voices, "making": payload.making,
+                                "speed": payload.speed, "helper": payload.helper}, ensure_ascii=False)
+    lp.last_seen = _now()
+    reqs = (db.query(LaptopRequest).filter(LaptopRequest.user_id == lp.user_id,
+                                          LaptopRequest.status.in_(("waiting", "working")))
+            .order_by(LaptopRequest.id).all())
+    todo = []
+    for r in reqs:
+        picked = _aware(r.picked_at)
+        if r.status == "waiting" or (picked and _now() - picked > STUCK):
+            r.status, r.picked_at = "working", _now()
+            todo.append({"id": r.id, "kind": r.kind, **json.loads(r.payload_json)})
+    jobs = (db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making")
+            .order_by(LaptopJob.id).all())
+    db.commit()
+    return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
+
+
+@router.get("/work/{job_id}")
+def work(job_id: int, n: int = 8, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    """The next sentences of a job that aren't made yet."""
+    lp = _laptop(db, x_laptop_token)
+    job = db.get(LaptopJob, job_id)
+    if not job or job.user_id != lp.user_id:
+        raise HTTPException(404, "No such job")
+    texts = json.loads(job.texts_json)
+    _advance(job, texts)
+    db.commit()
+    if job.status != "making":
+        return {"status": job.status, "items": []}
+    failed = set(json.loads(job.failed_json or "[]"))
+    items, i = [], job.cursor
+    while i < job.total and len(items) < max(1, min(n, 50)):
+        if i not in failed and not os.path.exists(audio_path(job.user_id, job.voice, texts[i])):
+            items.append({"i": i, "text": texts[i]})
+        i += 1
+    return {"status": job.status, "voice": job.voice, "items": items}
+
+
+@router.put("/work/{job_id}/{i}")
+async def upload(job_id: int, i: int, request: Request, x_laptop_token: str | None = Header(None),
+                 db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    job = db.get(LaptopJob, job_id)
+    if not job or job.user_id != lp.user_id:
+        raise HTTPException(404, "No such job")
+    texts = json.loads(job.texts_json)
+    if not 0 <= i < len(texts):
+        raise HTTPException(400, "No such sentence")
+    body = await request.body()
+    if not body or len(body) > MAX_AUDIO or not (body[:3] == b"ID3" or body[0] == 0xFF):
+        raise HTTPException(400, "Send one sentence as MP3")
+    path = audio_path(job.user_id, job.voice, texts[i])
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as f:
+        f.write(body)
+    os.replace(path + ".part", path)
+    job.error, job.updated_at = None, _now()
+    _advance(job, texts)
+    db.commit()
+    return {"done": job.done, "total": job.total, "status": job.status}
+
+
+class FailIn(BaseModel):
+    error: str = ""
+
+
+@router.post("/work/{job_id}/{i}/fail")
+def fail(job_id: int, i: int, payload: FailIn, x_laptop_token: str | None = Header(None),
+         db: Session = Depends(get_db)):
+    """A sentence the studio couldn't read - skipped, so the rest goes on."""
+    lp = _laptop(db, x_laptop_token)
+    job = db.get(LaptopJob, job_id)
+    if not job or job.user_id != lp.user_id:
+        raise HTTPException(404, "No such job")
+    failed = set(json.loads(job.failed_json or "[]"))
+    if 0 <= i < job.total:
+        failed.add(i)
+    job.failed_json = json.dumps(sorted(failed))
+    job.error, job.updated_at = payload.error[:300] or "A sentence couldn't be made", _now()
+    _advance(job)
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/requests/{req_id}/done")
+async def answer(req_id: int, result: str = Form("{}"), audio: UploadFile | None = File(None),
+                 x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    r = db.get(LaptopRequest, req_id)
+    if not r or r.user_id != lp.user_id:
+        raise HTTPException(404, "No such request")
+    try:
+        res = json.loads(result)
+    except ValueError:
+        res = {"error": "unreadable answer"}
+    if audio is not None:
+        data = await audio.read()
+        if data and len(data) <= MAX_AUDIO:
+            path = _preview_path(r.user_id, r.id)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+            res["audio"] = True
+    r.status = "failed" if res.get("error") else "done"
+    r.result_json = json.dumps(res, ensure_ascii=False)[:5000]
+    db.commit()
+    return {"ok": True}

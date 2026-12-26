@@ -67,3 +67,7 @@ backend/sql_lab/atp.sqlite
 
 # The narrator voices' own venv on the server (deploy.sh)
 tts-venv/
+
+# laptop helper: its key and log stay on the laptop
+laptop/token.txt
+laptop/helper.log*

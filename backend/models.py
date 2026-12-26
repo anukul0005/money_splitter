@@ -2370,3 +2370,58 @@ class Book(Base):
     pos = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     read_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class Laptop(Base):
+    """The owner's own computer, linked to make narration with the voice
+    studio on it (routers/laptop.py). A helper there checks in with its
+    token every ~20 s: `last_seen` says whether it's up, `state_json` what
+    it last reported (the studio's state and its voices). One per user."""
+    __tablename__ = "laptops"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    token_hash = Column(String(64), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    last_seen = Column(DateTime(timezone=True), nullable=True)
+    state_json = Column(Text, nullable=True)
+
+
+class LaptopJob(Base):
+    """A book's sentences for the owner's laptop to read in one of its voices
+    (routers/laptop.py). `texts_json` is the sentences in reading order, as
+    the reader splits them; `cursor` is how far every sentence before it is
+    made (or failed, in `failed_json`). The audio is kept on the server, so
+    it plays when the laptop is off."""
+    __tablename__ = "laptop_jobs"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    book_id = Column(Integer, ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True)
+    voice = Column(String(200), nullable=False)          # the studio's voice id
+    voice_name = Column(String(200), nullable=True)
+    texts_json = Column(Text, nullable=False)
+    total = Column(Integer, nullable=False, default=0, server_default="0")
+    cursor = Column(Integer, nullable=False, default=0, server_default="0")
+    done = Column(Integer, nullable=False, default=0, server_default="0")
+    failed_json = Column(Text, nullable=True)
+    status = Column(String(12), nullable=False, default="making", server_default="making")  # making | paused | done
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LaptopRequest(Base):
+    """Something asked of the owner's laptop from the app - hear a voice
+    (preview) or make a new one from a description (design) - waiting for
+    its helper to pick it up (routers/laptop.py)."""
+    __tablename__ = "laptop_requests"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(12), nullable=False)            # preview | design
+    payload_json = Column(Text, nullable=False)
+    status = Column(String(12), nullable=False, default="waiting", server_default="waiting")  # waiting | working | done | failed
+    result_json = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    picked_at = Column(DateTime(timezone=True), nullable=True)

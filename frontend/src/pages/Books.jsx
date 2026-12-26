@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { addClassic, deleteBook, editBook, importBook, listBooks, listClassics, pasteBook } from '../api'
+import { addClassic, deleteBook, editBook, importBook, laptopOverview, listBooks, listClassics, pasteBook } from '../api'
 import { ask } from '../components/ConfirmDialog'
 
 const TABS = [
@@ -20,6 +20,38 @@ const ago = (iso) => {
   const d = (Date.now() - new Date(iso)) / 86400000
   return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago`
     : new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+}
+
+// The owner's laptop as a narrator: up or off, and what it's making (pages/LaptopStudio.jsx).
+function LaptopCard() {
+  const nav = useNavigate()
+  const [o, setO] = useState(null)
+  useEffect(() => {
+    let alive = true, t
+    const loop = () => laptopOverview().then((r) => { if (alive) setO(r.data) }).catch(() => {})
+      .finally(() => { if (alive) t = setTimeout(loop, 20000) })
+    loop()
+    return () => { alive = false; clearTimeout(t) }
+  }, [])
+  const making = o?.jobs?.filter((j) => j.status === 'making') || []
+  return (
+    <button onClick={() => nav('/books/laptop')}
+      className="w-full bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-2.5 text-left flex items-center justify-between gap-2">
+      <span className="min-w-0">
+        <span className="block text-sm font-bold text-gray-900">💻 Laptop studio</span>
+        <span className="block text-[10px] text-gray-500 truncate">
+          {!o ? 'Your laptop reads books with its own voices' : !o.linked ? 'Link your laptop to read books with its voices (VoiceStudio)'
+            : making.length ? `Making ${making.map((j) => `${j.title} ${j.total ? Math.floor((j.done / j.total) * 100) : 0}%`).join(' · ')}`
+              : `${o.voices.length} voice${o.voices.length === 1 ? '' : 's'} · ${o.jobs.filter((j) => j.status === 'done').length} book${o.jobs.filter((j) => j.status === 'done').length === 1 ? '' : 's'} ready`}
+        </span>
+      </span>
+      {o?.linked && (
+        <span className={`shrink-0 inline-flex items-center gap-1 text-[11px] font-bold ${o.up ? 'text-emerald-700' : 'text-gray-400'}`}>
+          <span className={`w-2 h-2 rounded-full ${o.up ? 'bg-emerald-500' : 'bg-gray-300'}`} />{o.up ? 'Up' : 'Off'}
+        </span>
+      )}
+    </button>
+  )
 }
 
 function Kind({ value, onChange }) {
@@ -196,6 +228,7 @@ export default function Books() {
             </button>
           </div>
         )}
+        <LaptopCard />
         {paste && <Paste onCancel={() => setPaste(false)} onDone={(b) => { setRows((r) => [b, ...(r || [])]); setPaste(false) }} />}
         {busy && <p className="text-xs text-brand-600 font-semibold">{busy}</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}

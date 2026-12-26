@@ -330,10 +330,30 @@ class SpeakIn(BaseModel):
 
 
 @router.get("/voices")
-def list_voices(me: User = Depends(current_user)):
+def list_voices(db: Session = Depends(get_db), me: User = Depends(current_user)):
     import tts
-    return {"voices": tts.voices(), "default": next(iter(tts.VOICES)), "status": tts.state["status"],
-            "speed": tts.state["speed"]}
+    from routers import laptop
+    return {"voices": tts.voices() + laptop.voices(db, me), "default": next(iter(tts.VOICES)),
+            "status": tts.state["status"], "speed": tts.state["speed"]}
+
+
+def _laptop_speak(me: User, voice: str, text: str) -> Response:
+    """A sentence in one of the owner's laptop voices - made there ahead
+    (routers/laptop.py); one it hasn't made yet is read by the app's own voice."""
+    import tts
+    from routers import laptop
+    path = laptop.audio_path(me.id, voice[4:], text)
+    headers = {"Cache-Control": "private, max-age=604800", "X-Voice-Used": voice}
+    if not os.path.exists(path):
+        sub = "omega" if sum("\u0900" <= ch <= "\u097f" for ch in text) > len(text) * 0.3 else "warm"
+        try:
+            path, sub = tts.speak_any(sub, text, who=me.id)
+        except tts.Unavailable as e:
+            raise HTTPException(503, f"The narrator voice isn't available - {e}.")
+        headers = {"Cache-Control": "no-store", "X-Voice-Used": sub,
+                   "X-Voice-Why": "this part isn't made on your laptop yet"}
+    with open(path, "rb") as f:
+        return Response(f.read(), media_type="audio/mpeg" if path.endswith(".mp3") else "audio/wav", headers=headers)
 
 
 @router.get("/usage")
@@ -353,6 +373,8 @@ def speak(payload: SpeakIn, me: User = Depends(current_user)):
         raise HTTPException(400, "Nothing to say")
     if len(text) > 600:
         raise HTTPException(400, "Send at most a few sentences at a time")
+    if payload.voice.startswith("lap:"):
+        return _laptop_speak(me, payload.voice, text)
     try:
         path, used = tts.speak_any(payload.voice, text, who=me.id)
     except (ValueError, KeyError):
@@ -379,9 +401,16 @@ def prepare_audio(book_id: int, payload: PrepareIn, db: Session = Depends(get_db
     """Have the server make these sentences of the book now, before they're
     played (tts.prepare) - the reader sends them as it will ask for them."""
     import tts
-    _mine(db, book_id, me)
+    book = _mine(db, book_id, me)
     if len(payload.texts) > 1000 or any(len(t) > 600 for t in payload.texts):
         raise HTTPException(400, "Send at most 1000 sentences at a time")
+    if payload.voice.startswith("lap:"):
+        # The owner's laptop makes these, when it's on (routers/laptop.py) - only
+        # the whole book is handed over; reading ahead is up to the laptop.
+        from routers import laptop
+        if payload.mode == "book":
+            return laptop.add_texts(db, me, book, payload.voice[4:], payload.texts)
+        return laptop.progress(db, me, book_id, payload.voice[4:])
     try:
         return tts.prepare((me.id, book_id, payload.voice), payload.voice, payload.texts,
                            "book" if payload.mode == "book" else "ahead")
@@ -393,6 +422,9 @@ def prepare_audio(book_id: int, payload: PrepareIn, db: Session = Depends(get_db
 def prepare_progress(book_id: int, voice: str, db: Session = Depends(get_db), me: User = Depends(current_user)):
     import tts
     _mine(db, book_id, me)
+    if voice.startswith("lap:"):
+        from routers import laptop
+        return laptop.progress(db, me, book_id, voice[4:])
     return tts.progress((me.id, book_id, voice))
 
 
