@@ -519,13 +519,32 @@ export default function BookReader() {
     const pg = pageOf(cur.p)
     if (pg !== page) { setPage(pg); textRef.current?.scrollIntoView({ block: 'start' }) }
   }, [cur.p, playing, pages, pageOf, page])
+  // Each time the reading moves to a new line, the page glides up by that
+  // much, so the line being read stays at the same height (about 40% down).
+  // It goes by the line's real height, so bigger text scrolls further.
+  const lineAt = useRef(null)
   useEffect(() => {
-    if (!playing || !prefs.highlight) return
+    if (!playing) { lineAt.current = null; return }
     const el = textRef.current?.querySelector(`[data-p="${cur.p}"] [data-w="${cur.w}"]`)
     if (!el) return
+    // On phones the page scrolls inside a box, on wider screens the window.
+    let box = el.parentElement
+    while (box && !(/(auto|scroll)/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+    const top = box ? box.getBoundingClientRect().top : 0
+    const vh = box ? box.clientHeight : window.innerHeight
     const r = el.getBoundingClientRect()
-    if (r.top < 90 || r.bottom > window.innerHeight - 170) el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [cur, playing, prefs.highlight])
+    const y = r.top - top
+    const scroller = box || window
+    if (y < 60 || r.bottom - top > vh - 150) {          // off screen (e.g. after a jump): bring it back
+      scroller.scrollBy({ top: y - vh * 0.4, behavior: 'smooth' })
+      lineAt.current = null
+      return
+    }
+    const docY = y + (box ? box.scrollTop : window.scrollY)
+    if (lineAt.current != null && Math.abs(docY - lineAt.current) < r.height / 2) return   // same line
+    lineAt.current = docY
+    if (y > vh * 0.4) scroller.scrollBy({ top: y - vh * 0.4, behavior: 'smooth' })
+  }, [cur, playing])
 
   const onWord = useCallback((p, w) => {
     if (!prefsRef.current.narrator) return
