@@ -694,25 +694,34 @@ export default function BookReader() {
       </div>
 
       {prefs.narrator && (
-        <div className={`sticky bottom-0 z-20 mt-auto border-t px-4 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] ${T.bar}`}>
-          {/* Folded by default: an arrow, who reads, and play. Click to open the rest. */}
-          <div className={`max-w-2xl flex items-center gap-2 ${prefs.panel ? 'mb-2' : ''}`}>
-            <button onClick={() => setPref('panel', !prefs.panel)} aria-expanded={!!prefs.panel}
-              className="flex-1 min-w-0 flex items-center gap-2 text-left py-1" aria-label={prefs.panel ? 'Hide the narrator controls' : 'Show the narrator controls'}>
-              <svg className={`w-4 h-4 shrink-0 transition-transform ${prefs.panel ? 'rotate-180' : ''} ${T.muted}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
-              {prefs.panel && <span className={`text-[9px] font-bold uppercase tracking-widest shrink-0 ${T.muted}`}>Narrator</span>}
-            </button>
-            {!prefs.panel && canSpeak && (
-              <button onClick={playing ? pause : play}
-                className="w-9 h-9 shrink-0 rounded-full bg-brand-400 hover:bg-brand-500 text-white shadow-sm active:scale-95 flex items-center justify-center"
-                aria-label={playing ? 'Pause' : 'Read aloud'}>
-                {playing
-                  ? <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
-                  : <svg className="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" /></svg>}
+        <div className={prefs.panel ? `sticky bottom-0 z-20 mt-auto border-t px-4 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] ${T.bar}`
+          : 'sticky bottom-0 z-20 mt-auto px-4 py-2 flex flex-col items-end gap-1 pointer-events-none'}>
+          {/* Folded by default: just the arrow and play, side by side in a small pill, no bar. */}
+          {!prefs.panel && appNote && <p className={`pointer-events-auto max-w-xs text-[10px] leading-snug border px-2 py-1 ${T.bar} ${T.muted}`}>{appNote}</p>}
+          {!prefs.panel && (
+            <div className={`pointer-events-auto flex items-center gap-1 rounded-full border p-1 shadow-md ${T.bar}`}>
+              <button onClick={() => setPref('panel', true)} aria-expanded={false} aria-label="Show the narrator controls"
+                className={`w-9 h-9 rounded-full flex items-center justify-center ${T.muted}`}>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
               </button>
-            )}
-          </div>
-          {!prefs.panel && appNote && <p className="text-[10px] text-gray-500 mb-1 max-w-2xl leading-snug">{appNote}</p>}
+              {canSpeak && (
+                <button onClick={playing ? pause : play}
+                  className="w-9 h-9 shrink-0 rounded-full bg-brand-400 hover:bg-brand-500 text-white shadow-sm active:scale-95 flex items-center justify-center"
+                  aria-label={playing ? 'Pause' : 'Read aloud'}>
+                  {playing
+                    ? <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>
+                    : <svg className="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" /></svg>}
+                </button>
+              )}
+            </div>
+          )}
+          {prefs.panel && (
+            <button onClick={() => setPref('panel', false)} aria-expanded aria-label="Hide the narrator controls"
+              className="max-w-2xl w-full flex items-center gap-2 text-left py-1 mb-2">
+              <svg className={`w-4 h-4 shrink-0 rotate-180 ${T.muted}`} fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>
+              <span className={`text-[9px] font-bold uppercase tracking-widest ${T.muted}`}>Narrator</span>
+            </button>
+          )}
           {prefs.panel && (<>
           {!canSpeak ? (
             <p className="text-xs text-gray-500 text-center">This browser can't read aloud - try Chrome, Edge or Safari.</p>
