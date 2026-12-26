@@ -25,6 +25,7 @@ import hmac
 import json
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 from xml.sax.saxutils import escape
@@ -34,6 +35,9 @@ BUCKETS = {
     "google_hd":      ("Google HD", 900_000, "month"),        # Chirp 3 HD: 1M free a month
     "google_neural2": ("Google Neural2", 900_000, "month"),   # 1M free a month
     "google_wavenet": ("Google WaveNet", 3_600_000, "month"), # 4M free a month
+    "google_studio":  ("Google Studio", 900_000, "month"),    # 1M free a month ($160/M after - never past this)
+    "google_standard": ("Google Standard", 3_600_000, "month"),  # 4M free a month
+    "google_polyglot": ("Google Polyglot", 900_000, "month"),  # 1M free a month
     "azure":          ("Azure", 450_000, "month"),            # 0.5M neural free a month
     "polly":          ("Amazon Polly", 900_000, "month"),     # 1M neural a month, first months only
     "eleven":         ("ElevenLabs", 9_000, "month"),         # 10k a month, personal use
@@ -55,6 +59,13 @@ VOICES = {
     "g-wn-hi-m":   ("Hindi male (WaveNet)", "google", "hi-IN-Wavenet-C", "hi-IN", "male", "IN", "hi", "google_wavenet"),
     "g-wn-hi-f":   ("Hindi female (WaveNet)", "google", "hi-IN-Wavenet-D", "hi-IN", "female", "IN", "hi", "google_wavenet"),
     "g-wn-en-m":   ("American male (WaveNet)", "google", "en-US-Wavenet-D", "en-US", "male", "US", "en", "google_wavenet"),
+    "g-st-en-m":   ("Studio Q - polished", "google", "en-US-Studio-Q", "en-US", "male", "US", "en", "google_studio"),
+    "g-st-gb-m":   ("Studio B - British", "google", "en-GB-Studio-B", "en-GB", "male", "UK", "en", "google_studio"),
+    "g-st-en-f":   ("Studio O - polished", "google", "en-US-Studio-O", "en-US", "female", "US", "en", "google_studio"),
+    "g-pg-en-m":   ("Polyglot - American male", "google", "en-US-Polyglot-1", "en-US", "male", "US", "en", "google_polyglot"),
+    "g-sd-hi-m":   ("Hindi male (Standard)", "google", "hi-IN-Standard-B", "hi-IN", "male", "IN", "hi", "google_standard"),
+    "g-sd-hi-f":   ("Hindi female (Standard)", "google", "hi-IN-Standard-A", "hi-IN", "female", "IN", "hi", "google_standard"),
+    "g-sd-gb-m":   ("British male (Standard)", "google", "en-GB-Standard-B", "en-GB", "male", "UK", "en", "google_standard"),
     "az-hi-m":     ("Madhur - Hindi", "azure", "hi-IN-MadhurNeural", "hi-IN", "male", "IN", "hi", "azure"),
     "az-hi-f":     ("Swara - Hindi", "azure", "hi-IN-SwaraNeural", "hi-IN", "female", "IN", "hi", "azure"),
     "az-en-m":     ("Andrew", "azure", "en-US-AndrewNeural", "en-US", "male", "US", "en", "azure"),
@@ -84,7 +95,7 @@ def configured(provider: str) -> bool:
         "google": bool(_google_key()),
         "azure": bool(e("AZURE_SPEECH_KEY") and e("AZURE_SPEECH_REGION")),
         "polly": bool(e("AWS_ACCESS_KEY_ID") and e("AWS_SECRET_ACCESS_KEY")),
-            "eleven": bool(e("ELEVENLABS_API_KEY")),
+        "eleven": bool(e("ELEVENLABS_API_KEY")),
     }[provider]
 
 
@@ -103,6 +114,7 @@ def _load() -> dict:
     month = dt.date.today().strftime("%Y-%m")
     if u.get("month") != month:
         u = {"month": month, "counts": {}, "total": u.get("total", {})}
+    u.setdefault("people", {})          # this month, per person: what they made and heard
     return u
 
 
@@ -129,7 +141,27 @@ def left(bucket: str) -> int:
     return max(0, BUCKETS[bucket][1] - used(bucket))
 
 
-def _take(bucket: str, n: int) -> None:
+def _person(u: dict, who) -> dict:
+    return u["people"].setdefault(str(who), {"made": {}, "heard": {}})
+
+
+def heard(who, source: str, n: int) -> None:
+    """Note that `who` listened to n characters read by `source` (a bucket,
+    "saved:<bucket>" for audio made before, or "settle")."""
+    if who is None or not _usage_file:
+        return
+    with _ulock:
+        u = _load()
+        h = _person(u, who)["heard"]
+        h[source] = h.get(source, 0) + n
+        _save(u)
+
+
+# (time, bucket, characters) of the last hour's new sentences, for the live rate
+_recent: list = []
+
+
+def _take(bucket: str, n: int, who=None) -> None:
     """Count n characters against the allowance - or refuse if they'd pass it."""
     with _ulock:
         u = _load()
@@ -142,12 +174,26 @@ def _take(bucket: str, n: int) -> None:
         u["total"].setdefault(bucket, 0)
         if per != "total":
             u["total"][bucket] += n
+        if who is not None:
+            m = _person(u, who)["made"]
+            m[bucket] = m.get(bucket, 0) + n
         _save(u)
+        now = time.time()
+        _recent.append((now, bucket, n))
+        while _recent and _recent[0][0] < now - 3600:
+            _recent.pop(0)
 
 
-def _give_back(bucket: str, n: int) -> None:
+def _give_back(bucket: str, n: int, who=None) -> None:
     with _ulock:
         u = _load()
+        if who is not None:
+            m = _person(u, who)["made"]
+            m[bucket] = max(0, m.get(bucket, 0) - n)
+        for i in range(len(_recent) - 1, -1, -1):
+            if _recent[i][1:] == (bucket, n):
+                del _recent[i]
+                break
         book = u["total"] if BUCKETS[bucket][2] == "total" else u["counts"]
         book[bucket] = max(0, book.get(bucket, 0) - n)
         if BUCKETS[bucket][2] != "total":
@@ -219,16 +265,40 @@ def _eleven(text: str, name: str, lang: str) -> bytes:
 _CALL = {"google": _google, "azure": _azure, "polly": _polly, "eleven": _eleven}
 
 
-def make(voice: str, text: str) -> bytes:
+def summary(who) -> dict:
+    """Every allowance - how much is used and left this month, by everyone and
+    by `who` - and what `who` has listened to, for the usage page."""
+    with _ulock:
+        u = _load()
+        me = _person(u, who) if who is not None else {"made": {}, "heard": {}}
+        now = time.time()
+        recent = [(t, b, n) for t, b, n in _recent if t > now - 600]
+    first = dt.date.today().replace(day=1)
+    resets = (first.replace(year=first.year + 1, month=1) if first.month == 12
+              else first.replace(month=first.month + 1)).isoformat()
+    provider_of = {v[7]: v[1] for v in VOICES.values()}
+    out = []
+    for b, (name, cap, per) in BUCKETS.items():
+        provider = provider_of[b]
+        n = (u["total"] if per == "total" else u["counts"]).get(b, 0)
+        out.append({"id": b, "name": name, "provider": PROVIDER_NAME[provider], "ready": configured(provider),
+                    "cap": cap, "used": n, "left": max(0, cap - n), "mine": me["made"].get(b, 0),
+                    "voices": sum(1 for v in VOICES.values() if v[7] == b),
+                    "rate": sum(x for _, bb, x in recent if bb == b) / 10})   # characters a minute, last 10 min
+    return {"month": u["month"], "resets": resets, "buckets": out, "heard": dict(me["heard"]),
+            "rate": sum(x for _, _, x in recent) / 10}
+
+
+def make(voice: str, text: str, who=None) -> bytes:
     """MP3 of `text` in cloud voice `voice`, counted against its allowance."""
     _, provider, name, lang, _, _, _, bucket = VOICES[voice]
     if not configured(provider):
         raise CloudError(f"{PROVIDER_NAME[provider]} isn't set up on the server")
-    _take(bucket, len(text))
+    _take(bucket, len(text), who)
     try:
         audio = _CALL[provider](text, name, lang)
     except Exception:
-        _give_back(bucket, len(text))      # nothing was made, so nothing was used
+        _give_back(bucket, len(text), who)      # nothing was made, so nothing was used
         raise
     if not audio:
         raise CloudError("the service sent no audio")

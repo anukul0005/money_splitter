@@ -336,6 +336,14 @@ def list_voices(me: User = Depends(current_user)):
             "speed": tts.state["speed"]}
 
 
+@router.get("/usage")
+def narrator_usage(me: User = Depends(current_user)):
+    """Each free allowance this month - used, left, by you, how fast it's going -
+    and what you've listened to (tts_cloud.summary)."""
+    import tts_cloud
+    return tts_cloud.summary(me.id)
+
+
 @router.post("/tts")
 def speak(payload: SpeakIn, me: User = Depends(current_user)):
     """One sentence in one of the app's narrator voices, as MP3 (tts.py)."""
@@ -346,7 +354,7 @@ def speak(payload: SpeakIn, me: User = Depends(current_user)):
     if len(text) > 600:
         raise HTTPException(400, "Send at most a few sentences at a time")
     try:
-        path, used = tts.speak_any(payload.voice, text)
+        path, used = tts.speak_any(payload.voice, text, who=me.id)
     except (ValueError, KeyError):
         raise HTTPException(400, "No such voice")
     except tts.Unavailable as e:

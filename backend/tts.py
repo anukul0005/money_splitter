@@ -89,29 +89,37 @@ def _stand_in(voice: str, text: str) -> str:
     return {("en", "male"): "warm", ("en", "female"): "heart", ("hi", "male"): "omega", ("hi", "female"): "alpha"}[(lang, gender)]
 
 
-def speak_any(voice: str, text: str, background: bool = False) -> tuple[str, str]:
+def speak_any(voice: str, text: str, background: bool = False, who=None) -> tuple[str, str]:
     """(MP3 file, the voice that read it) for any voice - a cloud voice past
-    its free allowance, or failing, is read by the app's own instead."""
+    its free allowance, or failing, is read by the app's own instead. What
+    `who` listens to (not what's made ahead) is noted for the usage page."""
     import tts_cloud
+    heard = (lambda src: None) if background else (lambda src: tts_cloud.heard(who, src, len(text)))
     if voice not in tts_cloud.VOICES:
-        return speak(voice, text, background), voice
+        out = speak(voice, text, background), voice
+        heard("settle")
+        return out
     text = " ".join(text.split())
-    _, provider, name, *_ = tts_cloud.VOICES[voice]
+    _, provider, name, *_, bucket = tts_cloud.VOICES[voice]
     key = hashlib.sha1(f"cloud|{provider}|{name}|{text}".encode()).hexdigest()
     path = os.path.join(CACHE, key[:2], key + ".mp3")
     if os.path.exists(path):
         os.utime(path)
+        heard("saved:" + bucket)
         return path, voice
     try:
-        audio = tts_cloud.make(voice, text)
+        audio = tts_cloud.make(voice, text, who)
     except tts_cloud.CloudError as e:
         state["cloud_error"] = str(e)
         sub = _stand_in(voice, text)
-        return speak(sub, text, background), sub
+        out = speak(sub, text, background), sub
+        heard("settle")
+        return out
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + ".part", "wb") as f:
         f.write(audio)
     os.replace(path + ".part", path)
+    heard(bucket)
     return path, voice
 
 
@@ -374,7 +382,7 @@ def _ahead_loop() -> None:
         while _fg:                      # someone is waiting on a sentence now
             time.sleep(0.05)
         try:
-            speak_any(job["voice"], text, background=True)
+            speak_any(job["voice"], text, background=True, who=key[0])
             job["done"] += 1
             job["error"] = None
         except Unavailable as e:

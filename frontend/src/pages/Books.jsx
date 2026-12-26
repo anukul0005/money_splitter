@@ -163,7 +163,11 @@ export default function Books() {
     <div className="pb-28 md:pb-10">
       <div className="px-5 pt-10 md:pt-6 pb-4 bg-cream sticky top-0 z-10 border-b border-amber-100/60">
         <button onClick={() => nav(-1)} className="text-xs font-bold text-gray-400 mb-2">← Back</button>
-        <h1 className="text-xl font-black tracking-tight">Books</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-black tracking-tight">Books</h1>
+          <button onClick={() => nav('/books/usage')}
+            className="text-[11px] font-bold text-gray-600 bg-white border border-amber-200 rounded-md px-2 py-1">▮▮▯ Narrator usage</button>
+        </div>
         <p className="text-xs text-gray-400 mt-1">Novels and short stories - read them, or have them read to you with each word lit up as it's spoken. Only you see these.</p>
         <div className="flex gap-1 mt-3">
           {TABS.map((t) => (
