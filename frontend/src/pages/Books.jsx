@@ -275,7 +275,7 @@ function Row({ b, nav, onChange, onGone }) {
                 <button type="button" disabled={!!trailerBusy} onClick={() => trailerRef.current?.click()} className="text-brand-600">
                   🎬 {trailerBusy || (b.own_trailer ? 'Change trailer' : 'Add a trailer')}
                 </button>
-                {b.own_trailer && !trailerBusy && <button type="button" onClick={dropTrailer} className="text-gray-400">Remove trailer</button>}
+                {b.uploaded_trailer && !trailerBusy && <button type="button" onClick={dropTrailer} className="text-gray-400">Remove trailer</button>}
                 <span className="font-normal text-gray-400">MP4 video, up to 30 MB</span>
               </div>
             </>

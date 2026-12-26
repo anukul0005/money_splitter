@@ -248,7 +248,8 @@ def _row(b: Book) -> dict:
         "id": b.id, "title": b.title, "author": b.author, "kind": b.kind, "source": b.source,
         "has_cover": bool(getattr(b, "cover_type", None)) or bool(b.source == "classic" and _classic_cover(b.title)),
         "trailer": next((c["slug"] for c in CLASSICS if b.source == "classic" and c["title"] == b.title and c.get("trailer")), None),
-        "own_trailer": os.path.exists(_trailer_path(b.id)),
+        "own_trailer": os.path.exists(_trailer_path(b.id)) or bool(_shipped_trailer(b)),
+        "uploaded_trailer": os.path.exists(_trailer_path(b.id)),
         "words": b.words, "chars": b.chars, "pos": b.pos,
         "progress": round(min(1.0, b.pos / b.chars), 4) if b.chars else 0,
         "created_at": b.created_at.isoformat() if b.created_at else None,
@@ -595,6 +596,24 @@ def _trailer_path(book_id: int) -> str:
     return os.path.join(_TRAILERS, f"{int(book_id)}.mp4")
 
 
+# Trailers that come with the app for a book you import yourself, matched by
+# its title (and author, to be sure it's the same book): title words, author or
+# title words, the file in classics/trailers.
+_SHIPPED = [
+    (re.compile(r"\bbelonging\b", re.I), re.compile(r"journey of love|sonia", re.I), "belonging.mp4"),
+]
+
+
+def _shipped_trailer(b: Book) -> str | None:
+    if b.source == "classic":
+        return None
+    for title, also, name in _SHIPPED:
+        if title.search(b.title or "") and also.search(f"{b.title or ''} {b.author or ''}"):
+            path = os.path.join(_CLASSICS_DIR, "trailers", name)
+            return path if os.path.exists(path) else None
+    return None
+
+
 @router.post("/{book_id}/trailer")
 async def set_trailer(book_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
                       me: User = Depends(current_user)):
@@ -617,6 +636,8 @@ def get_trailer(book_id: int, db: Session = Depends(get_db), me: User = Depends(
     b = _mine(db, book_id, me)
     path = _trailer_path(b.id)
     if not os.path.exists(path):
+        path = _shipped_trailer(b)       # yours, else one that comes with the app for this book
+    if not path:
         raise HTTPException(404, "No trailer")
     return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
 
