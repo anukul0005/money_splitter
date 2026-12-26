@@ -35,12 +35,10 @@ const STYLES = {
 const STYLE_OPTIONS = Object.entries(STYLES).map(([value, x]) => ({ value, label: x.label }))
 const tts = typeof window !== 'undefined' ? window.speechSynthesis : null
 
-// The device's voices, warm and human-sounding first: neural ("Natural",
-// "Neural", "Premium", "Enhanced") ahead of the old robotic ones, and among
-// those the warm storytelling voices by name. No choice made = the best one.
+// The device's natural (neural) voices, warm storytelling ones first by name.
+// Robotic voices are not used at all (see `shown` below). No choice = the best one.
 const WARM = ['ava', 'emma', 'andrew', 'brian', 'jenny', 'aria', 'sonia', 'libby', 'neerja', 'prabhat',
   'zoe', 'evan', 'nathan', 'noelle', 'joelle', 'natasha', 'william', 'guy', 'ryan', 'samantha', 'daniel', 'serena', 'arthur', 'moira', 'karen']
-const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|espeak)\b/
 // iPhone names a downloaded Premium/Enhanced voice just "Ava" - the kind is
 // only in its voiceURI (com.apple.voice.premium.en-US.Ava), so look at both.
 const vid = (v) => `${v.name} ${v.voiceURI || ''}`.toLowerCase()
@@ -51,10 +49,8 @@ const voiceScore = (v, lang = 'en') => {
   if (/natural|neural|wavenet|studio|journey/.test(n)) s += 100
   else if (/premium/.test(n)) s += 90
   else if (/enhanced/.test(n)) s += 70
-  else if (/google/.test(n) || !v.localService) s += 40
   const w = WARM.findIndex((x) => new RegExp(`\\b${x}\\b`).test(n))
   if (w >= 0) s += 40 - w
-  if (NOVELTY.test(n) || /\b(zira|david|mark|compact)\b/.test(n)) s -= 80
   if ((v.lang || '').toLowerCase().startsWith(lang)) s += lang === 'en' ? 30 : 200   // a Hindi book wants a Hindi voice above all
   return s
 }
@@ -285,10 +281,9 @@ export default function BookReader() {
   }, [book])
   const vk = bookLang === 'hi' ? 'voiceHi' : 'voice'
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
-  // Only the natural (neural) device voices are offered - the old robotic
-  // ones are left out. A device with none keeps just its single best voice,
-  // so the narrator still has something to read with.
-  const shown = useMemo(() => { const h = ranked.filter(isNatural); return h.length ? h : ranked.slice(0, 1) }, [ranked])
+  // Only natural (neural) device voices are ever used - the robotic ones are
+  // never offered and never read, not even as a fallback.
+  const shown = useMemo(() => ranked.filter(isNatural), [ranked])
   const best = shown[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
   const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
@@ -417,9 +412,8 @@ export default function BookReader() {
         if (t !== token.current) return
         clearTimers(); setPreparing('')
         appDown.current = true
-        setAppNote(`${e.message} Reading with this device's voice for now.`)
-        if (tts) speakFrom(p, w)
-        else stop()
+        if (tts && best) { setAppNote(`${e.message} Reading with this device's voice for now.`); speakFrom(p, w) }
+        else { setAppNote(`${e.message}`); stop() }
       })
       sentencesFrom(p, end, 2).forEach((x) => clip(eng.app, x).catch(() => {}))
       // And have the server keep making the next few minutes, behind these
@@ -434,7 +428,8 @@ export default function BookReader() {
     u.rate = rate
     u.pitch = st.pitch
     const v = eng.device
-    if (v) { u.voice = v; u.lang = v.lang }
+    if (!v) { stop(); setAppNote('This device has no natural voice. For a warm, human voice: open the app in Microsoft Edge (Ava, Emma, Andrew), on iPhone download an Enhanced voice in Settings → Accessibility → Spoken Content → Voices, or pick a Settle or laptop voice.'); return }   // never the robotic default
+    u.voice = v; u.lang = v.lang
     let heard = false
     u.onboundary = (e) => {
       if (t !== token.current || (e.name && e.name !== 'word')) return
@@ -467,7 +462,7 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book, vk])
+  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book, vk, best])
 
   const play = () => {
     const eng = engineOf(prefsRef.current[vk])
@@ -706,6 +701,7 @@ export default function BookReader() {
               </button>
             )}
           </div>
+          {!prefs.panel && appNote && <p className="text-[10px] text-gray-500 mb-1 max-w-2xl leading-snug">{appNote}</p>}
           {prefs.panel && (<>
           {!canSpeak ? (
             <p className="text-xs text-gray-500 text-center">This browser can't read aloud - try Chrome, Edge or Safari.</p>
@@ -764,10 +760,8 @@ export default function BookReader() {
           )}
           {preparing && <p className="text-[11px] text-brand-600 font-semibold mt-1 max-w-2xl">{preparing}</p>}
           {appNote && <p className="text-[10px] text-gray-500 mt-1 max-w-2xl leading-snug">{appNote}</p>}
-          {!hasApp && tts && voices.length > 0 && !ranked.some(isNatural) && (
-            <p className="text-[10px] text-gray-400 mt-1 max-w-2xl leading-snug">
-              This device has no natural voices, so it may sound robotic. For a warm, human voice: open the app in Microsoft Edge (Ava, Emma, Andrew), on Android pick Google's voices in Settings → Text-to-speech, or on iPhone download an Enhanced voice in Settings → Accessibility → Spoken Content → Voices.
-            </p>
+          {!hasApp && tts && voices.length > 0 && !best && !appNote && (
+            <p className="text-[10px] text-gray-400 mt-1 max-w-2xl leading-snug">This device has no natural voice. For a warm, human voice: open the app in Microsoft Edge (Ava, Emma, Andrew), on iPhone download an Enhanced voice in Settings → Accessibility → Spoken Content → Voices, or pick a Settle or laptop voice.</p>
           )}
           {playing && estimated && prefs.highlight && (
             <p className="text-[10px] text-gray-400 mt-1 max-w-2xl">This voice doesn't say which word it's on, so the light follows its pace - pick another voice for an exact match.</p>
