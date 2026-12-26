@@ -1,12 +1,16 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { editBook, getBook } from '../api'
+import { editBook, getBook, listVoices, speakText } from '../api'
 import Dropdown from '../components/Dropdown'
 
 /*
  * Reads a book (routers/books.py) a page at a time and, with the narrator on,
- * reads it aloud through the browser's own voices (speechSynthesis), lighting
- * up each word as it is spoken.
+ * reads it aloud, lighting up each word as it is spoken.
+ *
+ * Two kinds of voice. The app's own (backend/tts.py - natural neural voices
+ * made on the server): a whole sentence at a time, as audio, the next two
+ * fetched while one plays; the light moves through the sentence with the
+ * audio. Or the device's (speechSynthesis), as below.
  *
  * The voice is given a sentence at a time: browsers cut off or stall on long
  * utterances, and a short one can be stopped and picked up at any word. The
@@ -91,10 +95,13 @@ const wordAt = (ws, off) => {
 // nor does a comma inside a number ("1,000").
 const MARK = /([,])["'”’)\]]*(?=\s)|([;:—–]|\.\.\.|…)["'”’)\]]*|([.!?])["'”’)\]]*(?=\s|$)/g
 const ABBR = /\b(mr|mrs|ms|dr|st|jr|sr|vs|no|mt|prof|capt|col|gen|lt|sgt|rev|etc|e\.g|i\.e)$/i
-const pieceEnd = (text, from) => {
+// `whole`: sentences only - the app's voices keep a sentence's own rhythm
+// through its commas, and rest only between sentences.
+const pieceEnd = (text, from, whole = false) => {
   MARK.lastIndex = Math.min(text.length, from + 4)
   let m
   while ((m = MARK.exec(text)) && m.index < from + 320) {
+    if (whole && !m[3]) continue
     if (m[3] === '.' && ABBR.test(text.slice(Math.max(from, m.index - 5), m.index))) continue
     let end = m.index + m[0].length
     while (text[end] === ' ') end++
@@ -108,6 +115,41 @@ const pieceEnd = (text, from) => {
     }
   }
   return { end: text.length, mark: 'para' }
+}
+
+// A moment of silence, played on the tap of Play: iPhone lets a page play
+// audio later only on an element that first played from a tap.
+let silent = null
+const silentUrl = () => {
+  if (silent) return silent
+  const n = 800, b = new ArrayBuffer(44 + n * 2), d = new DataView(b)
+  const str = (o, x) => [...x].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)))
+  str(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); d.setUint32(16, 16, true)
+  d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true)
+  d.setUint16(32, 2, true); d.setUint16(34, 16, true); str(36, 'data'); d.setUint32(40, n * 2, true)
+  silent = URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+  return silent
+}
+
+// The app's voice clips, kept while the app is open: "voice|text" -> blob URL
+const clips = new Map()
+const clip = (voice, text) => {
+  const key = `${voice}|${text}`
+  if (!clips.has(key)) {
+    const pr = speakText(voice, text).then((r) => URL.createObjectURL(r.data)).catch(async (e) => {
+      clips.delete(key)
+      let detail = ''
+      try { detail = JSON.parse(await e.response.data.text()).detail } catch { /* not JSON */ }
+      throw new Error(detail || 'The app voice could not be reached.')
+    })
+    clips.set(key, pr)
+    if (clips.size > 60) {
+      const [k, old] = clips.entries().next().value
+      clips.delete(k)
+      old.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)).catch(() => {})
+    }
+  }
+  return clips.get(key)
 }
 
 const Para = memo(function Para({ p, text, ws, active, mark, heading, size, onWord }) {
@@ -141,6 +183,14 @@ export default function BookReader() {
   const [playing, setPlaying] = useState(false)
   const [voices, setVoices] = useState([])
   const [estimated, setEstimated] = useState(false)
+  const [appVoices, setAppVoices] = useState(null)      // the app's own voices; [] = none
+  const [appDefault, setAppDefault] = useState('')
+  const [appNote, setAppNote] = useState('')
+  const [preparing, setPreparing] = useState('')
+  const appDown = useRef(false)
+  const audioRef = useRef(null)
+  const pieceStart = useRef(null)
+  const audio = () => (audioRef.current ||= new Audio())
   const playingRef = useRef(false)
   playingRef.current = playing
 
@@ -210,12 +260,30 @@ export default function BookReader() {
     tts.addEventListener?.('voiceschanged', load)
     return () => tts.removeEventListener?.('voiceschanged', load)
   }, [])
+  useEffect(() => {
+    listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || '') })
+      .catch(() => setAppVoices([]))
+  }, [])
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name)), [voices])
   const best = ranked[0]
-  const voiceOptions = useMemo(() => [
-    { value: '', label: best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
-    ...ranked.map((v) => ({ value: v.voiceURI, label: voiceLabel(v) })),
-  ], [ranked, best])
+  const hasApp = !!appVoices?.length
+  const voiceOptions = useMemo(() => {
+    const app = (appVoices || []).map((v) => ({ value: `app:${v.id}`, label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.accent}` }))
+    const dflt = (appVoices || []).find((v) => v.id === appDefault)
+    return [
+      { value: '', label: dflt ? `Best: ${dflt.label}` : best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
+      ...app,
+      ...ranked.map((v) => ({ value: v.voiceURI, label: `${app.length ? 'Device · ' : ''}${voiceLabel(v)}` })),
+    ]
+  }, [appVoices, appDefault, ranked, best])
+  // Which voice reads: the app's (its id) or the device's (a SpeechSynthesisVoice)
+  const engineOf = useCallback((pv) => {
+    if (hasApp && !appDown.current) {
+      if (pv.startsWith('app:')) return { app: pv.slice(4) }
+      if (!pv) return { app: appDefault }
+    }
+    return { device: voices.find((x) => x.voiceURI === pv) || best }
+  }, [hasApp, appDefault, voices, best])
 
   const posOf = useCallback(({ p, w }) => (paras[p] ? paras[p].start + (wordsOf(p)[w]?.s || 0) : 0), [paras, wordsOf])
   const save = useCallback((c) => {
@@ -232,6 +300,8 @@ export default function BookReader() {
     token.current++
     clearTimers()
     tts?.cancel()
+    audioRef.current?.pause()
+    setPreparing('')
     setPlaying(false)
     wake.current?.release?.().catch(() => {})
     wake.current = null
@@ -247,17 +317,79 @@ export default function BookReader() {
     w = Math.min(Math.max(0, w), ws.length - 1)
     const text = paras[p].text
     const from = ws[w].s
-    const { end, mark } = pieceEnd(text, from)
-    const u = new SpeechSynthesisUtterance(text.slice(from, end))
     const pr = prefsRef.current
+    const eng = engineOf(pr.voice)
+    const { end, mark } = pieceEnd(text, from, !!eng.app)
     const st = STYLES[pr.style] || STYLES.storyteller
     const rate = pr.rate * st.rate
+    const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
+    const finish = () => {
+      if (t !== token.current) return
+      clearTimers()
+      const next = ws.findIndex((x) => x.s >= end)
+      // Rest at the mark it ended on, then go on.
+      const rest = (heads.has(p) || heads.has(p + 1) && next === -1 ? st.rest.head : st.rest[mark] || 0) / pr.rate
+      const ahead = next === -1 ? { p: p + 1, w: 0 } : { p, w: next }
+      after.current = ahead           // paused while resting: carry on from here
+      const goOn = () => {
+        if (t !== token.current) return
+        if (next === -1) save(ahead)
+        speakFrom(ahead.p, ahead.w)
+      }
+      if (rest > 0) timers.current.push(setTimeout(goOn, rest))
+      else goOn()
+    }
+
+    if (eng.app) {
+      // The app's voice: this sentence as audio, the light moving through it
+      // with the audio's time; the next two sentences fetched meanwhile.
+      const say = text.slice(from, end).trim()
+      setCur({ p, w }); setEstimated(false)
+      pieceStart.current = { p, w }
+      if (tts?.speaking) tts.cancel()
+      const au = audio()
+      au.pause()
+      timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Getting the voice ready…') }, 500))
+      timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Getting the voice ready - the first time, the server fetches it, which can take a minute or two…') }, 8000))
+      clip(eng.app, say).then((url) => {
+        if (t !== token.current) return
+        clearTimers(); setPreparing('')
+        au.src = url
+        au.preservesPitch = true
+        au.playbackRate = rate
+        au.onended = finish
+        const iv = setInterval(() => {
+          if (t !== token.current) { clearInterval(iv); return }
+          if (au.duration > 0) go(Math.min(wordAt(ws, from + (au.currentTime / au.duration) * (end - from)), wordAt(ws, end - 1)))
+        }, 100)
+        timers.current.push(iv)
+        au.play().catch(() => { if (t === token.current) { stop(); setAppNote('Tap ▶ to go on.') } })
+      }).catch((e) => {
+        if (t !== token.current) return
+        clearTimers(); setPreparing('')
+        appDown.current = true
+        setAppNote(`${e.message} Reading with this device's voice for now.`)
+        if (tts) speakFrom(p, w)
+        else stop()
+      })
+      let q = { p, end }
+      for (let k = 0; k < 2 && q; k++) {
+        let pp = q.p, xs = wordsOf(pp), nx = xs.findIndex((x) => x.s >= q.end)
+        while (nx === -1 && ++pp < paras.length) { xs = wordsOf(pp); nx = xs.length ? 0 : -1 }
+        if (nx === -1) break
+        const f = xs[nx].s, e2 = pieceEnd(paras[pp].text, f, true).end
+        clip(eng.app, paras[pp].text.slice(f, e2).trim()).catch(() => {})
+        q = { p: pp, end: e2 }
+      }
+      return
+    }
+
+    const u = new SpeechSynthesisUtterance(text.slice(from, end))
     u.rate = rate
     u.pitch = st.pitch
-    const v = voices.find((x) => x.voiceURI === pr.voice) || best
+    const v = eng.device
     if (v) { u.voice = v; u.lang = v.lang }
     let heard = false
-    const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
     u.onboundary = (e) => {
       if (t !== token.current || (e.name && e.name !== 'word')) return
       if (!heard) { heard = true; clearTimers(); setEstimated(false) }
@@ -277,48 +409,41 @@ export default function BookReader() {
       }, 120)
       timers.current.push(iv)
     }
-    u.onend = () => {
-      if (t !== token.current) return
-      clearTimers()
-      const next = ws.findIndex((x) => x.s >= end)
-      // Rest at the mark it ended on, then go on.
-      const rest = (heads.has(p) || heads.has(p + 1) && next === -1 ? st.rest.head : st.rest[mark] || 0) / pr.rate
-      const ahead = next === -1 ? { p: p + 1, w: 0 } : { p, w: next }
-      after.current = ahead           // paused while resting: carry on from here
-      const goOn = () => {
-        if (t !== token.current) return
-        if (next === -1) save(ahead)
-        speakFrom(ahead.p, ahead.w)
-      }
-      if (rest > 0) timers.current.push(setTimeout(goOn, rest))
-      else goOn()
-    }
+    u.onend = finish
     u.onerror = (e) => {
       if (t !== token.current || e.error === 'interrupted' || e.error === 'canceled') return
       clearTimers(); setPlaying(false)
     }
+    audioRef.current?.pause()
     setCur({ p, w })
     const busy = tts.speaking || tts.pending
     if (busy) tts.cancel()
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, voices, best, heads, save, stop])
+  }, [paras, wordsOf, engineOf, heads, save, stop])
 
   const play = () => {
-    if (!tts) return
+    const eng = engineOf(prefsRef.current.voice)
+    if (!eng.app && !tts) return
+    if (eng.app) { const au = audio(); au.src = silentUrl(); au.play().catch(() => {}) }
+    setAppNote('')
     setPlaying(true)
     navigator.wakeLock?.request?.('screen').then((l) => { wake.current = l }).catch(() => {})
     const at = after.current || curRef.current
     speakFrom(at.p, at.w)
   }
-  const pause = () => { stop(); save(curRef.current) }
+  const pause = () => {
+    // The app's voice picks up from the start of its sentence - already made
+    if (engineOf(prefsRef.current.voice).app && !after.current && pieceStart.current) after.current = pieceStart.current
+    stop(); save(curRef.current)
+  }
 
   // A word picked by hand (or a new page) replaces where a pause left off.
   useEffect(() => { if (!playingRef.current) after.current = null }, [cur])
 
   // Stop speaking when leaving; keep where it was.
-  useEffect(() => () => { token.current++; clearTimers(); tts?.cancel(); wake.current?.release?.().catch(() => {}) }, [])
+  useEffect(() => () => { token.current++; clearTimers(); tts?.cancel(); audioRef.current?.pause(); wake.current?.release?.().catch(() => {}) }, [])
   useEffect(() => () => save(curRef.current), [save])
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') save(curRef.current) }
@@ -326,13 +451,25 @@ export default function BookReader() {
     return () => document.removeEventListener('visibilitychange', onHide)
   }, [save])
 
-  // A new rate or voice applies from the word being read.
-  const firstRun = useRef(true)
+  // A new voice applies from the word being read; a new speed or style too -
+  // the app's voice just plays faster or slower, from where it is.
+  const firstRun = useRef(0)
   useEffect(() => {
-    if (firstRun.current) { firstRun.current = false; return }
+    if (firstRun.current++ < 1) return
+    if (!playing) return
+    if (engineOf(prefs.voice).app && audioRef.current && !audioRef.current.paused) {
+      const st = STYLES[prefs.style] || STYLES.storyteller
+      audioRef.current.playbackRate = prefs.rate * st.rate
+    } else speakFrom(curRef.current.p, curRef.current.w)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs.rate, prefs.style])
+  const firstVoice = useRef(0)
+  useEffect(() => {
+    if (firstVoice.current++ < 1) return
+    appDown.current = false; setAppNote('')
     if (playing) speakFrom(curRef.current.p, curRef.current.w)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.rate, prefs.voice, prefs.style])
+  }, [prefs.voice])
 
   // The narrator turns the page, and keeps the lit word in view.
   useEffect(() => {
@@ -374,7 +511,8 @@ export default function BookReader() {
   const [a, b] = pages[page]
   const chapterNow = [...chapterParas].reverse().find((c) => c.p <= (playing ? cur.p : a))
   const pct = Math.round((posOf(cur) / Math.max(1, book.chars)) * 100)
-  const narrating = prefs.narrator && !!tts
+  const canSpeak = !!tts || hasApp
+  const narrating = prefs.narrator && canSpeak
   const size = SIZES[prefs.size] || SIZES[1]
 
   return (
@@ -438,7 +576,7 @@ export default function BookReader() {
 
       {prefs.narrator && (
         <div className="sticky bottom-0 z-20 mt-auto bg-cream border-t border-amber-200 px-4 py-3 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
-          {!tts ? (
+          {!canSpeak ? (
             <p className="text-xs text-gray-500 text-center">This browser can't read aloud - try Chrome, Edge or Safari.</p>
           ) : (
             <div className="max-w-2xl flex items-center gap-2">
@@ -454,7 +592,9 @@ export default function BookReader() {
               <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
             </div>
           )}
-          {tts && voices.length > 0 && !ranked.some(isNatural) && (
+          {preparing && <p className="text-[11px] text-brand-600 font-semibold mt-1 max-w-2xl">{preparing}</p>}
+          {appNote && <p className="text-[10px] text-gray-500 mt-1 max-w-2xl leading-snug">{appNote}</p>}
+          {!hasApp && tts && voices.length > 0 && !ranked.some(isNatural) && (
             <p className="text-[10px] text-gray-400 mt-1 max-w-2xl leading-snug">
               This device has no natural voices, so it may sound robotic. For a warm, human voice: open the app in Microsoft Edge (Ava, Emma, Andrew), on Android pick Google's voices in Settings → Text-to-speech, or on iPhone download an Enhanced voice in Settings → Accessibility → Spoken Content → Voices.
             </p>

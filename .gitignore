@@ -64,3 +64,6 @@ Trip Fare*.csv
 
 # SQL practice dataset: only the .gz is committed; the app unpacks it on first use
 backend/sql_lab/atp.sqlite
+
+# The narrator voices' own venv on the server (deploy.sh)
+tts-venv/

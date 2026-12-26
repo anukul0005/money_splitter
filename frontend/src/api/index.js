@@ -587,3 +587,6 @@ export const editBook    = (id, data)    => api.patch(`/books/${id}`, data)
 export const deleteBook  = (id)          => api.delete(`/books/${id}`)
 export const listClassics = ()          => api.get('/books/classics')
 export const addClassic   = (slug)      => api.post(`/books/classics/${slug}`)
+// The app's own narrator voices (backend/tts.py): one sentence -> MP3
+export const listVoices  = ()            => api.get('/books/voices')
+export const speakText   = (voice, text) => api.post('/books/tts', { voice, text }, { responseType: 'blob', timeout: 900000 })

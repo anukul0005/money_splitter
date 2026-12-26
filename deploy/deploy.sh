@@ -16,6 +16,12 @@ fi
 
 echo "== backend packages"
 "$APP/venv/bin/pip" install --quiet -r backend/requirements.txt
+# The narrator voices (backend/tts_worker.py) in a venv of their own, so
+# their packages can never change the API's. Optional: if they won't install
+# here the app still goes live, and the reader uses the device's voices.
+{ [ -x "$APP/tts-venv/bin/python" ] || python3 -m venv "$APP/tts-venv"; } \
+  && "$APP/tts-venv/bin/pip" install --quiet -r backend/requirements-tts.txt \
+  || echo "!! narrator voice packages didn't install - books fall back to the device's voices" >&2
 
 echo "== frontend build"
 cd frontend

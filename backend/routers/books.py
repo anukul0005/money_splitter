@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -320,6 +320,40 @@ def paste_book(payload: PasteIn, db: Session = Depends(get_db), me: User = Depen
     body, chapters = _from_text(payload.text)
     return _save(db, me, payload.title.strip(), (payload.author or "").strip() or None,
                  payload.kind or "", "paste", body, chapters)
+
+
+# ------------------------------------------------------------- narrator voices
+
+class SpeakIn(BaseModel):
+    voice: str
+    text: str
+
+
+@router.get("/voices")
+def list_voices(me: User = Depends(current_user)):
+    import tts
+    return {"voices": tts.voices(), "default": next(iter(tts.VOICES)), "status": tts.state["status"],
+            "speed": tts.state["speed"]}
+
+
+@router.post("/tts")
+def speak(payload: SpeakIn, me: User = Depends(current_user)):
+    """One sentence in one of the app's narrator voices, as MP3 (tts.py)."""
+    import tts
+    text = " ".join(payload.text.split())
+    if not text:
+        raise HTTPException(400, "Nothing to say")
+    if len(text) > 600:
+        raise HTTPException(400, "Send at most a few sentences at a time")
+    try:
+        path = tts.speak(payload.voice, text)
+    except ValueError:
+        raise HTTPException(400, "No such voice")
+    except tts.Unavailable as e:
+        raise HTTPException(503, f"The narrator voice isn't available - {e}.")
+    media = "audio/mpeg" if path.endswith(".mp3") else "audio/wav"
+    with open(path, "rb") as f:
+        return Response(f.read(), media_type=media, headers={"Cache-Control": "private, max-age=604800"})
 
 
 # Famous stories old enough to be free to everyone, kept with the app

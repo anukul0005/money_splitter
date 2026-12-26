@@ -1,0 +1,4 @@
+# The app's own narrator voices (tts.py / tts_worker.py). Installed apart from
+# requirements.txt by deploy.sh so that a failure here never stops a deploy.
+kokoro-onnx==0.7.0
+lameenc==1.9.0
