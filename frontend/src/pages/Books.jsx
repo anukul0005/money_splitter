@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  addClassic, bookCover, classicCover, clearBookCover, deleteBook, editBook, importBook, laptopOverview, listBooks,
+  addClassic, bookCover, classicCover, classicTrailerUrl, clearBookCover, deleteBook, editBook, importBook, laptopOverview, listBooks,
   listClassics, pasteBook, setBookCover,
 } from '../api'
 import { ask } from '../components/ConfirmDialog'
@@ -121,6 +121,23 @@ function Paste({ onDone, onCancel }) {
   )
 }
 
+// A classic's teaser, full screen over the page; tap outside or ✕ to close
+function Trailer({ slug, title, onClose }) {
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="relative w-full max-w-[22rem]" onClick={(e) => e.stopPropagation()}>
+        <video src={classicTrailerUrl(slug)} autoPlay controls playsInline className="w-full rounded-lg bg-black aspect-[9/16]" aria-label={`${title} - trailer`} />
+        <button onClick={onClose} className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-gray-700 font-bold shadow" aria-label="Close">✕</button>
+      </div>
+    </div>
+  )
+}
+
 function Row({ b, nav, onChange, onGone }) {
   const [edit, setEdit] = useState(false)
   const [title, setTitle] = useState(b.title)
@@ -128,6 +145,7 @@ function Row({ b, nav, onChange, onGone }) {
   const [kind, setKind] = useState(b.kind)
   const [error, setError] = useState('')
   const [coverV, setCoverV] = useState(0)
+  const [trailer, setTrailer] = useState(false)
   const coverRef = useRef(null)
   const pickCover = async (file) => {
     if (!file) return
@@ -169,10 +187,12 @@ function Row({ b, nav, onChange, onGone }) {
       </button>
       {!edit && (
         <div className="flex gap-4 mt-2 pl-[4.25rem] text-[11px] font-bold">
+          {b.trailer && <button onClick={() => setTrailer(true)} className="text-brand-600">▶ Trailer</button>}
           <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>
       )}
+      {trailer && <Trailer slug={b.trailer} title={b.title} onClose={() => setTrailer(false)} />}
       {edit && (
         <div className="mt-3 pt-3 border-t border-amber-100 space-y-2">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" autoComplete="off" />
@@ -204,6 +224,7 @@ export default function Books() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [classics, setClassics] = useState([])
+  const [trailerOf, setTrailerOf] = useState(null)
   const fileRef = useRef(null)
 
   useEffect(() => {
@@ -285,20 +306,26 @@ export default function Books() {
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">Classics to start with</p>
             <div className="space-y-2">
               {notYet.map((c) => (
-                <button key={c.slug} onClick={() => openClassic(c)} disabled={!!busy}
-                  className="w-full text-left bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 flex items-start gap-3">
+                <div key={c.slug} role="button" tabIndex={0} onClick={() => !busy && openClassic(c)}
+                  onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !busy) { e.preventDefault(); openClassic(c) } }}
+                  className="w-full text-left bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-3 flex items-start gap-3 cursor-pointer">
                   <Cover id={c.cover ? `c${c.slug}` : null} load={() => classicCover(c.slug)} letter={[...c.title.replace(/^The /, '')][0]} dark />
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-bold text-gray-900">{c.title}</span>
                     <span className="block text-[11px] text-gray-500">{c.author}{c.year ? ` · ${c.year}` : ''} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
                     <span className="block text-[11px] text-gray-500 mt-1 leading-snug">{c.blurb}</span>
+                    {c.trailer && (
+                      <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerOf(c) }}
+                        className="mt-1.5 text-[11px] font-bold text-brand-600 border border-brand-200 rounded-full px-2.5 py-0.5">▶ Watch the trailer</button>
+                    )}
                   </span>
                   <span className="text-xs font-bold text-brand-600 shrink-0 self-center">Read ›</span>
-                </button>
+                </div>
               ))}
             </div>
           </div>
         )}
+        {trailerOf && <Trailer slug={trailerOf.slug} title={trailerOf.title} onClose={() => setTrailerOf(null)} />}
         {shown.map((b) => (
           <Row key={b.id} b={b} nav={nav}
             onChange={(n) => setRows((r) => r.map((x) => (x.id === n.id ? n : x)))}

@@ -20,6 +20,7 @@ from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -246,6 +247,7 @@ def _row(b: Book) -> dict:
     return {
         "id": b.id, "title": b.title, "author": b.author, "kind": b.kind, "source": b.source,
         "has_cover": bool(getattr(b, "cover_type", None)) or bool(b.source == "classic" and _classic_cover(b.title)),
+        "trailer": next((c["slug"] for c in CLASSICS if b.source == "classic" and c["title"] == b.title and c.get("trailer")), None),
         "words": b.words, "chars": b.chars, "pos": b.pos,
         "progress": round(min(1.0, b.pos / b.chars), 4) if b.chars else 0,
         "created_at": b.created_at.isoformat() if b.created_at else None,
@@ -451,7 +453,7 @@ CLASSICS = [
     # Project Gutenberg #1399, Constance Garnett's translation; "Part One — Chapter 1"
     # headings because every part starts its chapters again at 1
     {"slug": "anna-karenina", "title": "Anna Karenina", "author": "Leo Tolstoy", "kind": "book",
-     "file": "anna_karenina.txt", "year": 1878, "cover": "anna_karenina.svg",
+     "file": "anna_karenina.txt", "year": 1878, "cover": "anna_karenina.svg", "trailer": "anna_karenina.mp4",
      "blurb": "A married woman in Petersburg society falls for a young officer, and pays for it - beside her, Levin looks for a life that means something."},
 ]
 _CLASSICS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "classics")
@@ -468,7 +470,7 @@ def list_classics(db: Session = Depends(get_db), me: User = Depends(current_user
     for c in CLASSICS:
         b = _classic_copy(db, me, c)
         out.append({k: c[k] for k in ("slug", "title", "author", "kind", "year", "blurb")}
-                   | {"book_id": b.id if b else None, "cover": bool(c.get("cover"))})
+                   | {"book_id": b.id if b else None, "cover": bool(c.get("cover")), "trailer": bool(c.get("trailer"))})
     return out
 
 
@@ -478,6 +480,18 @@ def classic_cover(slug: str, me: User = Depends(current_user)):
     if not c:
         raise HTTPException(404, "No cover")
     return _cover_file(os.path.join(_COVERS_DIR, c["cover"]))
+
+
+@router.get("/classics/{slug}/trailer")
+def classic_trailer(slug: str):
+    """A classic's short teaser video (classics/trailers) - made for the app,
+    of a public-domain book, so open to anyone: a <video> can't send the
+    sign-in header. FileResponse answers Range requests, which phones need."""
+    c = next((x for x in CLASSICS if x["slug"] == slug and x.get("trailer")), None)
+    path = os.path.join(_CLASSICS_DIR, "trailers", c["trailer"]) if c else None
+    if not path or not os.path.exists(path):
+        raise HTTPException(404, "No trailer")
+    return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "public, max-age=604800"})
 
 
 @router.post("/classics/{slug}")

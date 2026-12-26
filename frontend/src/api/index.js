@@ -594,6 +594,8 @@ export const prepareAudio = (id, voice, texts, mode) => api.post(`/books/${id}/p
 export const narratorUsage = () => api.get('/books/usage')
 export const bookCover = (id) => api.get(`/books/${id}/cover`, { responseType: 'blob' })
 export const classicCover = (slug) => api.get(`/books/classics/${slug}/cover`, { responseType: 'blob' })
+// Played straight by a <video> (open to all - no sign-in header needed)
+export const classicTrailerUrl = (slug) => `${BASE}/books/classics/${slug}/trailer`
 export const setBookCover = (id, file) => { const f = new FormData(); f.append('file', file); return api.post(`/books/${id}/cover`, f, { timeout: 60000 }) }
 export const clearBookCover = (id) => api.delete(`/books/${id}/cover`)
 // The owner's laptop as a narrator (backend/routers/laptop.py)
