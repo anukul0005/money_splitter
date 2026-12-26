@@ -599,8 +599,6 @@ export const classicTrailerUrl = (slug) => `${BASE}/books/classics/${slug}/trail
 export const setBookCover = (id, file) => { const f = new FormData(); f.append('file', file); return api.post(`/books/${id}/cover`, f, { timeout: 60000 }) }
 export const clearBookCover = (id) => api.delete(`/books/${id}/cover`)
 export const bookTrailer = (id) => api.get(`/books/${id}/trailer`, { responseType: 'blob', timeout: 180000 })
-export const setBookTrailer = (id, file) => { const f = new FormData(); f.append('file', file); return api.post(`/books/${id}/trailer`, f, { timeout: 600000 }) }
-export const clearBookTrailer = (id) => api.delete(`/books/${id}/trailer`)
 // The owner's laptop as a narrator (backend/routers/laptop.py)
 export const laptopOverview = () => api.get('/laptop')
 export const linkLaptop = () => api.post('/laptop/link')

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  addClassic, bookCover, bookTrailer, classicCover, classicTrailerUrl, clearBookCover, clearBookTrailer, setBookTrailer, deleteBook, editBook, importBook, laptopOverview, listBooks,
+  addClassic, bookCover, bookTrailer, classicCover, classicTrailerUrl, clearBookCover, deleteBook, editBook, importBook, laptopOverview, listBooks,
   listClassics, pasteBook, setBookCover,
 } from '../api'
 import { ask } from '../components/ConfirmDialog'
@@ -193,22 +193,7 @@ function Row({ b, nav, onChange, onGone }) {
   const [error, setError] = useState('')
   const [coverV, setCoverV] = useState(0)
   const [trailer, setTrailer] = useState(false)
-  const [trailerBusy, setTrailerBusy] = useState('')
   const coverRef = useRef(null)
-  const trailerRef = useRef(null)
-  const pickTrailer = async (file) => {
-    if (!file) return
-    setError('')
-    if (file.size > 30 * 1024 * 1024) { setError('That video is over 30 MB.'); return }
-    setTrailerBusy('Uploading the trailer…')
-    try { onChange((await setBookTrailer(b.id, file)).data) }
-    catch (e) { setError(err(e, 'Could not use that video.')) }
-    finally { setTrailerBusy('') }
-  }
-  const dropTrailer = async () => {
-    if (!(await ask(`Remove the trailer from “${b.title}”?`, { ok: 'Remove', danger: true }))) return
-    try { onChange((await clearBookTrailer(b.id)).data) } catch (e) { setError(err(e, 'Could not remove the trailer.')) }
-  }
   const pickCover = async (file) => {
     if (!file) return
     setError('')
@@ -267,19 +252,6 @@ function Row({ b, nav, onChange, onGone }) {
             {b.has_cover && b.source !== 'classic' && <button type="button" onClick={dropCover} className="text-gray-400">Remove cover</button>}
             <span className="font-normal text-gray-400">PNG, JPEG, WebP or SVG, up to 2 MB</span>
           </div>
-          {b.source !== 'classic' && (
-            <>
-              <input ref={trailerRef} type="file" className="hidden" accept="video/mp4,.mp4"
-                onChange={(e) => { pickTrailer(e.target.files?.[0]); e.target.value = '' }} />
-              <div className="flex items-center gap-3 text-xs font-bold">
-                <button type="button" disabled={!!trailerBusy} onClick={() => trailerRef.current?.click()} className="text-brand-600">
-                  🎬 {trailerBusy || (b.own_trailer ? 'Change trailer' : 'Add a trailer')}
-                </button>
-                {b.uploaded_trailer && !trailerBusy && <button type="button" onClick={dropTrailer} className="text-gray-400">Remove trailer</button>}
-                <span className="font-normal text-gray-400">MP4 video, up to 30 MB</span>
-              </div>
-            </>
-          )}
           {error && <p className="text-xs text-red-600">{error}</p>}
           <div className="flex gap-2">
             <button onClick={save} className="btn-primary py-2 text-sm">Save</button>

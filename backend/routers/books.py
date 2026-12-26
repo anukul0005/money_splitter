@@ -249,7 +249,6 @@ def _row(b: Book) -> dict:
         "has_cover": bool(getattr(b, "cover_type", None)) or bool(b.source == "classic" and _classic_cover(b.title)),
         "trailer": next((c["slug"] for c in CLASSICS if b.source == "classic" and c["title"] == b.title and c.get("trailer")), None),
         "own_trailer": os.path.exists(_trailer_path(b.id)) or bool(_shipped_trailer(b)),
-        "uploaded_trailer": os.path.exists(_trailer_path(b.id)),
         "words": b.words, "chars": b.chars, "pos": b.pos,
         "progress": round(min(1.0, b.pos / b.chars), 4) if b.chars else 0,
         "created_at": b.created_at.isoformat() if b.created_at else None,
@@ -583,13 +582,13 @@ async def set_cover(book_id: int, file: UploadFile = File(...), db: Session = De
     return _row(b)
 
 
-# --------------------------------------------------------------- your own trailer
-# A short video the owner adds to one of their books (an .mp4), kept as a file
-# beside the narrator's data, not in the database. Played from a blob, so it
+# --------------------------------------------------------------- your book's trailer
+# One that comes with the app (classics/trailers), matched to a book you
+# imported by its title. (`_TRAILERS` is where an older build kept uploaded
+# ones - still played, and cleared with the book.) Played from a blob, so it
 # needs the owner's sign-in like the book itself.
 _TRAILERS = os.path.join(os.environ.get("TTS_DIR") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".cache", "tts"), "trailers")
-MAX_TRAILER = 30 * 1024 * 1024
 
 
 def _trailer_path(book_id: int) -> str:
@@ -614,23 +613,6 @@ def _shipped_trailer(b: Book) -> str | None:
     return None
 
 
-@router.post("/{book_id}/trailer")
-async def set_trailer(book_id: int, file: UploadFile = File(...), db: Session = Depends(get_db),
-                      me: User = Depends(current_user)):
-    b = _mine(db, book_id, me)
-    data = await file.read(MAX_TRAILER + 1)
-    if len(data) > MAX_TRAILER:
-        raise HTTPException(400, "That video is over 30 MB.")
-    if data[4:8] != b"ftyp":
-        raise HTTPException(400, "Use an .mp4 video.")
-    os.makedirs(_TRAILERS, exist_ok=True)
-    path = _trailer_path(b.id)
-    with open(path + ".part", "wb") as f:
-        f.write(data)
-    os.replace(path + ".part", path)
-    return _row(b)
-
-
 @router.get("/{book_id}/trailer")
 def get_trailer(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
     b = _mine(db, book_id, me)
@@ -640,16 +622,6 @@ def get_trailer(book_id: int, db: Session = Depends(get_db), me: User = Depends(
     if not path:
         raise HTTPException(404, "No trailer")
     return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": "private, max-age=86400"})
-
-
-@router.delete("/{book_id}/trailer")
-def clear_trailer(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
-    b = _mine(db, book_id, me)
-    try:
-        os.remove(_trailer_path(b.id))
-    except OSError:
-        pass
-    return _row(b)
 
 
 @router.delete("/{book_id}/cover")
