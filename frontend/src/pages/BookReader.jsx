@@ -18,6 +18,17 @@ const PAGE_CHARS = 2600
 const PREFS_KEY = 'settle.books.prefs'
 const RATES = [0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2].map((r) => ({ value: r, label: `${r}×` }))
 const SIZES = ['text-base', 'text-lg', 'text-xl', 'text-2xl']
+
+// How the narrator tells it: pitch, pace (times the chosen speed) and how
+// long it rests at each mark - a comma, a dash or semicolon, a sentence's
+// end, a paragraph's end, a chapter heading - in ms at 1×.
+const STYLES = {
+  natural:     { label: 'Natural',     pitch: 0.96, rate: 1,    rest: { comma: 140, mid: 220, stop: 380, para: 700,  head: 1100 } },
+  storyteller: { label: 'Storyteller', pitch: 0.92, rate: 0.93, rest: { comma: 260, mid: 380, stop: 650, para: 1100, head: 1600 } },
+  bedtime:     { label: 'Bedtime',     pitch: 0.88, rate: 0.85, rest: { comma: 360, mid: 500, stop: 900, para: 1500, head: 2000 } },
+  lively:      { label: 'Lively',      pitch: 1.04, rate: 1.07, rest: { comma: 90,  mid: 150, stop: 260, para: 500,  head: 800 } },
+}
+const STYLE_OPTIONS = Object.entries(STYLES).map(([value, x]) => ({ value, label: x.label }))
 const tts = typeof window !== 'undefined' ? window.speechSynthesis : null
 
 // The device's voices, warm and human-sounding first: neural ("Natural",
@@ -43,8 +54,8 @@ const voiceScore = (v) => {
 const voiceLabel = (v) => `${isNatural(v) ? '✦ ' : ''}${v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '').replace(/ - [^-]+$/, '')} (${v.lang})`
 
 const loadPrefs = () => {
-  try { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } }
-  catch { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1 } }
+  try { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, style: 'storyteller', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } }
+  catch { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, style: 'storyteller' } }
 }
 
 const tokens = (text) => {
@@ -66,16 +77,30 @@ const wordAt = (ws, off) => {
   return ans
 }
 
-// Where the piece read from `from` ends: the first sentence end at least a
-// few words in, else a word break near 260 characters, else the paragraph's end.
+// Where the piece read from `from` ends, and what mark it ends on: the voice
+// is handed one phrase at a time - to the next comma, dash, semicolon or
+// sentence end - so the narrator can rest there for as long as the style
+// says (browsers ignore pause markup). "Mr." and the like don't end anything;
+// nor does a comma inside a number ("1,000").
+const MARK = /([,])["'”’)\]]*(?=\s)|([;:—–]|\.\.\.|…)["'”’)\]]*|([.!?])["'”’)\]]*(?=\s|$)/g
+const ABBR = /\b(mr|mrs|ms|dr|st|jr|sr|vs|no|mt|prof|capt|col|gen|lt|sgt|rev|etc|e\.g|i\.e)$/i
 const pieceEnd = (text, from) => {
-  const re = /[.!?…;:]["'”’)\]]*(\s|$)/g
-  re.lastIndex = Math.min(text.length, from + 30)
-  const m = re.exec(text)
-  if (m && m.index < from + 320) return m.index + m[0].length
-  if (text.length - from <= 320) return text.length
-  const sp = text.lastIndexOf(' ', from + 260)
-  return sp > from + 40 ? sp + 1 : text.length
+  MARK.lastIndex = Math.min(text.length, from + 4)
+  let m
+  while ((m = MARK.exec(text)) && m.index < from + 320) {
+    if (m[3] === '.' && ABBR.test(text.slice(Math.max(from, m.index - 5), m.index))) continue
+    let end = m.index + m[0].length
+    while (text[end] === ' ') end++
+    if (end >= text.length) break
+    return { end, mark: m[1] ? 'comma' : m[2] ? 'mid' : 'stop' }
+  }
+  if (!m || m.index >= from + 320) {
+    if (text.length - from > 320) {
+      const sp = text.lastIndexOf(' ', from + 260)
+      if (sp > from + 40) return { end: sp + 1, mark: 'none' }
+    }
+  }
+  return { end: text.length, mark: 'para' }
 }
 
 const Para = memo(function Para({ p, text, ws, active, mark, heading, size, onWord }) {
@@ -119,6 +144,7 @@ export default function BookReader() {
   const lastSaved = useRef(-1)
   const wake = useRef(null)
   const textRef = useRef(null)
+  const after = useRef(null)
   curRef.current = cur
   prefsRef.current = prefs
 
@@ -193,7 +219,7 @@ export default function BookReader() {
     editBook(book.id, { pos }).catch(() => {})
   }, [book, posOf])
 
-  const clearTimers = () => { timers.current.forEach(clearInterval); timers.current = [] }
+  const clearTimers = () => { timers.current.forEach((x) => { clearInterval(x); clearTimeout(x) }); timers.current = [] }
 
   const stop = useCallback(() => {
     token.current++
@@ -207,19 +233,22 @@ export default function BookReader() {
   const speakFrom = useCallback((p, w) => {
     const t = ++token.current
     clearTimers()
+    after.current = null
     if (p >= paras.length) { stop(); save({ p: paras.length - 1, w: 0 }); return }
     const ws = wordsOf(p)
     if (!ws.length) { speakFrom(p + 1, 0); return }
     w = Math.min(Math.max(0, w), ws.length - 1)
     const text = paras[p].text
     const from = ws[w].s
-    const end = pieceEnd(text, from)
+    const { end, mark } = pieceEnd(text, from)
     const u = new SpeechSynthesisUtterance(text.slice(from, end))
     const pr = prefsRef.current
-    u.rate = pr.rate
+    const st = STYLES[pr.style] || STYLES.storyteller
+    const rate = pr.rate * st.rate
+    u.rate = rate
+    u.pitch = st.pitch
     const v = voices.find((x) => x.voiceURI === pr.voice) || best
     if (v) { u.voice = v; u.lang = v.lang }
-    u.pitch = 0.96          // a touch lower reads warmer
     let heard = false
     const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
     u.onboundary = (e) => {
@@ -231,7 +260,7 @@ export default function BookReader() {
       if (t !== token.current) return
       // No word events within a moment: move the light by the voice's speed.
       const began = Date.now()
-      const cps = 14.5 * pr.rate
+      const cps = 14.5 * rate
       const iv = setInterval(() => {
         if (heard || t !== token.current) { clearInterval(iv); return }
         const ms = Date.now() - began
@@ -245,8 +274,17 @@ export default function BookReader() {
       if (t !== token.current) return
       clearTimers()
       const next = ws.findIndex((x) => x.s >= end)
-      if (next === -1) { save({ p: p + 1, w: 0 }); speakFrom(p + 1, 0) }
-      else speakFrom(p, next)
+      // Rest at the mark it ended on, then go on.
+      const rest = (heads.has(p) || heads.has(p + 1) && next === -1 ? st.rest.head : st.rest[mark] || 0) / pr.rate
+      const ahead = next === -1 ? { p: p + 1, w: 0 } : { p, w: next }
+      after.current = ahead           // paused while resting: carry on from here
+      const goOn = () => {
+        if (t !== token.current) return
+        if (next === -1) save(ahead)
+        speakFrom(ahead.p, ahead.w)
+      }
+      if (rest > 0) timers.current.push(setTimeout(goOn, rest))
+      else goOn()
     }
     u.onerror = (e) => {
       if (t !== token.current || e.error === 'interrupted' || e.error === 'canceled') return
@@ -258,15 +296,19 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, voices, best, save, stop])
+  }, [paras, wordsOf, voices, best, heads, save, stop])
 
   const play = () => {
     if (!tts) return
     setPlaying(true)
     navigator.wakeLock?.request?.('screen').then((l) => { wake.current = l }).catch(() => {})
-    speakFrom(curRef.current.p, curRef.current.w)
+    const at = after.current || curRef.current
+    speakFrom(at.p, at.w)
   }
   const pause = () => { stop(); save(curRef.current) }
+
+  // A word picked by hand (or a new page) replaces where a pause left off.
+  useEffect(() => { if (!playingRef.current) after.current = null }, [cur])
 
   // Stop speaking when leaving; keep where it was.
   useEffect(() => () => { token.current++; clearTimers(); tts?.cancel(); wake.current?.release?.().catch(() => {}) }, [])
@@ -283,7 +325,7 @@ export default function BookReader() {
     if (firstRun.current) { firstRun.current = false; return }
     if (playing) speakFrom(curRef.current.p, curRef.current.w)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs.rate, prefs.voice])
+  }, [prefs.rate, prefs.voice, prefs.style])
 
   // The narrator turns the page, and keeps the lit word in view.
   useEffect(() => {
@@ -400,7 +442,8 @@ export default function BookReader() {
                 {playing ? '❚❚' : '▶'}
               </button>
               <button onClick={() => skip(1)} className="w-10 h-10 rounded-full border border-amber-200 bg-white text-gray-700 font-bold" aria-label="Next paragraph">⏭</button>
-              <Dropdown size="sm" className="w-20" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
+              <Dropdown size="sm" className="w-[6.5rem]" value={prefs.style} options={STYLE_OPTIONS} onChange={(v) => setPref('style', v)} />
+              <Dropdown size="sm" className="w-16" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
               <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
             </div>
           )}
