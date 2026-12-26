@@ -11,7 +11,16 @@ const TABS = [
   { value: 'book', label: 'Books' },
   { value: 'story', label: 'Short stories' },
 ]
-const err = (e, fallback) => e?.response?.data?.detail || fallback
+// The server's reason, else what went wrong on the way (so it can be fixed)
+const err = (e, fallback) => {
+  const d = e?.response?.data?.detail
+  if (d) return typeof d === 'string' ? d : fallback
+  const st = e?.response?.status
+  if (st === 413) return `${fallback} It's too big to upload.`
+  if (st) return `${fallback} (the server said ${st})`
+  if (e?.code === 'ECONNABORTED') return `${fallback} It took too long - try again on a better connection.`
+  return `${fallback} (${e?.message || 'no connection'})`
+}
 
 // Reading ~230 words a minute; a narrator at normal speed ~160.
 const mins = (words, wpm) => {

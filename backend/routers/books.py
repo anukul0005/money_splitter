@@ -294,17 +294,26 @@ async def import_book(file: UploadFile = File(...), title: str = Form(""), autho
     name = (file.filename or "").lower()
     stem = re.sub(r"[_\-]+", " ", (file.filename or "Untitled").rsplit(".", 1)[0]).strip()
     meta_title = meta_author = None
-    if name.endswith(".epub") or raw[:2] == b"PK":
-        body, chapters, meta_title, meta_author = _from_epub(raw)
-        source = "epub"
-    elif name.endswith(".pdf") or raw[:5] == b"%PDF-":
-        body, chapters, meta_title, meta_author = _from_pdf(raw)
-        source = "pdf"
-    elif raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" not in raw[:4000]:
-        body, chapters = _from_text(_decode(raw))
-        source = "txt"
-    else:
+    if not raw:
+        raise HTTPException(400, "That file is empty - if it's in iCloud, download it to the phone first.")
+    kind_of = "epub" if (name.endswith(".epub") or raw[:2] == b"PK") else "pdf" if (name.endswith(".pdf") or raw[:5] == b"%PDF-") \
+        else "txt" if (raw[:2] in (b"\xff\xfe", b"\xfe\xff") or b"\x00" not in raw[:4000]) else None
+    if not kind_of:
         raise HTTPException(400, "Import a .txt, .epub or .pdf file.")
+    try:
+        if kind_of == "epub":
+            body, chapters, meta_title, meta_author = _from_epub(raw)
+        elif kind_of == "pdf":
+            body, chapters, meta_title, meta_author = _from_pdf(raw)
+        else:
+            body, chapters = _from_text(_decode(raw))
+    except HTTPException:
+        raise
+    except Exception as e:     # a file the reader can't make sense of - say so, rather than a bare error
+        import logging
+        logging.getLogger(__name__).exception("import failed: %s", file.filename)
+        raise HTTPException(400, f"That {kind_of} couldn't be read ({type(e).__name__}: {str(e)[:120]}).")
+    source = kind_of
     return _save(db, me, title.strip() or meta_title or stem, author.strip() or meta_author,
                  kind, source, body, chapters)
 
