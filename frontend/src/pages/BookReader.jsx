@@ -133,10 +133,17 @@ const silentUrl = () => {
 
 // The app's voice clips, kept while the app is open: "voice|text" -> blob URL
 const clips = new Map()
+// blob URL -> why another voice read it (a cloud voice past its free allowance)
+const standIns = new Map()
 const clip = (voice, text) => {
   const key = `${voice}|${text}`
   if (!clips.has(key)) {
-    const pr = speakText(voice, text).then((r) => URL.createObjectURL(r.data)).catch(async (e) => {
+    const pr = speakText(voice, text).then((r) => {
+      const url = URL.createObjectURL(r.data)
+      const used = r.headers?.['x-voice-used']
+      if (used && used !== voice) standIns.set(url, r.headers['x-voice-why'] || 'its free allowance is used up')
+      return url
+    }).catch(async (e) => {
       clips.delete(key)
       let detail = ''
       try { detail = JSON.parse(await e.response.data.text()).detail } catch { /* not JSON */ }
@@ -276,11 +283,15 @@ export default function BookReader() {
   const vk = bookLang === 'hi' ? 'voiceHi' : 'voice'
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
   const best = ranked[0]
-  const appList = useMemo(() => (appVoices || []).filter((v) => (v.lang || 'en') === bookLang), [appVoices, bookLang])
-  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList[0]?.id
+  const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
+  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList[0]?.id
   const hasApp = !!appList.length
   const voiceOptions = useMemo(() => {
-    const app = appList.map((v) => ({ value: `app:${v.id}`, label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.accent}` }))
+    const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`)
+    const app = appList.map((v) => ({
+      value: `app:${v.id}`,
+      label: `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.provider && v.provider !== 'Settle' ? `${v.bucket || v.provider}${v.left != null ? ` (${k(v.left)} free)` : ''}` : v.accent}`,
+    }))
     const dflt = appList.find((v) => v.id === appDflt)
     return [
       { value: '', label: dflt ? `Best: ${dflt.label}` : best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
@@ -383,6 +394,7 @@ export default function BookReader() {
       clip(eng.app, say).then((url) => {
         if (t !== token.current) return
         clearTimers(); setPreparing('')
+        if (standIns.has(url)) setAppNote(`This voice isn't available (${standIns.get(url)}) - the app's own voice is reading for now.`)
         au.src = url
         au.preservesPitch = true
         au.playbackRate = rate

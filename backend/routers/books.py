@@ -346,14 +346,18 @@ def speak(payload: SpeakIn, me: User = Depends(current_user)):
     if len(text) > 600:
         raise HTTPException(400, "Send at most a few sentences at a time")
     try:
-        path = tts.speak(payload.voice, text)
-    except ValueError:
+        path, used = tts.speak_any(payload.voice, text)
+    except (ValueError, KeyError):
         raise HTTPException(400, "No such voice")
     except tts.Unavailable as e:
         raise HTTPException(503, f"The narrator voice isn't available - {e}.")
     media = "audio/mpeg" if path.endswith(".mp3") else "audio/wav"
+    headers = {"Cache-Control": "private, max-age=604800", "X-Voice-Used": used}
+    if used != payload.voice:
+        # A cloud voice past its free allowance (or failing): say why, ASCII only
+        headers["X-Voice-Why"] = (tts.state.get("cloud_error") or "").encode("ascii", "replace").decode()[:200]
     with open(path, "rb") as f:
-        return Response(f.read(), media_type=media, headers={"Cache-Control": "private, max-age=604800"})
+        return Response(f.read(), media_type=media, headers=headers)
 
 
 class PrepareIn(BaseModel):
