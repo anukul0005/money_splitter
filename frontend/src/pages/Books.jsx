@@ -121,19 +121,44 @@ function Paste({ onDone, onCancel }) {
   )
 }
 
-// A classic's teaser, full screen over the page; tap outside or ✕ to close
-function Trailer({ slug, title, onClose }) {
+// A classic's teaser: it takes the whole app, and the phone's full screen
+// where the browser allows it; at the end, read the book or watch again.
+function Trailer({ slug, title, onClose, onRead }) {
+  const box = useRef(null)
+  const vid = useRef(null)
+  const [ended, setEnded] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const close = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    onClose()
+  }
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose() }
+    box.current?.requestFullscreen?.().catch(() => {})
+    vid.current?.play().catch(() => setBlocked(true))
+    const k = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose() }
     window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev }
+  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+  const again = () => { setEnded(false); vid.current.currentTime = 0; vid.current.play().catch(() => setBlocked(true)) }
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="relative w-full max-w-[22rem]" onClick={(e) => e.stopPropagation()}>
-        <video src={classicTrailerUrl(slug)} autoPlay controls playsInline className="w-full rounded-lg bg-black aspect-[9/16]" aria-label={`${title} - trailer`} />
-        <button onClick={onClose} className="absolute -top-3 -right-3 w-8 h-8 rounded-full bg-white text-gray-700 font-bold shadow" aria-label="Close">✕</button>
-      </div>
+    <div ref={box} className="fixed inset-0 z-[60] bg-black flex items-center justify-center" style={{ height: '100dvh' }}>
+      <video ref={vid} src={classicTrailerUrl(slug)} playsInline controls={!ended} preload="auto"
+        onPlay={() => setBlocked(false)} onEnded={() => setEnded(true)}
+        className="w-full h-full object-contain bg-black" aria-label={`${title} - trailer`} />
+      <button onClick={close} aria-label="Close"
+        className="absolute right-3 w-10 h-10 rounded-full bg-black/60 text-white text-lg font-bold border border-white/30"
+        style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>✕</button>
+      {blocked && !ended && (
+        <button onClick={again} className="absolute inset-0 m-auto w-20 h-20 rounded-full bg-white/90 text-3xl text-gray-900" aria-label="Play">▶</button>
+      )}
+      {ended && (
+        <div className="absolute inset-x-0 bottom-0 p-6 pb-10 flex flex-col items-center gap-3 bg-gradient-to-t from-black via-black/80 to-transparent">
+          {onRead && <button onClick={() => { close(); onRead() }} className="btn-primary px-8 py-3 text-base">Read {title} ›</button>}
+          <button onClick={again} className="text-sm font-bold text-white/80">↻ Watch again</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -192,7 +217,7 @@ function Row({ b, nav, onChange, onGone }) {
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>
       )}
-      {trailer && <Trailer slug={b.trailer} title={b.title} onClose={() => setTrailer(false)} />}
+      {trailer && <Trailer slug={b.trailer} title={b.title} onClose={() => setTrailer(false)} onRead={() => nav(`/books/${b.id}`)} />}
       {edit && (
         <div className="mt-3 pt-3 border-t border-amber-100 space-y-2">
           <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" autoComplete="off" />
@@ -316,7 +341,7 @@ export default function Books() {
                     <span className="block text-[11px] text-gray-500 mt-1 leading-snug">{c.blurb}</span>
                     {c.trailer && (
                       <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerOf(c) }}
-                        className="mt-1.5 text-[11px] font-bold text-brand-600 border border-brand-200 rounded-full px-2.5 py-0.5">▶ Watch the trailer</button>
+                        className="mt-1.5 text-[11px] font-bold text-brand-600 border border-brand-200 rounded-full px-2.5 py-0.5">▶ Watch the trailer · 42 s</button>
                     )}
                   </span>
                   <span className="text-xs font-bold text-brand-600 shrink-0 self-center">Read ›</span>
@@ -325,7 +350,7 @@ export default function Books() {
             </div>
           </div>
         )}
-        {trailerOf && <Trailer slug={trailerOf.slug} title={trailerOf.title} onClose={() => setTrailerOf(null)} />}
+        {trailerOf && <Trailer slug={trailerOf.slug} title={trailerOf.title} onClose={() => setTrailerOf(null)} onRead={() => openClassic(trailerOf)} />}
         {shown.map((b) => (
           <Row key={b.id} b={b} nav={nav}
             onChange={(n) => setRows((r) => r.map((x) => (x.id === n.id ? n : x)))}
