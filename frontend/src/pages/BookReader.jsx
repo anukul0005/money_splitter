@@ -633,6 +633,16 @@ export default function BookReader() {
       if (last) setPrep(last)
     } catch { setAppNote('Could not ask the server to prepare the audio.') }
   }
+  // Playing in a laptop voice hands the laptop the rest of the book too, once:
+  // it carries on making it in the background whenever it's on, and what's
+  // made is kept on the server, so it plays on any device.
+  const autoQueued = useRef('')
+  useEffect(() => {
+    const k = book && onLaptop ? `${book.id}|${appNow}` : ''
+    if (!k || !playing || autoQueued.current === k) return   // sentences it already has are skipped
+    autoQueued.current = k
+    prepareBook()
+  })
 
   if (error) return <div className="px-5 pt-10"><button onClick={() => nav('/books')} className="text-xs font-bold text-gray-400 mb-2">← Books</button><p className="text-sm text-red-600">{error}</p></div>
   if (!book || !pages.length) return <p className="text-xs text-gray-400 text-center py-16">Opening…</p>
