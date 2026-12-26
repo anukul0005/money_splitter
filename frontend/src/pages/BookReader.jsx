@@ -43,12 +43,24 @@ const WARM = ['ava', 'emma', 'andrew', 'brian', 'jenny', 'aria', 'sonia', 'libby
 // only in its voiceURI (com.apple.voice.premium.en-US.Ava), so look at both.
 const vid = (v) => `${v.name} ${v.voiceURI || ''}`.toLowerCase()
 const isNatural = (v) => /natural|neural|premium|enhanced|wavenet|studio|journey/.test(vid(v))
+// Google's own voices (Android's, Chrome's) are kept too, marked with Google's G.
+const isGoogle = (v) => /google/.test(vid(v))
+const GoogleG = () => (
+  <svg className="inline-block w-3.5 h-3.5 align-[-2px] shrink-0" viewBox="0 0 48 48" aria-label="Google">
+    <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z" />
+    <path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z" />
+    <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z" />
+  </svg>
+)
+const withG = (google, text) => (google ? { label: <span className="inline-flex items-center gap-1.5"><GoogleG />{text}</span>, text } : { label: text })
 const voiceScore = (v, lang = 'en') => {
   const n = vid(v)
   let s = 0
   if (/natural|neural|wavenet|studio|journey/.test(n)) s += 100
   else if (/premium/.test(n)) s += 90
   else if (/enhanced/.test(n)) s += 70
+  else if (/google/.test(n)) s += 50
   const w = WARM.findIndex((x) => new RegExp(`\\b${x}\\b`).test(n))
   if (w >= 0) s += 40 - w
   if ((v.lang || '').toLowerCase().startsWith(lang)) s += lang === 'en' ? 30 : 200   // a Hindi book wants a Hindi voice above all
@@ -281,9 +293,9 @@ export default function BookReader() {
   }, [book])
   const vk = bookLang === 'hi' ? 'voiceHi' : 'voice'
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
-  // Only natural (neural) device voices are ever used - the robotic ones are
-  // never offered and never read, not even as a fallback.
-  const shown = useMemo(() => ranked.filter(isNatural), [ranked])
+  // Only natural (neural) device voices and Google's are ever used - the
+  // robotic ones are never offered and never read, not even as a fallback.
+  const shown = useMemo(() => ranked.filter((v) => isNatural(v) || isGoogle(v)), [ranked])
   const best = shown[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
   const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
@@ -292,14 +304,14 @@ export default function BookReader() {
     const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`)
     const app = appList.map((v) => ({
       value: `app:${v.id}`,
-      label: v.provider === 'Laptop' ? `💻 ${v.label} · your laptop${v.up ? '' : ' (off)'}`
-        : `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.provider && v.provider !== 'Settle' ? `${v.bucket || v.provider}${v.left != null ? ` (${k(v.left)} free)` : ''}` : v.accent}`,
+      ...withG(v.provider === 'Google', v.provider === 'Laptop' ? `💻 ${v.label} · your laptop${v.up ? '' : ' (off)'}`
+        : `${v.gender === 'female' ? '♀' : '♂'} ${v.label} · ${v.provider && v.provider !== 'Settle' ? `${v.bucket || v.provider}${v.left != null ? ` (${k(v.left)} free)` : ''}` : v.accent}`),
     }))
     const dflt = appList.find((v) => v.id === appDflt)
     return [
-      { value: '', label: dflt ? `Best: ${dflt.label}` : best ? `Best: ${voiceLabel(best).replace('✦ ', '')}` : 'Best voice' },
+      { value: '', ...(dflt ? withG(dflt.provider === 'Google', `Best: ${dflt.label}`) : best ? withG(isGoogle(best), `Best: ${voiceLabel(best).replace('✦ ', '')}`) : { label: 'Best voice' }) },
       ...app,
-      ...shown.map((v) => ({ value: v.voiceURI, label: `${app.length ? 'Device · ' : ''}${voiceLabel(v)}` })),
+      ...shown.map((v) => ({ value: v.voiceURI, ...withG(isGoogle(v), `${app.length ? 'Device · ' : ''}${voiceLabel(v)}`) })),
     ]
   }, [appList, appDflt, shown, best])
   // Which voice reads: the app's (its id) or the device's (a SpeechSynthesisVoice)
@@ -572,10 +584,10 @@ export default function BookReader() {
     if (!book) return null
     if (appNow) {
       const v = appList.find((x) => x.id === appNow)
-      return v ? { icon: v.provider === 'Laptop' ? '💻' : '🔊', name: v.label } : null
+      return v ? { icon: v.provider === 'Laptop' ? '💻' : v.provider === 'Google' ? <GoogleG /> : '🔊', name: v.label } : null
     }
     const d = engineOf(prefs[vk]).device
-    return d ? { icon: '🔊', name: voiceLabel(d).replace('✦ ', '').replace(/ \([^)]*\)$/, '') } : null
+    return d ? { icon: isGoogle(d) ? <GoogleG /> : '🔊', name: voiceLabel(d).replace('✦ ', '').replace(/ \([^)]*\)$/, '') } : null
   }, [book, appNow, appList, engineOf, prefs, vk])
   useEffect(() => {
     if (!book || !appNow) { setPrep(null); return }
@@ -664,7 +676,7 @@ export default function BookReader() {
               }} />}
             {narrating && speaker && (
               <span className={`text-xs truncate min-w-0 ${T.muted}`} title={`Read by ${speaker.name}`}>
-                <span aria-hidden>{speaker.icon}</span> {speaker.name}
+                <span aria-hidden className="inline-flex align-middle">{speaker.icon}</span> {speaker.name}
               </span>
             )}
           </div>

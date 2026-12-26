@@ -11,7 +11,7 @@ const MENU_W = 160       // px - a compact menu's min-w-[10rem]
  * controlled <select> would use; values compare as strings, so a number
  * and its string form are the same option.
  *
- *   options      [{ value, label }]
+ *   options      [{ value, label, text? }]  (label may be a node; text is then what search matches)
  *   placeholder  shown when no option matches `value`
  *   disabled     greys the trigger out and won't open
  *   size         'sm' for a compact trigger (filters, toolbars)
@@ -41,7 +41,7 @@ export default function Dropdown({
   const current = options.find((o) => String(o.value) === String(value ?? ''))
   const searchable = options.length > SEARCH_FROM
   const q = query.trim().toLowerCase()
-  const shown = q ? options.filter((o) => String(o.label).toLowerCase().includes(q)) : options
+  const shown = q ? options.filter((o) => String(o.text ?? o.label).toLowerCase().includes(q)) : options
 
   // tone 'dark': a trigger for a dark surface (the book reader's night mode)
   const trigger = size === 'sm'
