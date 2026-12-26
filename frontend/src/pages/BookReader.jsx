@@ -35,11 +35,14 @@ const tts = typeof window !== 'undefined' ? window.speechSynthesis : null
 // "Neural", "Premium", "Enhanced") ahead of the old robotic ones, and among
 // those the warm storytelling voices by name. No choice made = the best one.
 const WARM = ['ava', 'emma', 'andrew', 'brian', 'jenny', 'aria', 'sonia', 'libby', 'neerja', 'prabhat',
-  'natasha', 'william', 'guy', 'ryan', 'samantha', 'daniel', 'serena', 'arthur', 'moira', 'karen']
+  'zoe', 'evan', 'nathan', 'noelle', 'joelle', 'natasha', 'william', 'guy', 'ryan', 'samantha', 'daniel', 'serena', 'arthur', 'moira', 'karen']
 const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|espeak)\b/
-const isNatural = (v) => /natural|neural|premium|enhanced|wavenet|studio|journey/i.test(v.name)
+// iPhone names a downloaded Premium/Enhanced voice just "Ava" - the kind is
+// only in its voiceURI (com.apple.voice.premium.en-US.Ava), so look at both.
+const vid = (v) => `${v.name} ${v.voiceURI || ''}`.toLowerCase()
+const isNatural = (v) => /natural|neural|premium|enhanced|wavenet|studio|journey/.test(vid(v))
 const voiceScore = (v) => {
-  const n = v.name.toLowerCase()
+  const n = vid(v)
   let s = 0
   if (/natural|neural|wavenet|studio|journey/.test(n)) s += 100
   else if (/premium/.test(n)) s += 90
@@ -51,7 +54,11 @@ const voiceScore = (v) => {
   if ((v.lang || '').toLowerCase().startsWith('en')) s += 30
   return s
 }
-const voiceLabel = (v) => `${isNatural(v) ? '✦ ' : ''}${v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '').replace(/ - [^-]+$/, '')} (${v.lang})`
+const voiceLabel = (v) => {
+  const name = v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '').replace(/ - [^-]+$/, '')
+  const kind = /premium|enhanced/i.test(v.name) ? '' : /premium/.test(vid(v)) ? ' Premium' : /enhanced/.test(vid(v)) ? ' Enhanced' : ''
+  return `${isNatural(v) ? '✦ ' : ''}${name}${kind} (${v.lang})`
+}
 
 const loadPrefs = () => {
   try { return { narrator: true, highlight: true, rate: 1, voice: '', size: 1, style: 'storyteller', ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } }
