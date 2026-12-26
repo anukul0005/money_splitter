@@ -356,6 +356,34 @@ def speak(payload: SpeakIn, me: User = Depends(current_user)):
         return Response(f.read(), media_type=media, headers={"Cache-Control": "private, max-age=604800"})
 
 
+class PrepareIn(BaseModel):
+    voice: str
+    texts: list[str]
+    mode: str = "ahead"          # ahead: about to be heard, first in line; book: the rest, in advance
+
+
+@router.post("/{book_id}/prepare")
+def prepare_audio(book_id: int, payload: PrepareIn, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """Have the server make these sentences of the book now, before they're
+    played (tts.prepare) - the reader sends them as it will ask for them."""
+    import tts
+    _mine(db, book_id, me)
+    if len(payload.texts) > 1000 or any(len(t) > 600 for t in payload.texts):
+        raise HTTPException(400, "Send at most 1000 sentences at a time")
+    try:
+        return tts.prepare((me.id, book_id, payload.voice), payload.voice, payload.texts,
+                           "book" if payload.mode == "book" else "ahead")
+    except ValueError:
+        raise HTTPException(400, "No such voice")
+
+
+@router.get("/{book_id}/prepare")
+def prepare_progress(book_id: int, voice: str, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    import tts
+    _mine(db, book_id, me)
+    return tts.progress((me.id, book_id, voice))
+
+
 # Famous stories old enough to be free to everyone, kept with the app
 # (backend/classics/): listed in every library, and copied into one when
 # its owner first opens it.

@@ -590,3 +590,5 @@ export const addClassic   = (slug)      => api.post(`/books/classics/${slug}`)
 // The app's own narrator voices (backend/tts.py): one sentence -> MP3
 export const listVoices  = ()            => api.get('/books/voices')
 export const speakText   = (voice, text) => api.post('/books/tts', { voice, text }, { responseType: 'blob', timeout: 900000 })
+export const prepareAudio = (id, voice, texts, mode) => api.post(`/books/${id}/prepare`, { voice, texts, mode })
+export const prepareProgress = (id, voice) => api.get(`/books/${id}/prepare`, { params: { voice } })

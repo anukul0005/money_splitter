@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { editBook, getBook, listVoices, speakText } from '../api'
+import { editBook, getBook, listVoices, prepareAudio, prepareProgress, speakText } from '../api'
 import Dropdown from '../components/Dropdown'
 
 /*
@@ -93,7 +93,7 @@ const wordAt = (ws, off) => {
 // sentence end - so the narrator can rest there for as long as the style
 // says (browsers ignore pause markup). "Mr." and the like don't end anything;
 // nor does a comma inside a number ("1,000").
-const MARK = /([,])["'”’)\]]*(?=\s)|([;:—–]|\.\.\.|…)["'”’)\]]*|([.!?])["'”’)\]]*(?=\s|$)/g
+const MARK = /([,])["'”’)\]]*(?=\s)|([;:—–]|\.\.\.|…)["'”’)\]]*|([.!?।॥])["'”’)\]]*(?=\s|$)/g
 const ABBR = /\b(mr|mrs|ms|dr|st|jr|sr|vs|no|mt|prof|capt|col|gen|lt|sgt|rev|etc|e\.g|i\.e)$/i
 // `whole`: sentences only - the app's voices keep a sentence's own rhythm
 // through its commas, and rest only between sentences.
@@ -187,6 +187,9 @@ export default function BookReader() {
   const [appDefault, setAppDefault] = useState('')
   const [appNote, setAppNote] = useState('')
   const [preparing, setPreparing] = useState('')
+  const [prep, setPrep] = useState(null)               // the server making this book's audio ahead
+  const [appSpeed, setAppSpeed] = useState(null)
+  const aheadN = useRef(0)
   const appDown = useRef(false)
   const audioRef = useRef(null)
   const pieceStart = useRef(null)
@@ -261,7 +264,7 @@ export default function BookReader() {
     return () => tts.removeEventListener?.('voiceschanged', load)
   }, [])
   useEffect(() => {
-    listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || '') })
+    listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || ''); setAppSpeed(r.data.speed) })
       .catch(() => setAppVoices([]))
   }, [])
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name)), [voices])
@@ -284,6 +287,23 @@ export default function BookReader() {
     }
     return { device: voices.find((x) => x.voiceURI === pv) || best }
   }, [hasApp, appDefault, voices, best])
+
+  // The sentences the app's voice will be given, in order, from character
+  // `at` of paragraph p - the same pieces speakFrom asks for, so what's made
+  // ahead is what gets played.
+  const sentencesFrom = useCallback((p, at, limit) => {
+    const out = []
+    let pp = p, pos = at
+    while (pp < paras.length && out.length < limit) {
+      const xs = wordsOf(pp)
+      const nx = xs.findIndex((x) => x.s >= pos)
+      if (nx === -1) { pp++; pos = 0; continue }
+      const f = xs[nx].s, e = pieceEnd(paras[pp].text, f, true).end
+      out.push(paras[pp].text.slice(f, e).trim())
+      pos = e
+    }
+    return out
+  }, [paras, wordsOf])
 
   const posOf = useCallback(({ p, w }) => (paras[p] ? paras[p].start + (wordsOf(p)[w]?.s || 0) : 0), [paras, wordsOf])
   const save = useCallback((c) => {
@@ -372,14 +392,11 @@ export default function BookReader() {
         if (tts) speakFrom(p, w)
         else stop()
       })
-      let q = { p, end }
-      for (let k = 0; k < 2 && q; k++) {
-        let pp = q.p, xs = wordsOf(pp), nx = xs.findIndex((x) => x.s >= q.end)
-        while (nx === -1 && ++pp < paras.length) { xs = wordsOf(pp); nx = xs.length ? 0 : -1 }
-        if (nx === -1) break
-        const f = xs[nx].s, e2 = pieceEnd(paras[pp].text, f, true).end
-        clip(eng.app, paras[pp].text.slice(f, e2).trim()).catch(() => {})
-        q = { p: pp, end: e2 }
+      sentencesFrom(p, end, 2).forEach((x) => clip(eng.app, x).catch(() => {}))
+      // And have the server keep making the next few minutes, behind these
+      if (aheadN.current++ % 15 === 0 && book) {
+        prepareAudio(book.id, eng.app, sentencesFrom(p, end, 40), 'ahead')
+          .then((r) => { setPrep(r.data); if (r.data.speed) setAppSpeed(r.data.speed) }).catch(() => {})
       }
       return
     }
@@ -421,7 +438,7 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, engineOf, heads, save, stop])
+  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book])
 
   const play = () => {
     const eng = engineOf(prefsRef.current.voice)
@@ -503,6 +520,31 @@ export default function BookReader() {
     const p = Math.max(0, Math.min(paras.length - 1, curRef.current.p + d))
     if (playing) speakFrom(p, 0)
     else { setCur({ p, w: 0 }); setPage(pageOf(p)) }
+  }
+
+  // How far the server has got making this book's audio ahead, while it's at it.
+  const appNow = book ? engineOf(prefs.voice).app : null
+  useEffect(() => {
+    if (!book || !appNow) { setPrep(null); return }
+    let live = true, timer
+    const check = () => prepareProgress(book.id, appNow).then((r) => {
+      if (!live) return
+      setPrep(r.data)
+      if (r.data.speed) setAppSpeed(r.data.speed)
+      if (r.data.waiting > 0) timer = setTimeout(check, 4000)
+    }).catch(() => {})
+    check()
+    return () => { live = false; clearTimeout(timer) }
+  }, [book, appNow, prep?.book && prep?.waiting > 0])
+  const prepareBook = async () => {
+    if (!book || !appNow) return
+    const c = curRef.current
+    const texts = sentencesFrom(c.p, wordsOf(c.p)[c.w]?.s || 0, 100000)
+    try {
+      let last = null
+      for (let i = 0; i < texts.length; i += 1000) last = (await prepareAudio(book.id, appNow, texts.slice(i, i + 1000), 'book')).data
+      if (last) setPrep(last)
+    } catch { setAppNote('Could not ask the server to prepare the audio.') }
   }
 
   if (error) return <div className="px-5 pt-10"><button onClick={() => nav('/books')} className="text-xs font-bold text-gray-400 mb-2">← Books</button><p className="text-sm text-red-600">{error}</p></div>
@@ -590,6 +632,21 @@ export default function BookReader() {
               <Dropdown size="sm" className="w-[6.5rem]" value={prefs.style} options={STYLE_OPTIONS} onChange={(v) => setPref('style', v)} />
               <Dropdown size="sm" className="w-16" value={prefs.rate} options={RATES} onChange={(v) => setPref('rate', Number(v))} />
               <Dropdown size="sm" className="flex-1 min-w-0" value={prefs.voice} options={voiceOptions} onChange={(v) => setPref('voice', v)} />
+            </div>
+          )}
+          {canSpeak && appNow && (
+            <div className="max-w-2xl flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-2 text-[10px] text-gray-500">
+              {prep?.book && prep.total > 0 ? (
+                <span className="font-semibold">
+                  {prep.done >= prep.total ? '✓ Audio ready for the rest of the book' : `Preparing audio: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)`}
+                </span>
+              ) : (
+                <button onClick={prepareBook} className="font-bold text-brand-600">⬇ Prepare audio for the rest of the book</button>
+              )}
+              {appSpeed && (
+                <span>· server voice {appSpeed}× real time{appSpeed < 1 ? ' - slower than listening, so prepare ahead for no gaps' : ''}</span>
+              )}
+              {prep?.error && <span className="text-red-500">· {prep.error}</span>}
             </div>
           )}
           {preparing && <p className="text-[11px] text-brand-600 font-semibold mt-1 max-w-2xl">{preparing}</p>}

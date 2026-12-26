@@ -16,6 +16,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import deque
 
 DATA = os.environ.get("TTS_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "tts")
 CACHE = os.path.join(DATA, "audio")
@@ -26,7 +27,7 @@ _VENV = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PYTHON = os.environ.get("TTS_PYTHON") or (_VENV if os.path.exists(_VENV) else sys.executable)
 MODEL = os.environ.get("TTS_MODEL_FILE", "kokoro-v1.0.onnx")
 SPEED = 0.95            # made a touch slow; the reader's speed is the player's playback rate
-IDLE = 600
+IDLE = 1800            # keep the model loaded through a short break
 CACHE_MB = int(os.environ.get("TTS_CACHE_MB", "2000"))
 NEED_MB = 600           # free memory (RAM + swap) wanted before loading the model
 
@@ -176,9 +177,12 @@ def _prune() -> None:
             pass
 
 
-def speak(voice: str, text: str) -> str:
+_fg = 0                 # listeners waiting on a sentence now - the queue below steps aside
+
+
+def speak(voice: str, text: str, background: bool = False) -> str:
     """The MP3 file of `text` in `voice` - from the cache, or made now."""
-    global _last, _n
+    global _last, _n, _fg
     if voice not in VOICES:
         raise ValueError("unknown voice")
     text = " ".join(text.split())
@@ -186,6 +190,17 @@ def speak(voice: str, text: str) -> str:
     if os.path.exists(path):
         os.utime(path)
         return path
+    if not background:
+        _fg += 1
+    try:
+        return _make(voice, text, path)
+    finally:
+        if not background:
+            _fg -= 1
+
+
+def _make(voice: str, text: str, path: str) -> str:
+    global _last, _n
     with _lock:
         _last = time.time()
         if os.path.exists(path):
@@ -219,3 +234,95 @@ def speak(voice: str, text: str) -> str:
         if state["made"] % 200 == 0:
             threading.Thread(target=_prune, daemon=True).start()
     return path
+
+
+# ------------------------------------------------------------ making ahead
+# Sentences made before anyone reaches them, one at a time behind whoever is
+# listening now: what the reader is about to play (the next few minutes -
+# "ahead", first in line) and whole books asked for in advance ("book").
+# One job per (owner, book, voice); a sentence already made just counts.
+
+_jobs: dict = {}
+_order: deque = deque()
+_cv = threading.Condition()
+MAX_JOB = 30000
+
+
+def prepare(key: tuple, voice: str, texts: list[str], mode: str) -> dict:
+    if voice not in VOICES:
+        raise ValueError("unknown voice")
+    clean = [" ".join(t.split()) for t in texts if t and t.strip()]
+    with _cv:
+        job = _jobs.get(key)
+        if not job:
+            job = _jobs[key] = {"voice": voice, "todo": deque(), "seen": set(), "total": 0, "done": 0,
+                                "failed": 0, "error": None, "book": False, "at": time.time()}
+        job["at"] = time.time()
+        if mode == "book":
+            job["book"] = True
+        new = []
+        for t in clean:
+            if t in job["seen"] or len(job["seen"]) >= MAX_JOB:
+                continue
+            job["seen"].add(t)
+            job["total"] += 1
+            if os.path.exists(_path(voice, t)):
+                job["done"] += 1
+            else:
+                new.append(t)
+        if mode == "ahead":
+            job["todo"].extendleft(reversed(new))      # what's about to be heard goes first
+            if key in _order:
+                _order.remove(key)
+            _order.appendleft(key)
+        else:
+            job["todo"].extend(new)
+            if key not in _order:
+                _order.append(key)
+        _cv.notify()
+        return progress(key)
+
+
+def progress(key: tuple) -> dict:
+    job = _jobs.get(key)
+    out = {"status": state["status"], "speed": state["speed"]}
+    if job:
+        out.update(total=job["total"], done=job["done"], failed=job["failed"], waiting=len(job["todo"]),
+                   error=job["error"], book=job["book"])
+    return out
+
+
+def _next():
+    with _cv:
+        while True:
+            for key in list(_order):
+                job = _jobs.get(key)
+                if job and job["todo"]:
+                    return key, job, job["todo"].popleft()
+                _order.remove(key)
+            # Finished jobs are kept an hour, for their progress, then dropped
+            for key, job in list(_jobs.items()):
+                if not job["todo"] and time.time() - job["at"] > 3600:
+                    _jobs.pop(key, None)
+            _cv.wait(60)
+
+
+def _ahead_loop() -> None:
+    while True:
+        key, job, text = _next()
+        while _fg:                      # someone is waiting on a sentence now
+            time.sleep(0.05)
+        try:
+            speak(job["voice"], text, background=True)
+            job["done"] += 1
+            job["error"] = None
+        except Unavailable as e:
+            job["failed"] += 1
+            job["error"] = str(e)
+            time.sleep(20)              # short of memory or not installed: don't spin
+        except Exception as e:          # one bad sentence mustn't end the queue
+            job["failed"] += 1
+            job["error"] = f"{type(e).__name__}"
+
+
+threading.Thread(target=_ahead_loop, daemon=True).start()
