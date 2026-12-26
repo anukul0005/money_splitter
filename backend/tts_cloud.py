@@ -1,5 +1,5 @@
 """Narrator voices from cloud services, each kept inside its free allowance
-(tts.py uses these beside its own Kokoro voices).
+(tts.py - the server runs no voice model of its own).
 
 A service's voices are offered only when its key is set in the environment:
 
@@ -15,7 +15,7 @@ Every character sent is counted per allowance ("bucket") and stops at about
 90% of what the service gives free each month, so it never bills. Only
 services with a free allowance every month are here - not one-off sign-up
 credits. Past that (or if a service fails) the
-sentence is read by one of the app's own voices instead (tts.py)."""
+sentence is read by another voice with allowance left, else the device's own (tts.py)."""
 from __future__ import annotations
 
 import base64

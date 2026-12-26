@@ -7,8 +7,8 @@ import Dropdown from '../components/Dropdown'
  * Reads a book (routers/books.py) a page at a time and, with the narrator on,
  * reads it aloud, lighting up each word as it is spoken.
  *
- * Two kinds of voice. The app's own (backend/tts.py - natural neural voices
- * made on the server): a whole sentence at a time, as audio, the next two
+ * Two kinds of voice. The app's (backend/tts.py - cloud voices, and ones made
+ * on the owner's laptop): a whole sentence at a time, as audio, the next two
  * fetched while one plays; the light moves through the sentence with the
  * audio. Or the device's (speechSynthesis), as below.
  *
@@ -284,7 +284,7 @@ export default function BookReader() {
   const ranked = useMemo(() => [...voices].sort((a, b) => voiceScore(b, bookLang) - voiceScore(a, bookLang) || a.name.localeCompare(b.name)), [voices, bookLang])
   const best = ranked[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
-  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id || appList[0]?.id
+  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
   const hasApp = !!appList.length
   const voiceOptions = useMemo(() => {
     const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`)
@@ -304,7 +304,7 @@ export default function BookReader() {
   const engineOf = useCallback((pv = '') => {
     if (hasApp && !appDown.current) {
       if (pv.startsWith('app:') && appList.some((v) => `app:${v.id}` === pv)) return { app: pv.slice(4) }
-      if (!pv || pv.startsWith('app:')) return { app: appDflt }
+      if ((!pv || pv.startsWith('app:')) && appDflt) return { app: appDflt }
     }
     return { device: voices.find((x) => x.voiceURI === pv) || best }
   }, [hasApp, appList, appDflt, voices, best])
@@ -391,11 +391,11 @@ export default function BookReader() {
       const au = audio()
       au.pause()
       timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Getting the voice ready…') }, 500))
-      timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Getting the voice ready - the first time, the server fetches it, which can take a minute or two…') }, 8000))
+      timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Still getting the voice ready…') }, 8000))
       clip(eng.app, say).then((url) => {
         if (t !== token.current) return
         clearTimers(); setPreparing('')
-        if (standIns.has(url)) setAppNote(`This voice isn't available (${standIns.get(url)}) - the app's own voice is reading for now.`)
+        if (standIns.has(url)) setAppNote(`This voice isn't available (${standIns.get(url)}) - another voice is reading for now.`)
         au.src = url
         au.preservesPitch = true
         au.playbackRate = rate

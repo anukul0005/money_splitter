@@ -16,12 +16,11 @@ fi
 
 echo "== backend packages"
 "$APP/venv/bin/pip" install --quiet -r backend/requirements.txt
-# The narrator voices (backend/tts_worker.py) in a venv of their own, so
-# their packages can never change the API's. Optional: if they won't install
-# here the app still goes live, and the reader uses the device's voices.
-{ [ -x "$APP/tts-venv/bin/python" ] || python3 -m venv "$APP/tts-venv"; } \
-  && "$APP/tts-venv/bin/pip" install --quiet -r backend/requirements-tts.txt \
-  || echo "!! narrator voice packages didn't install - books fall back to the device's voices" >&2
+# The server no longer runs a narrator voice of its own (Kokoro): its venv
+# and model files go, to free the memory and disk they took.
+rm -rf "$APP/tts-venv"
+TTS_DATA=$(sed -n 's/^TTS_DIR=//p' /etc/settle/api.env 2>/dev/null | tail -1)
+rm -rf "${TTS_DATA:-$APP/backend/.cache/tts}/models" "${TTS_DATA:-$APP/backend/.cache/tts}/worker.log"
 
 echo "== frontend build"
 cd frontend

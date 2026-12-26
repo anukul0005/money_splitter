@@ -334,23 +334,26 @@ class SpeakIn(BaseModel):
 def list_voices(db: Session = Depends(get_db), me: User = Depends(current_user)):
     import tts
     from routers import laptop
-    return {"voices": tts.voices() + laptop.voices(db, me), "default": next(iter(tts.VOICES)),
+    return {"voices": tts.voices() + laptop.voices(db, me), "default": None,
             "status": tts.state["status"], "speed": tts.state["speed"]}
 
 
 def _laptop_speak(me: User, voice: str, text: str) -> Response:
     """A sentence in one of the owner's laptop voices - made there ahead
-    (routers/laptop.py); one it hasn't made yet is read by the app's own voice."""
+    (routers/laptop.py); one it hasn't made yet is read by a cloud voice, if
+    one is set up with some allowance left - else the reader uses the device's."""
     import tts
     from routers import laptop
     path = laptop.audio_path(me.id, voice[4:], text)
     headers = {"Cache-Control": "private, max-age=604800", "X-Voice-Used": voice}
     if not os.path.exists(path):
-        sub = "omega" if sum("\u0900" <= ch <= "\u097f" for ch in text) > len(text) * 0.3 else "warm"
+        sub = tts.stand_in(text)
+        if not sub:
+            raise HTTPException(503, "This part isn't made on your laptop yet.")
         try:
             path, sub = tts.speak_any(sub, text, who=me.id)
-        except tts.Unavailable as e:
-            raise HTTPException(503, f"The narrator voice isn't available - {e}.")
+        except tts.Unavailable:
+            raise HTTPException(503, "This part isn't made on your laptop yet.")
         headers = {"Cache-Control": "no-store", "X-Voice-Used": sub,
                    "X-Voice-Why": "this part isn't made on your laptop yet"}
     with open(path, "rb") as f:
@@ -367,7 +370,7 @@ def narrator_usage(me: User = Depends(current_user)):
 
 @router.post("/tts")
 def speak(payload: SpeakIn, me: User = Depends(current_user)):
-    """One sentence in one of the app's narrator voices, as MP3 (tts.py)."""
+    """One sentence in one of the cloud narrator voices, as MP3 (tts.py)."""
     import tts
     text = " ".join(payload.text.split())
     if not text:
