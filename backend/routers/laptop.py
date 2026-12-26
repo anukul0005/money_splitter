@@ -373,6 +373,24 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
     return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
 
 
+# Sentences someone is about to hear, made before the rest of the job: job id
+# -> their places in it. Kept in memory (the API runs as one worker); losing
+# it on a restart only means the laptop goes back to reading in order.
+_FIRST: dict[int, list[int]] = {}
+
+
+def add_first(db: Session, me: User, book: Book, voice: str, texts: list[str]) -> dict:
+    """These sentences are about to be played: add any the job hasn't got,
+    and have the laptop make them next, ahead of the rest."""
+    clean = [" ".join(t.split()) for t in texts if t and t.strip()][:50]
+    add_texts(db, me, book, voice, clean)
+    job = _job(db, me, book.id, voice)
+    if job:
+        at = {t: i for i, t in enumerate(json.loads(job.texts_json))}
+        _FIRST[job.id] = [at[t] for t in clean if t in at]
+    return progress(db, me, book.id, voice)
+
+
 @router.get("/work/{job_id}")
 def work(job_id: int, n: int = 8, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
     """The next sentences of a job that aren't made yet."""
@@ -386,9 +404,15 @@ def work(job_id: int, n: int = 8, x_laptop_token: str | None = Header(None), db:
     if job.status != "making":
         return {"status": job.status, "items": []}
     failed = set(json.loads(job.failed_json or "[]"))
-    items, i = [], job.cursor
-    while i < job.total and len(items) < max(1, min(n, 50)):
-        if i not in failed and not os.path.exists(audio_path(job.user_id, job.voice, texts[i])):
+    want = max(1, min(n, 50))
+    todo = lambda i: i not in failed and not os.path.exists(audio_path(job.user_id, job.voice, texts[i]))
+    # What's about to be heard first, then the rest in order
+    first = [i for i in _FIRST.get(job.id, []) if i < job.total and todo(i)]
+    _FIRST[job.id] = first
+    items = [{"i": i, "text": texts[i]} for i in first[:want]]
+    taken, i = {x["i"] for x in items}, job.cursor
+    while i < job.total and len(items) < want:
+        if i not in taken and todo(i):
             items.append({"i": i, "text": texts[i]})
         i += 1
     return {"status": job.status, "voice": job.voice, "items": items}

@@ -209,6 +209,7 @@ export default function BookReader() {
   const [appSpeed, setAppSpeed] = useState(null)
   const aheadN = useRef(0)
   const appDown = useRef(false)
+  const lapWait = useRef(0)       // tries so far, waiting on the laptop for a sentence
   const audioRef = useRef(null)
   const pieceStart = useRef(null)
   const audio = () => (audioRef.current ||= new Audio())
@@ -408,7 +409,7 @@ export default function BookReader() {
       timers.current.push(setTimeout(() => { if (t === token.current) setPreparing('Still getting the voice ready…') }, 8000))
       clip(eng.app, say).then((url) => {
         if (t !== token.current) return
-        clearTimers(); setPreparing('')
+        clearTimers(); setPreparing(''); lapWait.current = 0
         if (standIns.has(url)) setAppNote(`This voice isn't available (${standIns.get(url)}) - another voice is reading for now.`)
         au.src = url
         au.preservesPitch = true
@@ -423,6 +424,27 @@ export default function BookReader() {
       }).catch((e) => {
         if (t !== token.current) return
         clearTimers(); setPreparing('')
+        if (eng.app.startsWith('lap:') && /made on your laptop yet/.test(e.message) && book) {
+          // Not made yet: ask the laptop for this part first, and wait for it.
+          const n = (lapWait.current += 1)
+          if (n === 1) {
+            prepareAudio(book.id, eng.app, sentencesFrom(p, from, 30), 'ahead').then((r) => {
+              setPrep(r.data)
+              if (r.data?.up === false && t === token.current) {
+                lapWait.current = 0; clearTimers(); setPreparing(''); stop()
+                setAppNote("Your laptop is off, so it can't make this part. Turn it on (VoiceStudio starts by itself), then press play.")
+              }
+            }).catch(() => {})
+          }
+          if (n > 45) {
+            lapWait.current = 0; stop()
+            setAppNote("Your laptop hasn't made this part yet. Check it's on and awake, then press play again.")
+            return
+          }
+          setPreparing(n < 4 ? '💻 Your laptop is making this part - it starts in about half a minute…' : '💻 Still making it on your laptop…')
+          timers.current.push(setTimeout(() => { if (t === token.current) speakFrom(p, w) }, 6000))
+          return
+        }
         appDown.current = true
         if (tts && best) { setAppNote(`${e.message} Reading with this device's voice for now.`); speakFrom(p, w) }
         else { setAppNote(`${e.message}`); stop() }

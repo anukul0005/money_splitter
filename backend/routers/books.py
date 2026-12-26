@@ -411,12 +411,12 @@ def prepare_audio(book_id: int, payload: PrepareIn, db: Session = Depends(get_db
     if len(payload.texts) > 1000 or any(len(t) > 600 for t in payload.texts):
         raise HTTPException(400, "Send at most 1000 sentences at a time")
     if payload.voice.startswith("lap:"):
-        # The owner's laptop makes these, when it's on (routers/laptop.py) - only
-        # the whole book is handed over; reading ahead is up to the laptop.
+        # The owner's laptop makes these, when it's on (routers/laptop.py): the
+        # whole book in order, and what's about to be heard ahead of the rest.
         from routers import laptop
         if payload.mode == "book":
             return laptop.add_texts(db, me, book, payload.voice[4:], payload.texts)
-        return laptop.progress(db, me, book_id, payload.voice[4:])
+        return laptop.add_first(db, me, book, payload.voice[4:], payload.texts)
     try:
         return tts.prepare((me.id, book_id, payload.voice), payload.voice, payload.texts,
                            "book" if payload.mode == "book" else "ahead")
