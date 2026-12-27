@@ -265,31 +265,6 @@ html{scroll-behavior:smooth}
 .anim.paused .anim-st{opacity:1}
 .anim-tip{font-size:11.5px;color:var(--muted);margin-top:10px}
 
-/* ---------- reception ---------- */
-.rec{position:relative;margin:4px auto 0;width:min(88vw,370px);padding:72px 30px 70px;border-radius:28px;color:var(--goldl);overflow:hidden;
-  background:radial-gradient(120% 80% at 50% 0%,#932d43 0%,#6e1f2f 45%,#45101c 100%);box-shadow:0 30px 50px -26px rgba(74,18,32,.8);border:1px solid rgba(201,169,110,.7)}
-.rec::before{content:"";position:absolute;inset:0;background-image:var(--grain);opacity:.8}
-.rec::after{content:"";position:absolute;inset:11px;border:1px solid rgba(217,185,120,.65);border-radius:20px;pointer-events:none}
-.rec>*{position:relative}
-.rec .k{font:600 11px/1 var(--sans);letter-spacing:.3em;text-transform:uppercase;color:#e8cd92}
-.rec h2{font:600 36px/1.15 var(--serif);margin-top:14px}
-.rec .orn{color:#d9b978}
-.rec p{font-size:14px;line-height:1.55;color:#f6e6c4}
-.rec .big{font:600 19px/1.4 var(--serif);color:#fff1d2;margin-top:18px}
-.rec .q{font:italic 500 14px/1.5 var(--serif);color:#e8cd92;margin-top:20px}
-.spk{position:absolute;width:10px;height:10px;pointer-events:none;animation:tw var(--t,2.4s) ease-in-out infinite var(--dl,0s)}
-.spk::before,.spk::after{content:"";position:absolute;left:50%;top:50%;width:100%;height:2px;margin:-1px 0 0 -50%;background:#f6dc9c;border-radius:2px;box-shadow:0 0 6px #f6dc9c}
-.spk::after{transform:rotate(90deg)}
-@keyframes tw{0%,100%{opacity:0;transform:scale(.3) rotate(0)}50%{opacity:1;transform:scale(1) rotate(45deg)}}
-.bloom{position:absolute;width:112px;pointer-events:none;z-index:0}
-.bloom.tl{left:-44px;top:-44px}.bloom.br{right:-44px;bottom:-44px}
-.rec>p,.rec>h2,.rec>svg{z-index:2}
-.bloom img{width:100%;transform:scale(.15) rotate(-80deg);opacity:0;transition:transform 2.2s cubic-bezier(.2,.9,.25,1.1),opacity 1.2s}
-.bloom.br img{transform:scale(.15) rotate(80deg)}
-.rec.in .bloom img{transform:none;opacity:1}
-.bloom .s2{position:absolute;width:56%;left:58%;top:52%}
-.bloom.br .s2{left:-12%;top:-8%}
-.rec.in .bloom .s2{transition-delay:.5s}
 
 /* ---------- location ---------- */
 .map{display:block;position:relative;margin:26px auto 0;width:min(88vw,370px);border-radius:24px;overflow:hidden;border:1px solid rgba(201,169,110,.7);box-shadow:0 26px 40px -24px rgba(74,18,32,.55);background:#f6ecdc;text-decoration:none}
@@ -519,24 +494,6 @@ html{scroll-behavior:smooth}
     <span class="anim-st" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
   </div>
   <p class="anim-tip rv">Tap karke rokiye ya chalaiye</p>
-</section>
-
-<!-- ============ RECEPTION ============ -->
-<section id="reception" class="sec">
-  <div class="rec rvs" id="rec">
-    <div class="bloom tl"><img data-img="rW" alt=""><img class="s2" data-img="rB" alt=""></div>
-    <div class="bloom br"><img data-img="rB" alt=""><img class="s2" data-img="rP" alt=""></div>
-    <span class="spk" style="left:14%;top:22%;--t:2.2s"></span><span class="spk" style="left:84%;top:16%;--t:2.8s;--dl:.6s"></span>
-    <span class="spk" style="left:76%;top:58%;--t:2.4s;--dl:1.1s"></span><span class="spk" style="left:20%;top:70%;--t:3s;--dl:.3s"></span>
-    <span class="spk" style="left:50%;top:8%;--t:2.6s;--dl:1.5s"></span><span class="spk" style="left:60%;top:88%;--t:2.3s;--dl:.9s"></span>
-    <p class="k">Shubh Vivah ke baad</p>
-    <h2 class="gold-t">Grand Reception</h2>
-    <svg class="orn"><use href="#orn"/></svg>
-    <p class="big">Shanivaar, 27 February 2027</p>
-    <p>Raat 8 baje se · Dinner &amp; aashirwad</p>
-    <p style="margin-top:12px">Melrose Banquets<br>Rajnagar Extension, Ghaziabad</p>
-    <p class="q">"Aapki upasthiti hi humara sabse bada tohfa&nbsp;hai"</p>
-  </div>
 </section>
 
 <!-- ============ LOCATION ============ -->
@@ -1124,8 +1081,6 @@ function carousel(root, { gap = .74, rot = 30, depth = 150 } = {}) {
 }
 carousel($('#festCar'));
 
-/* ================= reception blooms ================= */
-new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { $('#rec').classList.add('in'); o.disconnect(); } }), { threshold: .3 }).observe($('#rec'));
 
 /* ================= copy address ================= */
 const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2200); };
