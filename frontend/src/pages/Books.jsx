@@ -354,6 +354,11 @@ export default function Books() {
           </div>
         )}
         <LaptopCard />
+        <button onClick={() => nav('/books/voices')}
+          className="w-full bg-white border border-amber-200 hover:border-brand-300 rounded-md px-3 py-2.5 text-left">
+          <span className="block text-sm font-bold text-gray-900">🔊 Voices</span>
+          <span className="block text-[10px] text-gray-500">Hear every narrator voice - Google's, your laptop's, this device's, your recordings</span>
+        </button>
         {paste && <Paste onCancel={() => setPaste(false)} onDone={(b) => { setRows((r) => [b, ...(r || [])]); setPaste(false) }} />}
         {busy && <p className="text-xs text-brand-600 font-semibold">{busy}</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}

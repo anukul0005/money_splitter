@@ -616,6 +616,7 @@ export const setLaptopVoiceShown = (voice, shown) => api.post('/laptop/voices/sh
 export const downloadLaptopJob = (id) => api.get(`/laptop/jobs/${id}/download`, { responseType: 'blob', timeout: 900000 })
 // Your own recording of a book, sent from the laptop: the map, and each track's streaming address
 export const getAudiobook = (id) => api.get(`/books/${id}/audiobook`)
+export const allVoices = () => api.get('/books/voices/all')
 export const getAudiobooks = () => api.get('/audiobooks')
 export const pickAudiobook = (book_id, folder) => api.post('/audiobooks', { book_id, folder })
 export const unpickAudiobook = (bookId) => api.delete(`/audiobooks/${bookId}`)

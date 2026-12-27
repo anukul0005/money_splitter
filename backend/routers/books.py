@@ -351,6 +351,24 @@ def list_voices(db: Session = Depends(get_db), me: User = Depends(current_user))
             "status": tts.state["status"], "speed": tts.state["speed"]}
 
 
+@router.get("/voices/all")
+def all_voices(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """Every voice there is, for the Voices page: the cloud ones whether
+    they're set up or not (with what it takes), the laptop's, and your
+    own recordings."""
+    import tts_cloud
+    from routers import audiobook, laptop
+    cloud = []
+    for k, (label, provider, name, code, gender, accent, lang, bucket) in tts_cloud.VOICES.items():
+        title, free, per = tts_cloud.BUCKETS[bucket]
+        on = tts_cloud.configured(provider)
+        cloud.append({"id": k, "label": label, "provider": tts_cloud.PROVIDER_NAME[provider], "voice": name,
+                      "code": code, "gender": gender, "accent": accent, "lang": lang, "tier": title,
+                      "free": free, "per": per, "ready": on, "left": tts_cloud.left(bucket) if on else None})
+    return {"cloud": cloud, "laptop": laptop.voices(db, me), "recordings": audiobook.recordings(me.id),
+            "keys": {p: tts_cloud.configured(p) for p in ("google", "azure", "polly", "eleven")}}
+
+
 def _laptop_speak(me: User, voice: str, text: str) -> Response:
     """A sentence in one of the owner's laptop voices - made there ahead
     (routers/laptop.py); one it hasn't made yet is read by a cloud voice, if

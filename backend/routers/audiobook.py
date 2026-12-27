@@ -56,6 +56,21 @@ def _sig(user_id: int, book_id: int, until: int) -> str:
     return hmac.new(_secret(), msg, hashlib.sha256).hexdigest()[:32]
 
 
+def recordings(user_id: int) -> list[dict]:
+    """The owner's recordings that are ready: book, narrator, tracks."""
+    out, root = [], _udir(user_id)
+    for d in (os.listdir(root) if os.path.isdir(root) else []):
+        p = os.path.join(root, d, "sync.json")
+        if d.isdigit() and os.path.exists(p):
+            try:
+                j = json.load(open(p, encoding="utf-8"))
+                out.append({"book_id": int(d), "narrator": j.get("narrator") or "", "title": j.get("title") or "",
+                            "tracks": len(j.get("tracks") or []), "hours": round(sum(t["dur"] for t in j["tracks"]) / 3600, 1)})
+            except (OSError, ValueError, KeyError):
+                pass
+    return out
+
+
 def remove(user_id: int, book_id: int) -> None:
     shutil.rmtree(_dir(user_id, book_id), ignore_errors=True)
 

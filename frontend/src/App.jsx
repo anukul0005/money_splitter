@@ -68,6 +68,7 @@ const BookReader = page(() => import('./pages/BookReader'))
 const NarratorUsage = page(() => import('./pages/NarratorUsage'))
 const BookAbout = page(() => import('./pages/BookAbout'))
 const LaptopStudio = page(() => import('./pages/LaptopStudio'))
+const Voices = page(() => import('./pages/Voices'))
 import { UserContext, RefreshUserContext, isAdmin, isAnalyticsUser, hasBetAccess, hasHealthAccess } from './UserContext'
 import { getMe, listUsersBasic } from './api'
 import { setDirectory } from './utils/displayName'
@@ -206,6 +207,7 @@ export default function App() {
                 <Route path="/books" element={<Books />} />
                 <Route path="/books/usage" element={<NarratorUsage />} />
                 <Route path="/books/laptop" element={<LaptopStudio />} />
+                <Route path="/books/voices" element={<Voices />} />
                 <Route path="/books/:id/about" element={<BookAbout />} />
                 <Route path="/books/:id" element={<BookReader />} />
                 <Route path="/places/:pid" element={<PlaceDetail />} />
