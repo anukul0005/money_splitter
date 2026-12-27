@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  askLaptop, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
+  askLaptop, deleteAllLaptopJobs, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
   linkLaptop, pauseLaptopJob, resumeLaptopJob, setLaptopVoiceShown, stopLaptopJob, unlinkLaptop,
 } from '../api'
 import { paceLine, pct as pctOf } from '../utils/pace'
@@ -239,6 +239,11 @@ export default function LaptopStudio() {
       await unlinkLaptop().catch(() => {}); load()
     }
   }
+  const clearAll = async () => {
+    if (await ask('Delete every book\'s laptop audio and its place in this list? The books stay; their audio can be made again.', { ok: 'Delete all', danger: true })) {
+      await deleteAllLaptopJobs().catch(() => {}); load()
+    }
+  }
   const studio = o?.studio || {}
   const making = o?.jobs?.filter((j) => j.status === 'making').length || 0
   const ready = (o?.voices || []).filter((v) => v.id.startsWith('rx:'))
@@ -300,7 +305,11 @@ export default function LaptopStudio() {
             )}
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Books on your laptop</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Books on your laptop</p>
+                {o.jobs.length > 0 && <button onClick={clearAll} className="text-[11px] font-bold text-red-500">Delete all</button>}
+              </div>
+              <p className="text-[10px] text-gray-400 mt-0.5">One book is made at a time: starting or resuming one pauses the others. Nothing starts by itself - pick a book here or in the reader.</p>
               {o.jobs.length ? o.jobs.map((j) => <Job key={j.id} j={{ ...j, now: now.has(j.id) }} onChange={load} />) : (
                 <p className="text-xs text-gray-500 mt-2">None yet. Open a book → in the narrator list pick a <b>💻 laptop</b> voice → tap <b>Make the rest of the book on your laptop</b>.</p>
               )}

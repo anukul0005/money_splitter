@@ -38,7 +38,7 @@ CLI = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStudio"
 TOKEN_FILE = os.path.join(HERE, "token.txt")
 LOG = os.path.join(HERE, "helper.log")
 EVERY = 20                      # seconds between hellos
-SLOTS = 2                       # books made at a time
+SLOTS = 1                       # books made at a time
 
 # Ready-made voices, offered as "rx:<key>" beside VoiceStudio's saved voices;
 # their samples in Laptop studio are frontend/public/books/voice-samples/<key>.mp3.
@@ -398,10 +398,11 @@ class Helper:
         self.last_hello = time.time()
 
     def top(self) -> list[dict]:
-        """The jobs to make now: only the book being listened to - the
-        sentences just ahead of the reader. Nothing queued is made in the
-        background (the owner's choice); a book waits until it's played."""
-        return [j for j in self.jobs if j.get("live")][:1]
+        """The one job to make now: the book being listened to (the
+        sentences just ahead of the reader), else the one book picked in the
+        app to be made - the server keeps only one of those going."""
+        live = [j for j in self.jobs if j.get("live")]
+        return (live or self.jobs)[:1]
 
     def wanted(self, job_id: int) -> bool:
         with self.lock:

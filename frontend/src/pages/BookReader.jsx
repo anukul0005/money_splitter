@@ -654,16 +654,8 @@ export default function BookReader() {
       setPrep((await prepareProgress(book.id, appNow)).data)
     } catch { setAppNote("Couldn't reach the server - try again.") }
   }
-  // Playing in a laptop voice hands the laptop the rest of the book too, once:
-  // it carries on making it in the background whenever it's on, and what's
-  // made is kept on the server, so it plays on any device.
-  const autoQueued = useRef('')
-  useEffect(() => {
-    const k = book && onLaptop ? `${book.id}|${appNow}` : ''
-    if (!k || !playing || autoQueued.current === k) return   // sentences it already has are skipped
-    autoQueued.current = k
-    prepareBook()
-  })
+  // Playing in a laptop voice makes only what's about to be heard; the whole
+  // book is made only when asked (the button below) - one book at a time.
 
   // Full-screen reading: only the page, with a slim bar of controls on the
   // right that fades away after a few seconds and comes back on any touch.
@@ -884,7 +876,7 @@ export default function BookReader() {
           {canSpeak && appNow && (
             <div className={`max-w-2xl flex items-center flex-wrap gap-x-2 gap-y-0.5 mt-1.5 text-[10px] ${T.muted}`}>
               {onLaptop ? (
-                prep?.book && prep.total > 0 ? (
+                prep?.book && prep.whole && prep.total > 0 ? (
                   <span className="font-semibold">
                     {prep.done >= prep.total ? '✓ Made on your laptop - plays any time'
                       : <>💻 Your laptop: <span className="font-mono">|{bar(prep.done, prep.total)}|</span> {paceLine(prep)}{prep.paused ? ' · paused' : prep.up ? '' : " · laptop off - it carries on when it's on"}</>}

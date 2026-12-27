@@ -167,13 +167,36 @@ def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
     out = {"status": "ready" if is_up(lp) else "off", "speed": None, "laptop": True, "up": is_up(lp)}
     if job:
         failed = len(json.loads(job.failed_json or "[]"))
-        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id, paused=job.status == "paused", stopped=job.status == "stopped",
+        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id,
+                   whole=job.id in _whole_jobs(me.id), paused=job.status == "paused", stopped=job.status == "stopped",
                    waiting=0 if job.status != "making" else max(0, job.total - job.cursor),
                    error=job.error if job.status != "done" else None, **_pace(job))
     return out
 
 
-def add_texts(db: Session, me: User, book: Book, voice: str, texts: list[str]) -> dict:
+def _whole_jobs(user_id: int) -> set[int]:
+    """Jobs the owner asked to make whole (the rest of the book), as against
+    the sentences made just ahead while listening - kept in prefs.json."""
+    v = voice_prefs(user_id).get("whole")
+    return set(v) if isinstance(v, list) else set()
+
+
+def _mark_whole(user_id: int, job_id: int) -> None:
+    whole = _whole_jobs(user_id) | {job_id}
+    prefs = voice_prefs(user_id) | {"whole": sorted(whole)}
+    os.makedirs(os.path.dirname(_prefs_path(user_id)), exist_ok=True)
+    json.dump(prefs, open(_prefs_path(user_id), "w", encoding="utf-8"))
+
+
+def only_this(db: Session, me: User, job: LaptopJob) -> None:
+    """One book is made at a time: the one just started; any other being
+    made is paused (the caller commits)."""
+    for other in db.query(LaptopJob).filter(LaptopJob.user_id == me.id, LaptopJob.status == "making",
+                                            LaptopJob.id != job.id).all():
+        other.status, other.updated_at = "paused", _now()
+
+
+def add_texts(db: Session, me: User, book: Book, voice: str, texts: list[str], only: bool = False) -> dict:
     """Hand the laptop these sentences of the book to read in `voice` - added
     to its job for this book and voice, or a new one."""
     clean = [" ".join(t.split()) for t in texts if t and t.strip()]
@@ -197,6 +220,12 @@ def add_texts(db: Session, me: User, book: Book, voice: str, texts: list[str]) -
                         status="making")
         db.add(job)
         _advance(job, uniq)
+    if only:
+        if job.status in ("paused", "stopped") and job.cursor < job.total:
+            job.status = "making"
+        db.flush()
+        only_this(db, me, job)
+        _mark_whole(me.id, job.id)
     job.updated_at = _now()
     db.commit()
     return progress(db, me, book.id, voice)
@@ -338,8 +367,40 @@ def resume_job(job_id: int, db: Session = Depends(get_db), me: User = Depends(cu
     if job.status in ("paused", "stopped"):
         job.status, job.updated_at = "making", _now()
         _advance(job)
+        only_this(db, me, job)
         db.commit()
     return {"ok": True}
+
+
+def clear_all(db: Session, user_id: int) -> dict:
+    """Every laptop job of this user and every bit of laptop audio made for
+    them (sentences, previews); their voice choices (prefs.json) stay."""
+    jobs = db.query(LaptopJob).filter(LaptopJob.user_id == user_id).all()
+    for job in jobs:
+        _remove(db, job)
+    files = 0
+    root = os.path.join(DATA, str(int(user_id)))
+    for dirpath, _dirs, names in os.walk(root):
+        for n in names:
+            if n != "prefs.json":
+                try:
+                    os.remove(os.path.join(dirpath, n))
+                    files += 1
+                except OSError:
+                    pass
+    db.commit()
+    return {"jobs": len(jobs), "files": files}
+
+
+@router.delete("/jobs")
+def delete_all_jobs(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    return clear_all(db, me.id)
+
+
+@router.post("/clear-all")
+def clear_all_from_laptop(x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    """One-off, from the owner's laptop: the same as Delete all in Laptop studio."""
+    return clear_all(db, _laptop(db, x_laptop_token).user_id)
 
 
 def _remove(db: Session, job: LaptopJob) -> None:
@@ -350,6 +411,10 @@ def _remove(db: Session, job: LaptopJob) -> None:
         except OSError:
             pass
     _FIRST.pop(job.id, None)
+    whole = _whole_jobs(job.user_id)
+    if job.id in whole:
+        prefs = voice_prefs(job.user_id) | {"whole": sorted(whole - {job.id})}
+        json.dump(prefs, open(_prefs_path(job.user_id), "w", encoding="utf-8"))
     db.delete(job)
 
 

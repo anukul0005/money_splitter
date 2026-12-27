@@ -426,7 +426,7 @@ def prepare_audio(book_id: int, payload: PrepareIn, db: Session = Depends(get_db
         # whole book in order, and what's about to be heard ahead of the rest.
         from routers import laptop
         if payload.mode == "book":
-            return laptop.add_texts(db, me, book, payload.voice[4:], payload.texts)
+            return laptop.add_texts(db, me, book, payload.voice[4:], payload.texts, only=True)
         return laptop.add_first(db, me, book, payload.voice[4:], payload.texts)
     try:
         return tts.prepare((me.id, book_id, payload.voice), payload.voice, payload.texts,
