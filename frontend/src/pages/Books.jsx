@@ -23,11 +23,16 @@ const err = (e, fallback) => {
 }
 
 // Reading ~230 words a minute; a narrator at normal speed ~160.
-const mins = (words, wpm) => {
+export const mins = (words, wpm) => {
   const m = Math.max(1, Math.round(words / wpm))
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim()
 }
-const ago = (iso) => {
+// 0.4%, 12%, 100% - a long book read a little isn't "not started"
+export const pctText = (frac) => {
+  const v = (frac || 0) * 100
+  return v <= 0 ? '' : v < 1 ? v.toFixed(1) : v < 99.5 ? `${Math.round(v)}` : '100'
+}
+export const ago = (iso) => {
   if (!iso) return ''
   const d = (Date.now() - new Date(iso)) / 86400000
   return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 30 ? `${Math.floor(d)} days ago`
@@ -37,7 +42,7 @@ const ago = (iso) => {
 // A book's cover: its image when it has one (fetched with the sign-in, kept
 // for the visit), else its first letter on a plain colour.
 const covers = new Map()
-function Cover({ id, load, letter, dark }) {
+export function Cover({ id, load, letter, dark, big }) {
   const [url, setUrl] = useState(null)
   useEffect(() => {
     if (!id) { setUrl(null); return }
@@ -46,9 +51,10 @@ function Cover({ id, load, letter, dark }) {
     covers.get(id).then((u) => { if (live) setUrl(u) })
     return () => { live = false }
   }, [id])
-  if (url) return <img src={url} alt="" className="w-14 h-20 shrink-0 rounded-sm object-cover shadow-sm bg-gray-100" />
+  const box = big ? 'w-32 h-48 text-5xl' : 'w-14 h-20 text-xl'
+  if (url) return <img src={url} alt="" className={`${box} shrink-0 rounded-sm object-cover shadow-sm bg-gray-100`} />
   return (
-    <span className={`w-14 h-20 shrink-0 rounded-sm flex items-center justify-center text-xl font-black shadow-sm ${dark ? 'bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 font-serif' : 'bg-gradient-to-br from-brand-300 to-brand-500 text-white'}`}>
+    <span className={`${box} shrink-0 rounded-sm flex items-center justify-center font-black shadow-sm ${dark ? 'bg-gradient-to-br from-gray-700 to-gray-900 text-amber-200 font-serif' : 'bg-gradient-to-br from-brand-300 to-brand-500 text-white'}`}>
       {letter}
     </span>
   )
@@ -134,7 +140,7 @@ function Paste({ onDone, onCancel }) {
 // where the browser allows it; at the end, read the book or watch again.
 // A classic's trailer streams from its open address; your own book's is
 // fetched with your sign-in (`load`) and played from memory.
-function Trailer({ slug, load, title, onClose, onRead }) {
+export function Trailer({ slug, load, title, onClose, onRead }) {
   const box = useRef(null)
   const vid = useRef(null)
   const [ended, setEnded] = useState(false)
@@ -208,7 +214,7 @@ function Row({ b, nav, onChange, onGone }) {
     if (!(await ask(`Delete “${b.title}”? Its text and where you were are gone for good.`))) return
     try { await deleteBook(b.id); onGone(b.id) } catch (e) { setError(err(e, 'Could not delete.')) }
   }
-  const pct = Math.round((b.progress || 0) * 100)
+  const pct = pctText(b.progress)
   return (
     <div className="card">
       <button onClick={() => nav(`/books/${b.id}`)} className="w-full text-left flex items-start gap-3">
@@ -223,7 +229,7 @@ function Row({ b, nav, onChange, onGone }) {
           </span>
           <span className="flex items-center gap-2 mt-1.5">
             <span className="flex-1 h-1.5 bg-amber-100 rounded-full overflow-hidden">
-              <span className="block h-full bg-brand-400" style={{ width: `${pct}%` }} />
+              <span className="block h-full bg-brand-400" style={{ width: `${Math.max(pct ? 1 : 0, (b.progress || 0) * 100)}%` }} />
             </span>
             <span className="text-[10px] font-bold text-gray-500 tabular-nums w-14 text-right">{pct ? `${pct}%` : 'Not started'}</span>
           </span>
@@ -232,6 +238,7 @@ function Row({ b, nav, onChange, onGone }) {
       {!edit && (
         <div className="flex gap-4 mt-2 pl-[4.25rem] text-[11px] font-bold">
           {(b.trailer || b.own_trailer) && <button onClick={() => setTrailer(true)} className="text-brand-600">▶ Trailer</button>}
+          <button onClick={() => nav(`/books/${b.id}/about`)} className="text-gray-500">ⓘ About</button>
           <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>

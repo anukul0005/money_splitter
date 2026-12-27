@@ -598,6 +598,7 @@ export const classicCover = (slug) => api.get(`/books/classics/${slug}/cover`, {
 export const classicTrailerUrl = (slug) => `${BASE}/books/classics/${slug}/trailer`
 export const setBookCover = (id, file) => { const f = new FormData(); f.append('file', file); return api.post(`/books/${id}/cover`, f, { timeout: 60000 }) }
 export const clearBookCover = (id) => api.delete(`/books/${id}/cover`)
+export const bookAbout = (id) => api.get(`/books/${id}/about`)
 export const bookTrailer = (id) => api.get(`/books/${id}/trailer`, { responseType: 'blob', timeout: 180000 })
 // The owner's laptop as a narrator (backend/routers/laptop.py)
 export const laptopOverview = () => api.get('/laptop')

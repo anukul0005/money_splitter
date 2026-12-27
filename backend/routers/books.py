@@ -464,6 +464,7 @@ CLASSICS = [
     # headings because every part starts its chapters again at 1
     {"slug": "anna-karenina", "title": "Anna Karenina", "author": "Leo Tolstoy", "kind": "book",
      "file": "anna_karenina.txt", "year": 1878, "cover": "anna_karenina.svg", "trailer": "anna_karenina.mp4",
+     "synopsis": "Russia, in the eighteen-seventies. A winter of snow and steam. At a Moscow station, Anna Karenina steps down from the train. There she meets Count Vronsky, a young officer. Neither of them looks away. Anna has a husband, a son, and a place in the highest society. Vronsky offers her a love that society will never forgive. Far away, in the countryside, Levin works the land, searching for a life that means something. Two stories. Two roads. One question: what does it cost to follow your heart?",
      "blurb": "A married woman in Petersburg society falls for a young officer, and pays for it - beside her, Levin looks for a life that means something."},
 ]
 _CLASSICS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "classics")
@@ -601,6 +602,8 @@ def _trailer_path(book_id: int) -> str:
 _SHIPPED = [
     (re.compile(r"\bbelonging\b", re.I), re.compile(r"journey of love|sonia", re.I), "belonging.mp4"),
 ]
+# ... and the story its trailer tells, for the book's page
+_SHIPPED_SYNOPSIS = {"belonging.mp4": "What does it take for a girl from a small Italian town to become one of the most influential women in Indian politics? She was born Sonia Maino, in a small town in Italy. In Cambridge, she met a young Indian student, Rajiv Gandhi, and she fell in love. Marriage brought her into the Nehru-Gandhi family, and to a new home in India. But life also brought unimaginable tragedy: the assassinations of Indira Gandhi, and of Rajiv. Years later, she emerged as a central figure in Indian politics, leading the Congress party, and helping to form the UPA government. A story of love, loss, identity, and power."}
 
 
 def _shipped_trailer(b: Book) -> str | None:
@@ -611,6 +614,41 @@ def _shipped_trailer(b: Book) -> str | None:
             path = os.path.join(_CLASSICS_DIR, "trailers", name)
             return path if os.path.exists(path) else None
     return None
+
+
+def _synopsis(b: Book) -> str | None:
+    if b.source == "classic":
+        c = next((x for x in CLASSICS if x["title"] == b.title), None)
+        return (c.get("synopsis") or c.get("blurb")) if c else None
+    path = _shipped_trailer(b)
+    return _SHIPPED_SYNOPSIS.get(os.path.basename(path)) if path else None
+
+
+@router.get("/{book_id}/about")
+def book_about(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """The book's own page: its row, the story in short, and how much of it
+    has audio made in the background (by the laptop), out of the whole book."""
+    from models import LaptopJob
+    from routers import laptop
+    b = _mine(db, book_id, me)
+    lp = laptop._mine(db, me)
+    audio = []
+    for job in db.query(LaptopJob).filter(LaptopJob.book_id == b.id, LaptopJob.user_id == me.id).order_by(LaptopJob.id).all():
+        texts = json.loads(job.texts_json)
+        made = sum(len(t) for t in texts if os.path.exists(laptop.audio_path(me.id, job.voice, t)))
+        queued = sum(len(t) for t in texts)
+        audio.append({
+            "job": job.id, "voice": f"lap:{job.voice}", "voice_name": job.voice_name or "Laptop voice", "where": "laptop",
+            "status": job.status, "sentences": job.total, "made_sentences": job.done,
+            # how much of the whole book's text has audio, and of what was handed over
+            "book_pct": round(min(100.0, 100 * made / b.chars), 1) if b.chars else 0,
+            "queue_pct": round(100 * made / queued, 1) if queued else 0,
+            "queued_pct": round(min(100.0, 100 * queued / b.chars), 1) if b.chars else 0,
+            "complete": bool(b.chars) and made >= 0.97 * b.chars,
+            "laptop_up": laptop.is_up(lp),
+        })
+    return _row(b) | {"synopsis": _synopsis(b), "audio": audio,
+                      "progress_pct": round(100 * min(1.0, b.pos / b.chars), 1) if b.chars else 0}
 
 
 @router.get("/{book_id}/trailer")
