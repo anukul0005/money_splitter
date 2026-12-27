@@ -397,12 +397,6 @@ def delete_all_jobs(db: Session = Depends(get_db), me: User = Depends(current_us
     return clear_all(db, me.id)
 
 
-@router.post("/clear-all")
-def clear_all_from_laptop(x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
-    """One-off, from the owner's laptop: the same as Delete all in Laptop studio."""
-    return clear_all(db, _laptop(db, x_laptop_token).user_id)
-
-
 def _remove(db: Session, job: LaptopJob) -> None:
     """A job and the audio made for it (the caller commits)."""
     for t in json.loads(job.texts_json):
