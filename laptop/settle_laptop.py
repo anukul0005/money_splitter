@@ -37,7 +37,7 @@ STUDIO = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
 CLI = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStudio", "resources", "cli", "voicestudio.exe")
 TOKEN_FILE = os.path.join(HERE, "token.txt")
 LOG = os.path.join(HERE, "helper.log")
-EVERY = 20                      # seconds between hellos
+EVERY = 5                       # seconds between hellos: a book pressed play on is picked up at once
 SLOTS = 1                       # books made at a time
 
 # Ready-made voices, offered as "rx:<key>" beside VoiceStudio's saved voices;
@@ -368,6 +368,7 @@ class Helper:
         self.requests: list[dict] = []
         self.studio: dict = {}
         self.taken: dict[int, int] = {}          # slot -> job id it's making
+        self.next_openings = 0.0
 
     def ready(self) -> bool:
         return bool(self.studio.get("ok")) and self.studio.get("model_ready") is not False
@@ -451,11 +452,43 @@ class Helper:
                 break                    # paused, deleted, or another book is being listened to
         return True
 
+    def openings(self) -> None:
+        """Nothing to make: the first sentences of books not made yet, so
+        pressing play on any of them starts at once. Checked every few
+        minutes; stops as soon as a book is asked for."""
+        if time.time() < self.next_openings:
+            return
+        self.next_openings = time.time() + 300
+        items = (server("GET", "/laptop/openings", timeout=60) or {}).get("items") or []
+        for it in items:
+            if self.jobs:
+                self.next_openings = 0.0         # back to it once the book is made
+                return
+            try:
+                wav = speak(it["voice"], it["text"], lang_of(it["text"]))
+                body, ct = multipart({"voice": it["voice"], "text": it["text"]},
+                                     {"audio": ("s.mp3", to_mp3(wav, is_warm(it["voice"])), "audio/mpeg")})
+                server("POST", "/laptop/openings", raw=body, ctype=ct, timeout=60)
+            except Exception as e:
+                log("opening failed:", type(e).__name__, str(e)[:120])
+        if items:
+            self.next_openings = time.time() + 30   # more may be left - a batch is 30
+
     def worker(self, slot: int) -> None:
+        if slot == 0:
+            try:
+                SUPERTONIC.speak("Ready.", "en", "M1", 1.0)   # load the model now, not on the first press of play
+            except Exception as e:
+                log("supertonic warm-up failed:", e)
         while True:
             job = self.pick(slot) if token() and self.ready() else None
             if not job:
-                time.sleep(5)
+                if slot == 0 and token() and self.ready():
+                    try:
+                        self.openings()
+                    except Exception as e:
+                        log("openings failed:", type(e).__name__, e)
+                time.sleep(1)
                 continue
             try:
                 while self.wanted(job["id"]) and self.run_job(job):

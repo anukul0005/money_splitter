@@ -450,13 +450,13 @@ export default function BookReader() {
               }
             }).catch(() => {})
           }
-          if (n > 45) {
+          if (n > 90) {
             lapWait.current = 0; stop()
             setAppNote("Your laptop hasn't made this part yet. Check it's on and awake, then press play again.")
             return
           }
-          setPreparing(n < 4 ? '💻 Your laptop is making this part - it starts in about half a minute…' : '💻 Still making it on your laptop…')
-          timers.current.push(setTimeout(() => { if (t === token.current) speakFrom(p, w) }, 6000))
+          setPreparing(n < 4 ? '💻 Your laptop is making this part - a few seconds…' : '💻 Still making it on your laptop…')
+          timers.current.push(setTimeout(() => { if (t === token.current) speakFrom(p, w) }, 3000))
           return
         }
         appDown.current = true

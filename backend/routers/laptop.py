@@ -167,7 +167,8 @@ def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
     out = {"status": "ready" if is_up(lp) else "off", "speed": None, "laptop": True, "up": is_up(lp)}
     if job:
         failed = len(json.loads(job.failed_json or "[]"))
-        out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id,
+        # a skipped line ("( 2 )") counts as finished, so a whole book reaches 100%
+        out.update(total=job.total, done=min(job.total, job.done + failed), failed=failed, book=True, job=job.id,
                    whole=job.id in _whole_jobs(me.id), paused=job.status == "paused", stopped=job.status == "stopped",
                    waiting=0 if job.status != "making" else max(0, job.total - job.cursor),
                    error=job.error if job.status != "done" else None, **_pace(job))
@@ -249,7 +250,8 @@ def overview(db: Session = Depends(get_db), me: User = Depends(current_user)):
         "speed": st.get("speed"), "helper": st.get("helper"), "making_all": st.get("making_all") or [],
         "shown": sorted(shown_voices(me.id, st.get("voices"))),
         "jobs": [{"id": j.id, "book_id": j.book_id, "title": t, "voice": j.voice, "voice_name": j.voice_name or j.voice,
-                  "total": j.total, "done": j.done, "failed": len(json.loads(j.failed_json or "[]")),
+                  "total": j.total, "done": min(j.total, j.done + len(json.loads(j.failed_json or "[]"))),
+                  "failed": len(json.loads(j.failed_json or "[]")),
                   "status": j.status, "error": j.error, **(_pace(j) if j.status == "making" else {}),
                   "updated_at": _aware(j.updated_at).isoformat() if j.updated_at else None} for j, t in jobs],
         "requests": [_req_out(r) for r in reqs],
@@ -655,6 +657,66 @@ def work(job_id: int, n: int = 8, x_laptop_token: str | None = Header(None), db:
             items.append({"i": i, "text": texts[i]})
         i += 1
     return {"status": job.status, "voice": job.voice, "items": items}
+
+
+# ------------------------------------------------------------ the first sentences of every book
+# Made while the laptop has nothing else to do, so pressing play on any book
+# starts at once - in the voice the reader picks for it by default.
+
+OPENING = 3                         # sentences of each book
+
+
+def _opening_texts(b: Book) -> list[str]:
+    import narration_split
+    head = (b.body or "")[:8000]
+    if len(b.body or "") > 8000 and "\n\n" in head:
+        head = head[:head.rindex("\n\n")]             # whole paragraphs only, as the reader splits them
+    return [t for t in narration_split.sentences(head) if _SAYABLE.search(t)][:OPENING]
+
+
+def _is_hindi(b: Book) -> bool:
+    sample = (b.body or "")[:4000]
+    return sum("\u0900" <= ch <= "\u097f" for ch in sample) > len(sample) * 0.3
+
+
+@router.get("/openings")
+def openings(x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    """The first sentences of the owner's books not made yet, each in its
+    book's default laptop voice (English: Supertonic English; Hindi: the
+    Hindi choice)."""
+    lp = _laptop(db, x_laptop_token)
+    me = db.get(User, lp.user_id)
+    offered = {v.get("id") for v in _state(lp).get("voices") or []}
+    hi = (voice_prefs(me.id).get("hi") or "")[4:]
+    out = []
+    for b in db.query(Book).filter(Book.owner == me.name).order_by(Book.id.desc()).all():
+        voice = (hi if hi in offered else "rx:st-m1-hi") if _is_hindi(b) else "rx:st-m1-en"
+        if voice not in offered:
+            continue
+        for t in _opening_texts(b):
+            t = " ".join(t.split())
+            if not os.path.exists(audio_path(me.id, voice, t)):
+                out.append({"voice": voice, "text": t})
+        if len(out) >= 30:
+            break
+    return {"items": out}
+
+
+@router.post("/openings")
+async def opening_made(voice: str = Form(...), text: str = Form(...), audio: UploadFile = File(...),
+                       x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    if voice not in {v.get("id") for v in _state(lp).get("voices") or []} or len(text) > 600:
+        raise HTTPException(400, "Not an opening this laptop makes")
+    body = await audio.read()
+    if not body or len(body) > MAX_AUDIO or not (body[:3] == b"ID3" or body[0] == 0xFF):
+        raise HTTPException(400, "Send one sentence as MP3")
+    path = audio_path(lp.user_id, voice, " ".join(text.split()))
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".part", "wb") as f:
+        f.write(body)
+    os.replace(path + ".part", path)
+    return {"ok": True}
 
 
 @router.put("/work/{job_id}/{i}")
