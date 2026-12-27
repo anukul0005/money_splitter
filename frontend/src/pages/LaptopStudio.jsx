@@ -280,8 +280,8 @@ export default function LaptopStudio() {
             )}
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Ready-made English voices</p>
-              <p className="text-[10px] text-gray-400 mt-0.5">Tap a sample to hear it. The ones marked ✓ show in the reader's narrator list. British D is made with VoiceStudio's full model (slow, best accent); Kitten is the light one (fast on the processor).</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">British English voices</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Tap a sample to hear it. The ones marked ✓ show in the narrator list of English books. They're made with VoiceStudio's full model - the best accent, but slow.</p>
               {ready.length ? ready.map((v) => <Voice key={v.id} v={v} up={o.up && studio.ok} shown={shown.has(v.id)} onShown={load} />)
                 : <p className="text-xs text-gray-400 mt-2">They appear once the laptop's helper is updated and says hello.</p>}
             </section>

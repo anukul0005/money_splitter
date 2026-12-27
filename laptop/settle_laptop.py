@@ -40,7 +40,7 @@ LOG = os.path.join(HERE, "helper.log")
 EVERY = 20                      # seconds between hellos
 SLOTS = 2                       # books made at a time
 
-# Ready-made voices: an engine, its voice and pace, and an optional warmer
+# Ready-made voices (English): an engine, its voice and pace, and an optional warmer
 # tone (ffmpeg EQ: more body below ~250 Hz, a softer top). Offered as
 # "rx:<key>" beside VoiceStudio's saved voices; the samples heard in Laptop
 # studio are frontend/public/books/voice-samples/<key>.mp3.
@@ -53,9 +53,6 @@ RECIPES = {
     "ukd-slowest":      {"name": "British D · slowest", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28},
     "ukd-deep":         {"name": "British D · deeper", "engine": "omnivoice-gguf", "instruct": "male, young adult, very low pitch, british accent", "seed": 47, "slow": 1.12},
     "ukd-slowest-warm": {"name": "British D · slowest, warm", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28, "warm": True},
-    "kit4-slower":      {"name": "Kitten 4 · slower", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.85},
-    "kit4-slowest":     {"name": "Kitten 4 · slowest", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.78},
-    "kit4-slower-warm": {"name": "Kitten 4 · slower, warm", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.85, "warm": True},
 }
 NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW
 

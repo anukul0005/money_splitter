@@ -84,6 +84,11 @@ def _mine(db: Session, me: User) -> Laptop | None:
 
 # ------------------------------------------------------------ for books.py
 
+def _lang_of(language: str | None) -> str:
+    l = (language or "").lower()
+    return "hi" if l in ("hindi", "hi") else "en" if l in ("english", "en") else "both"
+
+
 def voices(db: Session, me: User) -> list[dict]:
     """The laptop's voices for the narrator list - kept while it's off, so
     what it has already made still plays."""
@@ -95,8 +100,9 @@ def voices(db: Session, me: User) -> list[dict]:
             continue                     # a ready-made voice left out of the reader in Laptop studio
         out.append({"id": f"lap:{v['id']}", "label": v.get("name") or "Laptop voice", "gender": v.get("gender"),
                     "accent": "", "provider": "Laptop", "bucket": "Laptop",
-                    # a voice saved as Hindi (Kathavachak) is offered for Hindi books only
-                    "lang": "hi" if (v.get("language") or "").lower() in ("hindi", "hi") else "both",
+                    # a voice saved as Hindi (Kathavachak) is offered for Hindi books only,
+                    # an English one (the British voices) for English books only
+                    "lang": _lang_of(v.get("language")),
                     "up": is_up(lp)})
     return out
 
