@@ -44,15 +44,17 @@ SLOTS = 2                       # books made at a time
 # tone (ffmpeg EQ: more body below ~250 Hz, a softer top). Offered as
 # "rx:<key>" beside VoiceStudio's saved voices; the samples heard in Laptop
 # studio are frontend/public/books/voice-samples/<key>.mp3.
+#   British D is a VoiceStudio voice locked to one recording (the sample
+#   you picked), so every sentence is the same speaker - a voice made
+#   from a description alone is a new speaker each time.
 #   OmniVoice ignores `speed`, so its pace is a target length: ~18
 #   characters a second is its own pace, times `slow`.
 WARM = "bass=g=3.5:f=220:w=0.8,equalizer=f=450:t=q:w=1:g=1.5,treble=g=-4:f=4500"
-_UK = "male, young adult, low pitch, british accent"
 RECIPES = {
-    "ukd-slower":       {"name": "British D · slower", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.12},
-    "ukd-slowest":      {"name": "British D · slowest", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28},
-    "ukd-deep":         {"name": "British D · deeper", "engine": "omnivoice-gguf", "instruct": "male, young adult, very low pitch, british accent", "seed": 47, "slow": 1.12},
-    "ukd-slowest-warm": {"name": "British D · slowest, warm", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28, "warm": True},
+    "ukd-slower":       {"name": "British D · slower", "profile": "British D", "slow": 1.12},
+    "ukd-slowest":      {"name": "British D · slowest", "profile": "British D", "slow": 1.28},
+    "ukd-deep":         {"name": "British D · deeper", "profile": "British D deep", "slow": 1.12},
+    "ukd-slowest-warm": {"name": "British D · slowest, warm", "profile": "British D", "slow": 1.28, "warm": True},
 }
 NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW
 
@@ -204,6 +206,19 @@ def _wav_secs(wav: bytes) -> float:
         return 0.0
 
 
+_profile_ids: dict[str, str] = {}
+
+
+def profile_id(name: str) -> str:
+    """A saved VoiceStudio voice's id, by its name."""
+    if name not in _profile_ids:
+        for p in studio_get("/profiles", 15) or []:
+            _profile_ids[p.get("name")] = p.get("id")
+    if not _profile_ids.get(name):
+        raise RuntimeError(f"VoiceStudio has no voice called {name}")
+    return _profile_ids[name]
+
+
 def is_warm(voice: str) -> bool:
     return bool(RECIPES.get(voice[3:], {}).get("warm")) if voice.startswith("rx:") else False
 
@@ -214,7 +229,11 @@ def speak(voice: str, text: str, language: str = "Auto") -> bytes:
         rc = RECIPES.get(voice[3:])
         if not rc:
             raise RuntimeError(f"Unknown voice {voice}")
-        fields = {"text": text, "language": "English", "engine": rc["engine"]}
+        fields = {"text": text, "language": "English"}
+        if rc.get("profile"):
+            fields["profile_id"] = profile_id(rc["profile"])
+        if rc.get("engine"):
+            fields["engine"] = rc["engine"]
         if rc.get("preset"):
             fields["preset_voice"] = rc["preset"]
         if rc.get("instruct"):
@@ -335,14 +354,20 @@ class Helper:
             self.jobs = ans.get("jobs") or []
         self.last_hello = time.time()
 
+    def top(self) -> list[dict]:
+        """The jobs to make now: the first two - or only the one being
+        listened to, which then has the whole studio (it makes one
+        sentence at a time, so a second book would halve its speed)."""
+        return self.jobs[:1] if self.jobs and self.jobs[0].get("live") else self.jobs[:SLOTS]
+
     def wanted(self, job_id: int) -> bool:
         with self.lock:
-            return any(j["id"] == job_id for j in self.jobs[:SLOTS])
+            return any(j["id"] == job_id for j in self.top())
 
     def pick(self, slot: int) -> dict | None:
         with self.lock:
             busy = {v for k, v in self.taken.items() if k != slot}
-            for j in self.jobs[:SLOTS]:
+            for j in self.top():
                 if j["id"] not in busy:
                     self.taken[slot] = j["id"]
                     return j

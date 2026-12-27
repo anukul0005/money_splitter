@@ -662,6 +662,41 @@ export default function BookReader() {
     prepareBook()
   })
 
+  // Full-screen reading: only the page, with a slim bar of controls on the
+  // right that fades away after a few seconds and comes back on any touch.
+  // The browser's own full screen where it has one (Android, desktop); on an
+  // iPhone the page simply covers the screen.
+  const [full, setFull] = useState(false)
+  const [showBar, setShowBar] = useState(true)
+  const barTimer = useRef(0)
+  const nudge = useCallback(() => {
+    setShowBar(true)
+    clearTimeout(barTimer.current)
+    barTimer.current = setTimeout(() => setShowBar(false), 3000)
+  }, [])
+  const enterFull = () => {
+    setFull(true); nudge()
+    try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {}) } catch { /* not offered */ }
+  }
+  const exitFull = useCallback(() => {
+    setFull(false); clearTimeout(barTimer.current)
+    if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {})
+  }, [])
+  useEffect(() => {
+    if (!full) return
+    const onChange = () => { if (!document.fullscreenElement && document.fullscreenEnabled) setFull(false) }
+    const onKey = (e) => { if (e.key === 'Escape') exitFull() }
+    document.addEventListener('fullscreenchange', onChange)
+    window.addEventListener('keydown', onKey)
+    document.documentElement.classList.add('reader-full')
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      window.removeEventListener('keydown', onKey)
+      document.documentElement.classList.remove('reader-full')
+    }
+  }, [full, exitFull])
+  useEffect(() => () => { clearTimeout(barTimer.current); if (document.fullscreenElement) document.exitFullscreen?.().catch?.(() => {}) }, [])
+
   if (error) return <div className="px-5 pt-10"><button onClick={() => nav('/books')} className="text-xs font-bold text-gray-400 mb-2">← Books</button><p className="text-sm text-red-600">{error}</p></div>
   if (!book || !pages.length) return <p className="text-xs text-gray-400 text-center py-16">Opening…</p>
 
@@ -688,8 +723,33 @@ export default function BookReader() {
   const svg = 'w-4 h-4'
 
   return (
-    <div className={`pb-28 md:pb-10 min-h-full flex flex-col ${T.page}`}>
-      <div className={`px-5 pt-10 md:pt-6 pb-3 sticky top-0 z-10 border-b ${T.bar}`}>
+    <div className={full ? `fixed inset-0 z-[100] overflow-y-auto overscroll-contain ${T.page}` : `pb-28 md:pb-10 min-h-full flex flex-col ${T.page}`}
+      onPointerDown={full ? nudge : undefined} onScroll={full ? nudge : undefined}>
+      {full && (
+        <>
+          <div aria-hidden className={`fixed right-0 top-1/2 -translate-y-1/2 z-[101] w-1 h-16 rounded-l-full transition-opacity duration-500 ${night ? 'bg-[#e3b45c]/40' : 'bg-gray-400/40'} ${showBar ? 'opacity-0' : 'opacity-100'}`} />
+          <div className={`fixed right-2 top-1/2 -translate-y-1/2 z-[102] flex flex-col items-center gap-1.5 p-1.5 rounded-xl border shadow-lg transition-all duration-500 ${T.bar} ${showBar ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-6 pointer-events-none'}`}>
+            <Icon label="Leave full screen" onClick={exitFull}>
+              <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+            </Icon>
+            {narrating && (
+              <button onClick={playing ? pause : play} aria-label={playing ? 'Pause' : 'Read aloud'}
+                className="w-8 h-8 rounded-full bg-brand-400 text-white flex items-center justify-center">
+                {playing ? <span className="text-[11px] font-black">❚❚</span> : <span className="text-xs">▶</span>}
+              </button>
+            )}
+            <Icon label="Previous page" onClick={() => goPage(page - 1)}><span className="text-sm font-bold">‹</span></Icon>
+            <span className={`text-[9px] font-bold tabular-nums ${T.muted}`}>{page + 1}/{pages.length}</span>
+            <Icon label="Next page" onClick={() => goPage(page + 1)}><span className="text-sm font-bold">›</span></Icon>
+            <Icon label="Smaller text" onClick={() => setPref('size', Math.max(0, prefs.size - 1))}><span className="text-[11px] font-bold">A−</span></Icon>
+            <Icon label="Bigger text" onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))}><span className="text-sm font-bold">A+</span></Icon>
+            <Icon on={night} label={night ? 'Night mode on' : 'Night mode off'} onClick={() => setPref('night', !night)}>
+              <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" /></svg>
+            </Icon>
+          </div>
+        </>
+      )}
+      <div className={`px-5 pt-10 md:pt-6 pb-3 sticky top-0 z-10 border-b ${T.bar} ${full ? 'hidden' : ''}`}>
         <button onClick={() => { stop(); nav('/books') }} className={`text-xs font-bold mb-1 ${T.muted}`}>← Books</button>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -713,6 +773,9 @@ export default function BookReader() {
             </Icon>
             <Icon label="Smaller text" onClick={() => setPref('size', Math.max(0, prefs.size - 1))}><span className="text-[11px] font-bold">A−</span></Icon>
             <Icon label="Bigger text" onClick={() => setPref('size', Math.min(SIZES.length - 1, prefs.size + 1))}><span className="text-sm font-bold">A+</span></Icon>
+            <Icon label="Full-screen reading" onClick={enterFull}>
+              <svg className={svg} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+            </Icon>
           </div>
         </div>
         {(chapterParas.length > 1 || (narrating && speaker)) && (
@@ -733,8 +796,8 @@ export default function BookReader() {
         )}
       </div>
 
-      <div ref={textRef} className={`px-5 md:px-10 pt-5 max-w-2xl font-serif leading-relaxed ${size}`}>
-        {narrating && page === pageOf(cur.p) && !playing && (
+      <div ref={textRef} className={`px-5 md:px-10 max-w-2xl font-serif leading-relaxed ${size} ${full ? 'mx-auto pt-[max(1.5rem,env(safe-area-inset-top))] pr-12 md:pr-14 pb-[env(safe-area-inset-bottom)]' : 'pt-5'}`}>
+        {narrating && !full && page === pageOf(cur.p) && !playing && (
           <p className={`text-[11px] font-sans mb-3 ${T.muted}`}>Tap any word to start reading from there.</p>
         )}
         {paras.slice(a, b).map((x, k) => {
@@ -755,7 +818,7 @@ export default function BookReader() {
         </div>
       </div>
 
-      {prefs.narrator && (
+      {prefs.narrator && !full && (
         <div className={prefs.panel ? `sticky bottom-0 z-20 mt-auto border-t px-4 py-2 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] ${T.bar}`
           : 'sticky bottom-0 z-20 mt-auto px-4 py-2 flex flex-col items-end gap-1 pointer-events-none'}>
           {/* Folded by default: just the arrow and play, side by side in a small pill, no bar. */}

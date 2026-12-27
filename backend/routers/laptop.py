@@ -447,11 +447,12 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
     # shortest left first: a short story is done in hours, not after a whole novel
     jobs = sorted(db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making").all(),
                   key=lambda j: (j.total - j.cursor, j.id))
-    # Someone is listening to one of them right now: that one first, so the
-    # laptop (which makes the first two at a time) is always on it.
+    # Someone is listening to one of them right now: that one first, marked
+    # live - the laptop then makes only it (otherwise the first two at a time).
     jobs.sort(key=lambda j: not _FIRST.get(j.id))
     db.commit()
-    return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
+    return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor,
+                                        "live": bool(_FIRST.get(j.id))} for j in jobs]}
 
 
 # ------------------------------------------------------------ one voice for all your Hindi stories

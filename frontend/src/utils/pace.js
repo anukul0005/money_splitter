@@ -25,8 +25,8 @@ const BAR = 12
 export const bar = (done, total) => {
   const f = total ? Math.min(1, done / total) * BAR : 0
   const full = Math.floor(f)
-  const part = ' ▏▎▍▌▋▊▉'[Math.floor((f - full) * 8)]
-  return '█'.repeat(full) + (full < BAR ? part : '') + ' '.repeat(Math.max(0, BAR - full - 1))
+  const part = f - full >= 0.5 ? '▓' : '░'
+  return '█'.repeat(full) + (full < BAR ? part : '') + '░'.repeat(Math.max(0, BAR - full - 1))
 }
 
 // "0.88% |▏           | 190/21563 · 2.9 sentences/min · ~5 d 2 h left"
