@@ -6,7 +6,7 @@
 'use strict';
 const host = document.getElementById('storyAnim');
 if (!host) return;
-const DUR = 85, RH = 320;
+const DUR = 85, MAXPIX = 1500000;
 const FROZEN = typeof window.__ANIM_T === 'number';
 const BASE = window.__ANIM_BASE || '/invite/';
 
@@ -49,7 +49,7 @@ const hash = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return
 const cv = document.createElement('canvas');
 cv.className = 'fl-cv';
 host.prepend(cv);
-const gl = cv.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: FROZEN, powerPreference: 'low-power' });
+const gl = cv.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: FROZEN, powerPreference: 'low-power' });
 const ui = document.createElement('div'); ui.className = 'fl-ui';
 ui.innerHTML = '<div class="fl-fade"></div><div class="fl-card"><small></small><b></b><em></em></div>'
   + '<div class="fl-title"><b>Anukul <i>&amp;</i> Anjali</b><small>27 \u00b7 02 \u00b7 2027</small><em>Aap zaroor aaiye!</em></div>'
@@ -60,15 +60,16 @@ const titleEl = ui.querySelector('.fl-title'), tParts = titleEl.children, xBtn =
 const bar = host.querySelector('.anim-bar i'), icon = host.querySelector('.anim-st');
 if (!gl) { host.classList.add('nogl'); card.style.opacity = 1; cB.textContent = 'Anukul & Anjali'; cSm.textContent = 'Our story'; cEm.textContent = '27 \u00b7 02 \u00b7 2027'; return; }
 
-const VS = `attribute vec3 p,n,c;attribute float e;uniform mat4 VP,M;uniform vec3 L,LC,AC,E;uniform vec4 tint;varying vec3 vc;varying float vd;
-void main(){vec4 w=M*vec4(p,1.);gl_Position=VP*w;vec3 nn=normalize(mat3(M)*n);
+const DERIV = !!gl && !!gl.getExtension('OES_standard_derivatives');
+const VS = `attribute vec3 p,n,c;attribute float e;attribute vec2 u;varying vec2 vu;uniform mat4 VP,M;uniform vec3 L,LC,AC,E;uniform vec4 tint;varying vec3 vc;varying float vd;
+void main(){vu=u;vec4 w=M*vec4(p,1.);gl_Position=VP*w;vec3 nn=normalize(mat3(M)*n);
 float f=nn.y>.5?1.:(nn.y<-.5?.55:(abs(nn.x)>.5?.84:.7));vec3 col=c*tint.rgb;
 vec3 lit=(AC+LC*max(dot(nn,-L),0.))*f;vc=mix(col*lit,col*1.15,clamp(e+tint.a,0.,1.));vd=distance(w.xyz,E);}`;
-const FS = `precision mediump float;uniform vec3 FC;uniform vec2 FR;uniform float mode;varying vec3 vc;varying float vd;
-void main(){float f=clamp((vd-FR.x)/(FR.y-FR.x),0.,1.);
-if(mode>1.5){gl_FragColor=vec4(vc,1.);return;}
+const FS = (DERIV ? '#extension GL_OES_standard_derivatives : enable\n' : '') + `precision mediump float;uniform vec3 FC;uniform vec2 FR;uniform float mode;varying vec3 vc;varying float vd;varying vec2 vu;
+void main(){float f=clamp((vd-FR.x)/(FR.y-FR.x),0.,1.);vec3 vcc=vc;
+${DERIV ? 'vec2 w=fwidth(vu);vec2 d=min(vu,1.-vu);float ed=max(1.-smoothstep(w.x*.6,w.x*1.6,d.x),1.-smoothstep(w.y*.6,w.y*1.6,d.y));float big=1.-smoothstep(.12,.3,max(w.x,w.y));if(mode<.5)vcc*=1.-ed*big*.42*(1.-f);' : ''}
 if(mode>.5){gl_FragColor=vec4(vc*(1.-f*.8),1.);return;}
-gl_FragColor=vec4(mix(vc,FC,f),1.);}`;
+gl_FragColor=vec4(mix(vcc,FC,f),1.);}`;
 const SVS = 'attribute vec2 p;varying float y;void main(){y=p.y*.5+.5;gl_Position=vec4(p,.9999,1.);}';
 const SFS = 'precision mediump float;uniform vec3 top,bot,glow;uniform float hz;varying float y;void main(){float k=smoothstep(hz-.25,1.,y);vec3 c=mix(bot,top,k);c+=glow*exp(-abs(y-hz)*7.);gl_FragColor=vec4(c,1.);}';
 function prog(vs, fs) {
@@ -79,7 +80,7 @@ function prog(vs, fs) {
 const P = prog(VS, FS), SP = prog(SVS, SFS);
 const U = {}; ['VP', 'M', 'L', 'LC', 'AC', 'E', 'tint', 'FC', 'FR', 'mode'].forEach((k) => U[k] = gl.getUniformLocation(P, k));
 const SU = {}; ['top', 'bot', 'glow', 'hz'].forEach((k) => SU[k] = gl.getUniformLocation(SP, k));
-const A = { p: gl.getAttribLocation(P, 'p'), n: gl.getAttribLocation(P, 'n'), c: gl.getAttribLocation(P, 'c'), e: gl.getAttribLocation(P, 'e') };
+const A = { p: gl.getAttribLocation(P, 'p'), n: gl.getAttribLocation(P, 'n'), c: gl.getAttribLocation(P, 'c'), e: gl.getAttribLocation(P, 'e'), u: gl.getAttribLocation(P, 'u') };
 const skyBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
 /* ---------------- meshes ---------------- */
@@ -87,13 +88,14 @@ const FACES = [ // normal, 4 corners in unit cube
   [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]], [[-1, 0, 0], [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]],
   [[0, 1, 0], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]]], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]]],
   [[0, 0, 1], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]], [[0, 0, -1], [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]]];
+const UVAX = [[1, 2], [1, 2], [0, 2], [0, 2], [0, 1], [0, 1]];
 class Mesh {
   constructor(o = [0, 0, 0], s = 1) { this.v = []; this.o = o; this.s = s; }
   face(fi, x, y, z, w, h, d, col, e) {
     const [n, cs] = FACES[fi], s = this.s, o = this.o;
     const pt = (c) => [o[0] + (x + c[0] * w) * s, o[1] + (y + c[1] * h) * s, o[2] + (z + c[2] * d) * s];
-    const q = cs.map(pt);
-    for (const k of [0, 1, 2, 0, 2, 3]) this.v.push(...q[k], ...n, ...col, e);
+    const q = cs.map(pt), ax = UVAX[fi];
+    for (const k of [0, 1, 2, 0, 2, 3]) this.v.push(...q[k], ...n, ...col, e, cs[k][ax[0]], cs[k][ax[1]]);
   }
   box(x, y, z, w, h, d, hx, e = 0, jit = .05) {
     const c = hex(hx), j = 1 + (rnd() - .5) * 2 * jit, col = [c[0] * j, c[1] * j, c[2] * j];
@@ -101,7 +103,7 @@ class Mesh {
     return this;
   }
   upload() {
-    this.n = this.v.length / 10; this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    this.n = this.v.length / 12; this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.v), gl.STATIC_DRAW); this.v = null; return this;
   }
 }
@@ -121,15 +123,15 @@ class Vox {
 }
 // dynamic boxes (particles, ropes, flames) rebuilt every frame
 class Batch {
-  constructor(max) { this.a = new Float32Array(max * 360); this.k = 0; this.buf = gl.createBuffer(); }
+  constructor(max) { this.a = new Float32Array(max * 432); this.k = 0; this.buf = gl.createBuffer(); }
   box(x, y, z, w, h, d, col, e = 1) {
-    if (this.k + 360 > this.a.length) return;
+    if (this.k + 432 > this.a.length) return;
     const a = this.a;
     for (let f = 0; f < 6; f++) {
-      const [n, cs] = FACES[f];
+      const [n, cs] = FACES[f], ax = UVAX[f];
       for (const q of [0, 1, 2, 0, 2, 3]) {
         const c = cs[q]; a[this.k++] = x + (c[0] - .5) * w; a[this.k++] = y + (c[1] - .5) * h; a[this.k++] = z + (c[2] - .5) * d;
-        a[this.k++] = n[0]; a[this.k++] = n[1]; a[this.k++] = n[2]; a[this.k++] = col[0]; a[this.k++] = col[1]; a[this.k++] = col[2]; a[this.k++] = e;
+        a[this.k++] = n[0]; a[this.k++] = n[1]; a[this.k++] = n[2]; a[this.k++] = col[0]; a[this.k++] = col[1]; a[this.k++] = col[2]; a[this.k++] = e; a[this.k++] = c[ax[0]]; a[this.k++] = c[ax[1]];
       }
     }
   }
@@ -137,12 +139,13 @@ class Batch {
     if (!this.k) return;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.a.subarray(0, this.k), gl.DYNAMIC_DRAW);
     attribs(); gl.uniformMatrix4fv(U.M, false, I()); gl.uniform4f(U.tint, 1, 1, 1, 0); gl.uniform1f(U.mode, mode);
-    gl.drawArrays(gl.TRIANGLES, 0, this.k / 10); this.k = 0;
+    gl.drawArrays(gl.TRIANGLES, 0, this.k / 12); this.k = 0;
   }
 }
 function attribs() {
-  gl.vertexAttribPointer(A.p, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(A.n, 3, gl.FLOAT, false, 40, 12);
-  gl.vertexAttribPointer(A.c, 3, gl.FLOAT, false, 40, 24); gl.vertexAttribPointer(A.e, 1, gl.FLOAT, false, 40, 36);
+  gl.vertexAttribPointer(A.p, 3, gl.FLOAT, false, 48, 0); gl.vertexAttribPointer(A.n, 3, gl.FLOAT, false, 48, 12);
+  gl.vertexAttribPointer(A.c, 3, gl.FLOAT, false, 48, 24); gl.vertexAttribPointer(A.e, 1, gl.FLOAT, false, 48, 36);
+  if (A.u >= 0) gl.vertexAttribPointer(A.u, 2, gl.FLOAT, false, 48, 40);
 }
 function drawMesh(m, M, tint = [1, 1, 1], glow = 0) {
   gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); attribs();
@@ -188,7 +191,7 @@ const SKIN_G = 0xb67d56, SKIN_B = 0xf2c7a6, HAIR = 0x1b1210;
 const OUT = {
   sherwani: { coat: 0xf3e8d2, trim: 0xd6a945, legs: 0xeadfc6, shoe: 0xc9a24a, stole: 0x8e1d34, safa: 0xe8742a, safa2: 0xc8102e },
   kurta: { coat: 0x2f4f86, trim: 0xe9d9b6, legs: 0xf1ece2, shoe: 0x6b4228 },
-  bandh: { coat: 0x22202a, trim: 0xd6a945, legs: 0x3a3844, shoe: 0x231a14 },
+  bandh: { coat: 0x7a1f3d, trim: 0xe2b452, legs: 0xe8dcc4, shoe: 0x4a2a1a },
   red: { top: 0xb5122e, skirt: 0xc41632, band: 0xe1b24a, dup: 0xd3203d, bangle: 0xd8233f },
   pink: { top: 0xe3698e, skirt: 0xf4a6c1, band: 0xe8c165, dup: 0xfbd0dd, bangle: 0xd8336b },
   mint: { top: 0x2f9e8f, skirt: 0x8fd3c3, band: 0xf0c86a, dup: 0xc8efe6, bangle: 0xf0c86a },
@@ -428,9 +431,9 @@ const LIGHT = {
   room: { top: 0, bot: 0, glow: 0, hz: .5, fog: 0xf1e1c6, fr: [60, 200], L: [.5, -.6, -.6], LC: [.9, .82, .7], AC: [.62, .54, .48] },
   gold: { top: 0x78b4e6, bot: 0xffdcae, glow: 0x4a2a10, hz: .42, fog: 0xf3d6b5, fr: [130, 440], L: [.45, -.55, -.7], LC: [1.0, .9, .74], AC: [.55, .58, .64] },
   sunset: { top: 0x5b3f8f, bot: 0xff9a6b, glow: 0x7a3010, hz: .46, fog: 0xf59a7a, fr: [90, 330], L: [.5, -.4, -.75], LC: [1.0, .74, .55], AC: [.6, .47, .62] },
-  night: { top: 0x0b0e2e, bot: 0x2b2560, glow: 0x1a1030, hz: .45, fog: 0x1d1a40, fr: [70, 260], L: [.3, -.7, -.6], LC: [.5, .52, .75], AC: [.62, .5, .58] },
-  wed: { top: 0x1a0f2e, bot: 0x5a2340, glow: 0x3a1010, hz: .45, fog: 0x3a1830, fr: [80, 300], L: [.3, -.8, -.5], LC: [.95, .8, .62], AC: [.66, .48, .5] },
-  palN: { top: 0x090c2a, bot: 0x3a2a6a, glow: 0x2a1840, hz: .42, fog: 0x261d4a, fr: [160, 520], L: [.25, -.6, -.75], LC: [.62, .6, .85], AC: [.56, .5, .66] },
+  night: { top: 0x0f1440, bot: 0x3a3170, glow: 0x24143a, hz: .45, fog: 0x1d1a40, fr: [90, 300], L: [.35, -.6, -.7], LC: [.85, .78, .9], AC: [.7, .6, .68] },
+  wed: { top: 0x1a0f2e, bot: 0x5a2340, glow: 0x3a1010, hz: .45, fog: 0x3a1830, fr: [110, 340], L: [.3, -.75, -.55], LC: [1.0, .86, .7], AC: [.74, .58, .58] },
+  palN: { top: 0x090c2a, bot: 0x3a2a6a, glow: 0x2a1840, hz: .42, fog: 0x261d4a, fr: [190, 560], L: [.25, -.6, -.75], LC: [.8, .76, .95], AC: [.66, .6, .74] },
 };
 const CARDS = [ // [from, to, small, big, under]
   [.8, 5.6, 'June 2026', 'Ek kahaani shuru hui\u2026', ''],
@@ -493,8 +496,8 @@ function flames(t, x, y, z, s = 1) {
 function camAt(t) {
   const sc = scene(t);
   if (sc === 'palace') { const k = ease(seg(t, 0, 6)); return [[lerp(-10, 0, k), lerp(34, 13, k), lerp(70, 26, k)], [0, lerp(30, 22, k), -70]]; }
-  if (sc === 'groom') { const k = ease(seg(t, 6, 9)); return [[300 + lerp(-5, -2, k), lerp(9, 9.5, k), lerp(20, 14, k)], [300 + 3, 8.5, -3]]; }
-  if (sc === 'bride') { const k = ease(seg(t, 9, 12)); return [[400 + lerp(5, 2, k), lerp(9, 9, k), lerp(19, 13, k)], [400 - 1, 8.5, -2]]; }
+  if (sc === 'groom') { const k = ease(seg(t, 6, 9)); return [[300 + lerp(-5, -1.5, k), 9.5, lerp(24, 19, k)], [300 + 3.5, 8, -3]]; }
+  if (sc === 'bride') { const k = ease(seg(t, 9, 12)); return [[400 + lerp(5, 2.5, k), 9, lerp(24, 19, k)], [400 - 1, 8, -2]]; }
   if (sc === 'meet') {
     if (t < 19.5) { const k = ease(seg(t, 12, 19.5)); return [[lerp(-6, 0, k), lerp(11, 9, k), lerp(36, 30, k)], [0, 7, 0]]; }
     const k = ease(seg(t, 19.5, 25)), a = lerp(.3, -.15, k); return [[Math.sin(a) * 25, 9, 2 + Math.cos(a) * 25], [0, 7.5, 2]];
@@ -503,13 +506,13 @@ function camAt(t) {
   if (sc === 'swing') { const k = ease(seg(t, 32, 40)); return [[LX + 40 + lerp(9, 3, k), lerp(8, 9, k), lerp(26, 19, k)], [LX + 40, lerp(7, 9, k), -3]]; }
   if (sc === 'propose') {
     if (t < 44) { const k = ease(seg(t, 40, 44)); return [[TZ + lerp(-4, 0, k), 9, lerp(30, 24, k)], [TZ, 7, 0]]; }
-    if (t < 49.5) { const k = ease(seg(t, 44, 49.5)); return [[TZ + lerp(5, 7, k), 7, lerp(21, 18, k)], [TZ, 5.5, 0]]; }
+    if (t < 49.5) { const k = ease(seg(t, 44, 49.5)); return [[TZ + lerp(1.5, 3, k), 7.5, lerp(25, 21, k)], [TZ, 5.5, 0]]; }
     const k = ease(seg(t, 49.5, 53)); return [[TZ + lerp(2, 0, k), lerp(8, 12, k), lerp(22, 32, k)], [TZ, lerp(8, 18, k), lerp(0, -20, k)]];
   }
   if (sc === 'wed') {
     if (t < 57.5) { const k = ease(seg(t, 53, 57.5)), a = lerp(.7, .25, k); return [[W0 + Math.sin(a) * 40, lerp(22, 15, k), Math.cos(a) * 40], [W0, 6, 0]]; }
     if (t < 62) { const k = ease(seg(t, 57.5, 62)); return [[W0 + lerp(-5, 5, k), 10, 27], [W0, 8, 3]]; }
-    if (t < 68.5) { const k = seg(t, 62, 68.5), a = lerp(.4, -1.6, k); return [[W0 + Math.sin(a) * 24, 9, Math.cos(a) * 24], [W0, 5.5, 0]]; }
+    if (t < 68.5) { const k = seg(t, 62, 68.5), a = lerp(.5, -.8, k); return [[W0 + Math.sin(a) * 30, 17, Math.cos(a) * 30], [W0, 4.5, 0]]; }
     const k = ease(seg(t, 68.5, 70)); return [[W0, lerp(10, 14, k), lerp(20, 26, k)], [W0, 8, 3]];
   }
   const k = ease(seg(t, 70, 80)); return [[lerp(0, 0, k), lerp(8.5, 24, k), lerp(20, 70, k)], [0, lerp(8, 24, k), lerp(4, -50, k)]];
@@ -539,8 +542,9 @@ function act(t) {
     const ph = (t - 12.4) * 7;
     const look = seg(t, 17.2, 18);
     const offer = ease(seg(t, 20, 20.8)), taken = t > 22;
-    const g = drawChar(CH.gK, q({ x: gx, z: 2, ry: PI / 2, walk: ph, wa: walking ? 1 : 0, aR: [-1.35 * offer * (taken ? 1 - seg(t, 22, 22.6) : 1), 0], aL: [0, 0], hd: [0, 0, .06 * look], blink: blinkAt(t, 3) }));
-    const b = drawChar(CH.bP, q({ x: bx - close, z: 2, ry: -PI / 2, walk: ph + 1, wa: walking ? 1 : 0, aR: taken ? [-1.3, 0] : [-.9 * seg(t, 21.3, 22), 0], aL: taken ? [lerp(0, -2.3, seg(t, 22.4, 23)), -.3] : [0, 0], hd: [0, .12 * seg(t, 22, 23), -.12 * look], sway: Math.sin(t * 2), blink: blinkAt(t, 4) }));
+    const turn = ease(seg(t, 17.4, 18.6)) * .5;
+    const g = drawChar(CH.gK, q({ x: gx, z: 2, ry: PI / 2 - turn, walk: ph, wa: walking ? 1 : 0, aR: [-1.35 * offer * (taken ? 1 - seg(t, 22, 22.6) : 1), 0], aL: [0, 0], hd: [0, 0, .06 * look], blink: blinkAt(t, 3) }));
+    const b = drawChar(CH.bP, q({ x: bx - close, z: 2, ry: -PI / 2 + turn, walk: ph + 1, wa: walking ? 1 : 0, aR: taken ? [-1.3, 0] : [-.9 * seg(t, 21.3, 22), 0], aL: taken ? [lerp(0, -2.3, seg(t, 22.4, 23)), -.3] : [0, 0], hd: [0, .12 * seg(t, 22, 23), -.12 * look], sway: Math.sin(t * 2), blink: blinkAt(t, 4) }));
     const hand = pos((taken ? b : g).hand(taken ? -1 : -1));
     if (offer > 0) drawMesh(roseMesh, chain(T(hand[0], hand[1] + 1, hand[2]), RZ(taken ? .2 : -.2)));
     const hp = seg(t, 18, 18.5), hf = 1 - seg(t, 20, 20.6);
@@ -553,7 +557,7 @@ function act(t) {
     drawMesh(SETS.lake);
     const x = LX + lerp(-10, 12, seg(t, 25, 32)), ph = (t - 25) * 6.5;
     drawChar(CH.bP, q({ x: x + 2.4, z: 2.6, ry: PI / 2 - .25, walk: ph + PI, wa: .8, aR: [0, -.3], hd: [-.4, 0, 0], blink: blinkAt(t, 1) }));
-    drawChar(CH.gK, q({ x: x - 1.6, z: .2, ry: PI / 2 - .25, walk: ph, wa: .8, aL: [0, .3], hd: [-.5, 0, 0], blink: blinkAt(t, 2) }));
+    drawChar(CH.gK, q({ x: x - 3.4, z: 1.2, ry: PI / 2 - .25, walk: ph, wa: .8, aL: [0, .3], hd: [-.5, 0, 0], blink: blinkAt(t, 2) }));
     for (let i = 0; i < 20; i++) { const tt = ((t - 25) * .08 + hash(i)) % 1; const c = .9 * (1 - tt * .5); bA.box(LX - 30 + hash(i + 1) * 90, 2 + tt * 40, -30 - hash(i + 2) * 60, 1.1, 1.4, 1.1, [c, c * .55, c * .2]); }
     return 'sunset';
   }
@@ -577,8 +581,8 @@ function act(t) {
     const shy = ease(seg(t, 46.6, 47.4)) * (1 - ease(seg(t, 49, 49.8)));
     const nod = t > 49.3 && t < 50.3 ? Math.sin((t - 49.3) * PI * 4) * .22 : 0;
     const gx = TZ - lerp(2.6, 1.3, hug), bx = TZ + lerp(2.6, 1.3, hug);
-    const g = drawChar(CH.gB, q({ x: gx, z: 0, ry: PI / 2, kneel, aR: [lerp(-1.45 * ring, -1.5, hug), lerp(0, .35, hug)], aL: [lerp(0, -1.5, hug), lerp(0, -.35, hug)], hd: [0, -.15 * kneel, 0], blink: blinkAt(t, 1) }));
-    drawChar(CH.bM, q({ x: bx, z: 0, ry: -PI / 2, aR: [lerp(-2.5 * shy, -1.5, hug), lerp(-.5 * shy, .35, hug)], aL: [lerp(-2.5 * shy, -1.5, hug), lerp(.5 * shy, -.35, hug)], hd: [0, .25 * kneel + nod, .1 * hug], blink: blinkAt(t, 2) || hug > .8 }));
+    const g = drawChar(CH.gB, q({ x: gx, z: 0, ry: PI / 2 - .45 * (1 - hug), kneel, aR: [lerp(-1.45 * ring, -1.5, hug), lerp(0, .35, hug)], aL: [lerp(0, -1.5, hug), lerp(0, -.35, hug)], hd: [0, -.15 * kneel, 0], blink: blinkAt(t, 1) }));
+    drawChar(CH.bM, q({ x: bx, z: 0, ry: -PI / 2 + .45 * (1 - hug), aR: [lerp(-2.5 * shy, -1.5, hug), lerp(-.5 * shy, .35, hug)], aL: [lerp(-2.5 * shy, -1.5, hug), lerp(.5 * shy, -.35, hug)], hd: [0, .25 * kneel + nod, .1 * hug], blink: blinkAt(t, 2) || hug > .8 }));
     if (ring > .01) { const h = pos(g.hand(-1)); drawMesh(ringMesh, chain(T(h[0] + .2, h[1] + .3, h[2]), RY(PI / 2), S(ring))); sparkle(h[0] + .3, h[1] + 1.4, h[2], t * 2, 1, [1, 1, .85], .7); }
     for (let i = 0; i < 4; i++) for (let j = 0; j < 14; j++) {
       const [ax, az, bx2, bz2] = [[-15, -15, 15, -15], [-15, -15, -15, 10], [15, -15, 15, 10], [-15, 10, 15, 10]][i], u = j / 13;
@@ -654,10 +658,11 @@ function act(t) {
 }
 
 /* ---------------- frame ---------------- */
-let W = 240, Hh = RH;
+let W = 300, Hh = 400;
 function size() {
-  const r = host.getBoundingClientRect(), asp = (r.width || 300) / (r.height || 400);
-  Hh = RH; W = Math.max(120, Math.round(RH * asp));
+  const r = host.getBoundingClientRect(), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  let w = (r.width || 300) * dpr, h = (r.height || 400) * dpr; const k = Math.min(1, Math.sqrt(MAXPIX / (w * h)));
+  W = Math.max(120, Math.round(w * k)); Hh = Math.max(160, Math.round(h * k));
   if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
   host.style.setProperty('--fw', (r.width || 300) + 'px');
   host.style.setProperty('--fh', (r.height || 400) + 'px');
@@ -682,7 +687,7 @@ function render(t) {
     gl.depthMask(true);
   }
   gl.useProgram(P);
-  [A.p, A.n, A.c, A.e].forEach((a) => gl.enableVertexAttribArray(a));
+  [A.p, A.n, A.c, A.e, A.u].forEach((a) => { if (a >= 0) gl.enableVertexAttribArray(a); });
   gl.uniformMatrix4fv(U.VP, false, VP); gl.uniform3fv(U.E, eye);
   const l = Lt.L, ln = Math.hypot(...l); gl.uniform3f(U.L, l[0] / ln, l[1] / ln, l[2] / ln);
   gl.uniform3fv(U.LC, Lt.LC); gl.uniform3fv(U.AC, Lt.AC); gl.uniform3fv(U.FC, hex(Lt.fog)); gl.uniform2fv(U.FR, Lt.fr);
@@ -691,13 +696,13 @@ function render(t) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false);
   bA.draw(1);
   gl.disable(gl.BLEND); gl.depthMask(true);
-  [A.p, A.n, A.c, A.e].forEach((a) => gl.disableVertexAttribArray(a));
+  [A.p, A.n, A.c, A.e, A.u].forEach((a) => { if (a >= 0) gl.disableVertexAttribArray(a); });
   overlay(t);
 }
 function overlay(t) {
   // dips between shots
   let dip = Math.max(1 - seg(t, 0, .6), 0);
-  for (const c of CUTS) dip = Math.max(dip, 1 - Math.abs(t - c) / .3);
+  for (const c of CUTS) dip = Math.max(dip, (1 - Math.abs(t - c) / .22) * .85);
   fadeEl.style.opacity = clamp(dip).toFixed(2);
   const cd = CARDS.find(([a, b]) => t >= a && t < b);
   if (cd) {
