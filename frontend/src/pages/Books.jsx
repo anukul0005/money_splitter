@@ -138,7 +138,6 @@ function Trailer({ slug, load, title, onClose, onRead }) {
   const box = useRef(null)
   const vid = useRef(null)
   const [ended, setEnded] = useState(false)
-  const [blocked, setBlocked] = useState(false)
   const [src, setSrc] = useState(slug ? classicTrailerUrl(slug) : null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -147,34 +146,32 @@ function Trailer({ slug, load, title, onClose, onRead }) {
     load().then((r) => { url = URL.createObjectURL(r.data); if (live) setSrc(url) }).catch(() => live && setFailed(true))
     return () => { live = false; if (url) URL.revokeObjectURL(url) }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (src && !slug) vid.current?.play().catch(() => setBlocked(true)) }, [src, slug])
+  useEffect(() => { if (src && !slug) vid.current?.play().catch(() => {}) }, [src, slug])
   const close = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
     onClose()
   }
   useEffect(() => {
     box.current?.requestFullscreen?.().catch(() => {})
-    vid.current?.play().catch(() => setBlocked(true))
+    // Try to start it; if the phone won't play by itself, its own ▶ control is there
+    if (slug) vid.current?.play().catch(() => {})
     const k = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) onClose() }
     window.addEventListener('keydown', k)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev }
   }, [])  // eslint-disable-line react-hooks/exhaustive-deps
-  const again = () => { setEnded(false); vid.current.currentTime = 0; vid.current.play().catch(() => setBlocked(true)) }
+  const again = () => { setEnded(false); vid.current.currentTime = 0; vid.current.play().catch(() => {}) }
   return (
     <div ref={box} className="fixed inset-0 z-[60] bg-black flex items-center justify-center" style={{ height: '100dvh' }}>
       {!src && !failed && <p className="absolute text-white/70 text-sm">Loading the trailer…</p>}
       {failed && <p className="absolute text-white/80 text-sm px-8 text-center">Couldn't load the trailer - check your connection.</p>}
       <video ref={vid} src={src || undefined} playsInline controls={!ended} preload="auto"
-        onPlay={() => setBlocked(false)} onEnded={() => setEnded(true)}
+        onPlay={() => setEnded(false)} onEnded={() => setEnded(true)}
         className="w-full h-full object-contain bg-black" aria-label={`${title} - trailer`} />
       <button onClick={close} aria-label="Close"
         className="absolute right-3 w-10 h-10 rounded-full bg-black/60 text-white text-lg font-bold border border-white/30"
         style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>✕</button>
-      {blocked && !ended && (
-        <button onClick={again} className="absolute inset-0 m-auto w-20 h-20 rounded-full bg-white/90 text-3xl text-gray-900" aria-label="Play">▶</button>
-      )}
       {ended && (
         <div className="absolute inset-x-0 bottom-0 p-6 pb-10 flex flex-col items-center gap-3 bg-gradient-to-t from-black via-black/80 to-transparent">
           {onRead && <button onClick={() => { close(); onRead() }} className="btn-primary px-8 py-3 text-base">Read {title} ›</button>}
