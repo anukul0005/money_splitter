@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-VERSION = "1.1"
+VERSION = "1.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.environ.get("SETTLE_SERVER", "https://www.settle0.in.net/api").rstrip("/")
 STUDIO = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
@@ -517,6 +517,110 @@ class Helper:
         stay_awake(busy)
 
 
+# ------------------------------------------------------------ your own audiobooks
+#
+# Folders of MP3s found on this laptop are listed in Laptop studio; a folder
+# picked there for a book is listened to (Whisper, in VoiceStudio's Python),
+# matched to the book's text and sent as it is - see audiobook_sync.py.
+
+VS_PY = os.path.join(os.environ.get("APPDATA", ""), "VoiceStudio", "runtime", "project", ".venv", "Scripts", "python.exe")
+WHISPER = os.path.join(HERE, "whisper-base.en")
+BOOKS_CACHE = os.path.join(HERE, "audiobooks")
+LOOK_IN = [os.path.join(os.path.expanduser("~"), d) for d in ("Downloads", "Music", "Desktop", "Documents")]
+AB_PROGRESS: dict = {}
+_ab_folders: list = []
+_ab_said = [0.0]
+
+
+def audio_folders() -> list[dict]:
+    """Folders (three levels down at most) holding 3 or more MP3s."""
+    out = []
+    for top in LOOK_IN:
+        for root, dirs, files in os.walk(top):
+            if root[len(top):].count(os.sep) >= 3:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in ("node_modules", "venv", ".venv")]
+            mp3 = [f for f in files if f.lower().endswith(".mp3")]
+            if len(mp3) >= 3:
+                mb = sum(os.path.getsize(os.path.join(root, f)) for f in mp3) / 1e6
+                out.append({"path": root, "name": os.path.relpath(root, os.path.expanduser("~")), "files": len(mp3), "mb": mb})
+    return out[:60]
+
+
+def ab_status(force: bool = False) -> None:
+    if not force and time.time() - _ab_said[0] < 15:
+        return
+    _ab_said[0] = time.time()
+    try:
+        server("POST", "/laptop/audiobook/status", {"folders": _ab_folders, "jobs": AB_PROGRESS})
+    except Exception as e:
+        log("audiobook status:", e)
+
+
+def make_audiobook(job: dict) -> None:
+    import hashlib
+    import re as _re
+    import audiobook_sync as ab
+    bid, folder = job["book_id"], job["folder"]
+    key = str(bid)
+    asr = os.path.join(BOOKS_CACHE, hashlib.sha1(folder.lower().encode()).hexdigest()[:12], "asr")
+    n_files = len(ab.tracks_in(folder))
+    began, spent, heard = time.time(), 0.0, 0
+
+    def say(stage, done, total, note="", eta=None):
+        AB_PROGRESS[key] = {"stage": stage, "done": done, "total": total, "note": note, "eta_s": eta, "at": int(time.time())}
+        ab_status(force=stage != "listening" and stage != "sending" or done == total)
+
+    log("audiobook: listening to", folder, "for book", bid)
+    say("listening", 0, n_files)
+    p = subprocess.Popen([VS_PY, "-u", os.path.join(HERE, "audiobook_listen.py"), folder, asr, WHISPER],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                         errors="replace", creationflags=NO_WINDOW)
+    last_check = time.time()
+    for line in p.stdout:
+        m = _re.match(r"track (\d+)/(\d+) (\d+)", line)
+        if m:
+            k, n, secs = int(m[1]), int(m[2]), int(m[3])
+            if secs:
+                spent += secs; heard += 1
+            eta = int(spent / heard * (n - k)) if heard else None
+            say("listening", k, n, "", eta)
+        if time.time() - last_check > 120:       # still wanted? (removed in the app: stop)
+            last_check = time.time()
+            try:
+                if not any(w["book_id"] == bid for w in server("GET", "/laptop/audiobook/wanted")):
+                    p.kill(); AB_PROGRESS.pop(key, None); log("audiobook: removed in the app, stopped"); return
+            except Exception:
+                pass
+    if p.wait():
+        say("error", 0, 0, "Listening stopped - it carries on next time")
+        raise RuntimeError("the listener stopped")
+    r = ab.send(bid, folder, asr, say)
+    say("done", n_files, n_files, f"{r.get('coverage')}% of the words matched")
+    log("audiobook: done", bid, r, "in", int(time.time() - began), "s")
+
+
+def audiobooks_loop() -> None:
+    global _ab_folders
+    time.sleep(20)
+    while True:
+        try:
+            if token():
+                _ab_folders = audio_folders()
+                wanted = server("GET", "/laptop/audiobook/wanted")
+                for k in list(AB_PROGRESS):
+                    if not any(str(w["book_id"]) == k for w in wanted):
+                        AB_PROGRESS.pop(k, None)
+                ab_status(force=True)
+                job = next((w for w in wanted if not w.get("ready") and os.path.isdir(w["folder"])), None)
+                if job and os.path.exists(VS_PY):
+                    make_audiobook(job)
+                    continue
+        except Exception as e:
+            log("audiobook failed:", type(e).__name__, e)
+        time.sleep(60)
+
+
 def main() -> None:
     if not token():
         log("no token.txt - link this laptop from Books -> Laptop in the app")
@@ -527,6 +631,7 @@ def main() -> None:
     if "--once" not in sys.argv:
         for slot in range(SLOTS):
             threading.Thread(target=h.worker, args=(slot,), daemon=True).start()
+        threading.Thread(target=audiobooks_loop, daemon=True).start()
     while True:
         try:
             if token():

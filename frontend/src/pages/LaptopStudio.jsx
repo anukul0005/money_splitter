@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  askLaptop, deleteAllLaptopJobs, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
+  askLaptop, deleteAllLaptopJobs, getAudiobooks, listBooks, pickAudiobook, unpickAudiobook, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
   linkLaptop, pauseLaptopJob, resumeLaptopJob, setLaptopVoiceShown, stopLaptopJob, unlinkLaptop,
 } from '../api'
-import { paceLine, pct as pctOf } from '../utils/pace'
+import { bar, eta, paceLine, pct as pctOf } from '../utils/pace'
 import { ask } from '../components/ConfirmDialog'
 import Dropdown from '../components/Dropdown'
 
@@ -217,6 +217,85 @@ function Job({ j, onChange }) {
   )
 }
 
+// Your own audiobook (a folder of MP3s on the laptop) for one of your
+// books: the laptop listens to it, matches it to the text and sends it as
+// it is - then the reader plays it with the words lit as they're heard.
+const STAGES = { listening: '👂 Listening', matching: '🔗 Matching to the text', sending: '⬆ Sending', done: '✓ Ready', error: '⚠' }
+function Audiobooks() {
+  const [a, setA] = useState(null)
+  const [books, setBooks] = useState([])
+  const [folder, setFolder] = useState('')
+  const [book, setBook] = useState('')
+  const [msg, setMsg] = useState('')
+  const load = () => getAudiobooks().then((r) => setA(r.data)).catch(() => {})
+  useEffect(() => {
+    listBooks().then((r) => setBooks(r.data || [])).catch(() => {})
+    load()
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, 5000)
+    return () => clearInterval(t)
+  }, [])
+  // A folder's name suggests its book: "Anna" -> Anna Karenina
+  const guess = (f) => {
+    const words = (f.name.split(/[\\/]/).pop() || '').toLowerCase().split(/[^a-z\u0900-\u097f]+/).filter((w) => w.length > 2)
+    return books.find((b) => words.some((w) => b.title.toLowerCase().includes(w)))
+  }
+  const pickFolder = (v) => {
+    setFolder(v)
+    const g = guess(a.folders.find((f) => f.path === v) || { name: '' })
+    if (g && !book) setBook(String(g.id))
+  }
+  const go = async () => {
+    setMsg('')
+    try { await pickAudiobook(Number(book), folder); setFolder(''); setBook(''); load() }
+    catch (e) { setMsg(err(e, "Couldn't pick that.")) }
+  }
+  const remove = async (w) => {
+    if (await ask(`Remove the recording from "${w.title}"? What was sent is deleted from the server; your files on the laptop stay.`, { ok: 'Remove', danger: true })) {
+      await unpickAudiobook(w.book_id).catch(() => {}); load()
+    }
+  }
+  if (!a) return null
+  const taken = new Set(a.wanted.map((w) => w.folder))
+  const folderOptions = a.folders.filter((f) => !taken.has(f.path))
+    .map((f) => ({ value: f.path, label: `📁 ${f.name} · ${f.files} files · ${f.mb >= 1000 ? `${(f.mb / 1000).toFixed(1)} GB` : `${Math.round(f.mb)} MB`}` }))
+  const bookOptions = books.map((b) => ({ value: String(b.id), label: b.author ? `${b.title} · ${b.author}` : b.title }))
+  return (
+    <section className="bg-white border border-amber-200 rounded-md p-4 space-y-2">
+      <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Your audiobooks</p>
+      <p className="text-[10px] text-gray-400">Have a recording of a book? Pick its folder and the book. The laptop listens to it (about 10× faster than it plays), matches every word to the text, and sends the files as they are - never cut. Then the reader plays it with the words lit as they're heard; tap any word to start there.</p>
+      {a.wanted.map((w) => {
+        const pr = w.progress
+        const stage = w.ready && (!pr || pr.stage === 'done') ? 'done' : pr?.stage
+        return (
+          <div key={w.book_id} className="border-t border-amber-100 pt-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-bold text-gray-800 truncate">🎧 {w.title}</p>
+              <button onClick={() => remove(w)} className="text-[11px] font-bold text-red-500 shrink-0">Remove</button>
+            </div>
+            <p className="text-[10px] text-gray-400 truncate">📁 {w.folder}</p>
+            <p className="text-[11px] text-gray-600 mt-0.5">
+              {stage === 'done' ? <>✓ Ready - open the book and press play{pr?.note ? ` · ${pr.note}` : ''}</>
+                : pr ? <>{STAGES[pr.stage] || pr.stage}{pr.total > 1 ? <>{' '}<span className="font-mono">|{bar(pr.done, pr.total)}|</span> {pctOf(pr.done, pr.total)}% · {pr.done}/{pr.total} tracks</> : ''}{pr.eta_s ? ` · ${eta(pr.eta_s)} left` : ''}{pr.note ? ` · ${pr.note}` : ''}{a.up ? '' : " · laptop off - it carries on when it's on"}</>
+                  : a.up ? 'Starting on the laptop…' : "Waiting - it starts when the laptop is on."}
+            </p>
+          </div>
+        )
+      })}
+      {folderOptions.length ? (
+        <div className="space-y-2 border-t border-amber-100 pt-2">
+          <Dropdown size="sm" className="w-full" value={folder} options={folderOptions} onChange={pickFolder} placeholder="Pick the recording's folder…" />
+          <Dropdown size="sm" className="w-full" value={book} options={bookOptions} onChange={setBook} placeholder="Pick its book…" />
+          <button disabled={!folder || !book} onClick={go}
+            className="w-full py-2 rounded-md bg-brand-400 text-white text-xs font-bold disabled:opacity-40">Match and send</button>
+          {msg && <p className="text-[11px] text-red-600">{msg}</p>}
+        </div>
+      ) : (
+        <p className="text-xs text-gray-500 border-t border-amber-100 pt-2">{a.seen ? 'No other folder of MP3s found in Downloads, Music, Desktop or Documents on the laptop.' : 'The folders appear once the laptop helper is updated and on.'}</p>
+      )}
+    </section>
+  )
+}
+
 export default function LaptopStudio() {
   const nav = useNavigate()
   const [o, setO] = useState(null)
@@ -303,6 +382,8 @@ export default function LaptopStudio() {
                 <Design />
               </section>
             )}
+
+            <Audiobooks />
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
               <div className="flex items-center justify-between gap-2">

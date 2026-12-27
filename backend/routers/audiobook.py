@@ -26,7 +26,9 @@ from sqlalchemy.orm import Session
 from auth import _secret, current_user
 from database import get_db
 from models import Book, User
-from routers.laptop import DATA, _laptop
+from pydantic import BaseModel
+
+from routers.laptop import DATA, _laptop, _mine, is_up
 
 router = APIRouter(tags=["audiobook"])
 
@@ -56,6 +58,93 @@ def _sig(user_id: int, book_id: int, until: int) -> str:
 
 def remove(user_id: int, book_id: int) -> None:
     shutil.rmtree(_dir(user_id, book_id), ignore_errors=True)
+
+
+# ------------------------------------------------------------ what to send (picked in Laptop studio)
+#
+# ROOT/<uid>/wanted.json: [{"book_id", "folder"}] - picked in the app.
+# ROOT/<uid>/laptop.json: what the laptop last said - the folders of MP3s it
+# found, and how far it has got with each picked book.
+
+def _udir(user_id: int) -> str:
+    return os.path.join(ROOT, str(int(user_id)))
+
+
+def _read(user_id: int, name: str, empty):
+    try:
+        return json.load(open(os.path.join(_udir(user_id), name), encoding="utf-8"))
+    except (OSError, ValueError):
+        return empty
+
+
+def _write(user_id: int, name: str, data) -> None:
+    os.makedirs(_udir(user_id), exist_ok=True)
+    p = os.path.join(_udir(user_id), name)
+    with open(p + ".part", "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(p + ".part", p)
+
+
+def _has(user_id: int, book_id: int) -> bool:
+    return os.path.exists(os.path.join(_dir(user_id, book_id), "sync.json"))
+
+
+@router.get("/audiobooks")
+def audiobooks(db: Session = Depends(get_db), me: User = Depends(current_user)):
+    lp = _mine(db, me)
+    said = _read(me.id, "laptop.json", {})
+    books = {b.id: b.title for b in db.query(Book).filter(Book.owner == me.name).all()}
+    wanted = [w | {"title": books.get(w["book_id"], "?"), "progress": (said.get("jobs") or {}).get(str(w["book_id"])),
+                   "ready": _has(me.id, w["book_id"])}
+              for w in _read(me.id, "wanted.json", []) if w["book_id"] in books]
+    return {"linked": bool(lp), "up": is_up(lp), "folders": said.get("folders") or [], "wanted": wanted,
+            "seen": said.get("at")}
+
+
+class Pick(BaseModel):
+    book_id: int
+    folder: str
+
+
+@router.post("/audiobooks")
+def pick(payload: Pick, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    _owned(db, me.id, payload.book_id)
+    folders = {f["path"] for f in _read(me.id, "laptop.json", {}).get("folders") or []}
+    if payload.folder not in folders:
+        raise HTTPException(400, "That folder isn't one your laptop found")
+    wanted = [w for w in _read(me.id, "wanted.json", []) if w["book_id"] != payload.book_id]
+    wanted.append({"book_id": payload.book_id, "folder": payload.folder})
+    _write(me.id, "wanted.json", wanted)
+    return {"ok": True}
+
+
+@router.delete("/audiobooks/{book_id}")
+def unpick(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
+    """Stop sending it and remove what was sent - your files on the laptop stay."""
+    _owned(db, me.id, book_id)
+    _write(me.id, "wanted.json", [w for w in _read(me.id, "wanted.json", []) if w["book_id"] != book_id])
+    remove(me.id, book_id)
+    return {"ok": True}
+
+
+@router.get("/laptop/audiobook/wanted")
+def laptop_wanted(x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    return [w | {"ready": _has(lp.user_id, w["book_id"])} for w in _read(lp.user_id, "wanted.json", [])]
+
+
+class Said(BaseModel):
+    folders: list[dict] = []
+    jobs: dict = {}
+
+
+@router.post("/laptop/audiobook/status")
+def laptop_status(payload: Said, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    lp = _laptop(db, x_laptop_token)
+    folders = [{"path": str(f.get("path"))[:400], "name": str(f.get("name"))[:200], "files": int(f.get("files") or 0),
+                "mb": round(float(f.get("mb") or 0), 1), "secs": float(f.get("secs") or 0)} for f in payload.folders[:60]]
+    _write(lp.user_id, "laptop.json", {"folders": folders, "jobs": payload.jobs, "at": int(time.time())})
+    return {"ok": True}
 
 
 # ------------------------------------------------------------ from the laptop
