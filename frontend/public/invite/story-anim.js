@@ -19,91 +19,137 @@ let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647
 const SK_G = '#c48a62', SK_G2 = '#a97050', SK_B = '#edbf9b', SK_B2 = '#d69c78';
 const HEART = 'M0 5C-7-1-9-7-5-10-2-12 0-9 0-8 0-9 2-12 5-10 9-7 7-1 0 5Z';
 
-function eyes(x, y, r, lash) {
-  // open eyes (pupils move as one group) + happy closed eyes
-  const one = (ex) => `<ellipse cx="${ex}" cy="${y}" rx="${r}" ry="${r * 1.25}" fill="#1f1411"/><circle cx="${ex + r * .35}" cy="${y - r * .45}" r="${r * .38}" fill="#fff"/>`
-    + (lash ? `<path d="M${ex - r * 1.3} ${y - r * .9}q${r * 1.3}-${r * 1.4} ${r * 2.6} 0" stroke="#1f1411" stroke-width="1.4" fill="none" stroke-linecap="round"/>` : '');
-  const shut = (ex) => `<path d="M${ex - r * 1.2} ${y}q${r * 1.2}-${r * 1.5} ${r * 2.4} 0" stroke="#1f1411" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
-  return `<g data-k="open"><g data-k="pupils">${one(-x)}${one(x)}</g></g><g data-k="shut" style="display:none">${shut(-x)}${shut(x)}</g>`;
+const OL = '#3b2420';   // one ink line for everyone - keeps the drawings crisp
+
+function eyes(id, x, y, r, lash) {
+  // white of the eye, a brown iris that can look left/right (clipped to the eye), a lid line; plus happy closed eyes
+  const rx = r * 1.4, ry = r * 1.12;
+  const white = (ex) => `<ellipse cx="${ex}" cy="${y}" rx="${rx}" ry="${ry}"/>`;
+  const iris = (ex) => `<circle cx="${ex}" cy="${y + .3}" r="${r}" fill="#5a3320"/><circle cx="${ex}" cy="${y + .3}" r="${r * .55}" fill="#120a08"/><circle cx="${ex + r * .4}" cy="${y - r * .35}" r="${r * .34}" fill="#fff"/>`;
+  const lid = (ex, s) => `<path d="M${ex - rx - .6} ${y + .4}Q${ex} ${y - ry * 2.05} ${ex + rx + .6} ${y + .4}" stroke="${OL}" stroke-width="${lash ? 2.1 : 1.7}" fill="none" stroke-linecap="round"/>`
+    + (lash ? `<path d="M${ex + s * (rx + .2)} ${y - .4}l${s * 2.4}-1.6" stroke="${OL}" stroke-width="1.5" stroke-linecap="round"/>` : '');
+  const shut = (ex) => `<path d="M${ex - rx} ${y}Q${ex} ${y - ry * 1.7} ${ex + rx} ${y}" stroke="${OL}" stroke-width="1.9" fill="none" stroke-linecap="round"/>`;
+  return `<clipPath id="${id}">${white(-x)}${white(x)}</clipPath>
+  <g data-k="open"><g fill="#fff" stroke="${OL}" stroke-width=".8">${white(-x)}${white(x)}</g>
+    <g clip-path="url(#${id})"><g data-k="pupils">${iris(-x)}${iris(x)}</g></g>${lid(-x, -1)}${lid(x, 1)}</g>
+  <g data-k="shut" style="display:none">${shut(-x)}${shut(x)}</g>`;
 }
 
 const garland = (w, d) => {
   let s = '';
-  for (let i = 0; i <= 14; i++) {
-    const a = Math.PI * i / 14, x = -Math.cos(a) * w, y = Math.sin(a) * d;
-    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="${i % 2 ? '#f6b21b' : '#ef7d12'}" stroke="#c2570c" stroke-width=".6"/>`;
+  for (let i = 0; i <= 16; i++) {
+    const a = Math.PI * i / 16, x = -Math.cos(a) * w, y = Math.sin(a) * d;
+    s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.3" fill="${i % 3 === 1 ? '#f6b21b' : i % 3 ? '#ef7d12' : '#fbe3e8'}" stroke="#a3480b" stroke-width=".7"/><circle cx="${(x - 1).toFixed(1)}" cy="${(y - 1.2).toFixed(1)}" r="1.4" fill="#fff" opacity=".45"/>`;
   }
-  return s + `<circle cx="0" cy="${d + 6}" r="5" fill="#d8233f"/><path d="M-3 ${d + 10}l3 8 3-8z" fill="#f6b21b"/>`;
+  return s + `<circle cx="0" cy="${d + 6}" r="5.4" fill="#d8233f" stroke="#7a0f22" stroke-width=".8"/><path d="M-3 ${d + 10}l3 9 3-9z" fill="#f6b21b" stroke="#a3480b" stroke-width=".6"/>`;
 };
 
+// a hand: palm + thumb, drawn hanging down from the end of the sleeve
+const hand = (sk, mehendi) => `<path d="M-5.5 57Q-7 66-4 71Q0 74 4 71Q7 66 5.5 57Z" fill="${sk}" stroke="${OL}" stroke-width="1.1"/>
+  <path d="M5 59Q9.5 61 8.5 66.5" fill="none" stroke="${OL}" stroke-width="1.1" stroke-linecap="round"/>`
+  + (mehendi ? `<g data-k="mehendi" fill="none" stroke="#8a3a1a" stroke-width=".7"><circle cx="0" cy="64.5" r="2.4"/><circle cx="0" cy="64.5" r=".8" fill="#8a3a1a"/><path d="M-3.6 59.5h7.2M-3.6 69.5q3.6 2 7.2 0"/></g>` : '');
+
 function groomSVG() {
-  const arm = (k) => `<g data-k="${k}"><path d="M-8-4Q-12 30-9 60L8 60Q10 30 7-4Z" fill="url(#ivoryG)" stroke="#d6ccb9" stroke-width="1"/>
-    <path d="M-9 52h17" stroke="#d7c3a4" stroke-width="3"/><circle cx="0" cy="66" r="7" fill="${SK_G}"/></g>`;
-  const leg = (k, x) => `<g data-k="${k}"><path d="M${x - 8}-52h16l-1 46h-14z" fill="#efe9dd" stroke="#d6cdbd"/>
-    <ellipse cx="${x}" cy="-4" rx="12" ry="5.5" fill="#fdfcf8" stroke="#d3ccbf"/></g>`;
-  let btn = ''; for (let y = -128; y <= -64; y += 9) btn += `<circle cx="3.5" cy="${y}" r="1.4" fill="#bdb09a"/>`;
+  const arm = (k) => `<g data-k="${k}"><path d="M-9-4Q-13 28-10 57L9 57Q11 28 8-4Z" fill="url(#ivoryG)" stroke="${OL}" stroke-width="1.3"/>
+    <path d="M-9-4Q-13 28-10 57L9 57Q11 28 8-4Z" fill="url(#emb)" opacity=".9"/>
+    <path d="M2 4Q3 30 2 52" stroke="#cfc2aa" stroke-width="1.2" fill="none"/>
+    <path d="M-10 51.5h19.5" stroke="#c9a96e" stroke-width="3.4"/><path d="M-10 51.5h19.5" stroke="#fff3cf" stroke-width="1" stroke-dasharray="1.4 1.8"/>${hand(SK_G, false)}</g>`;
+  const leg = (k, x) => `<g data-k="${k}"><path d="M${x - 8.5}-50h17l-1.5 42h-14z" fill="#f1ece2" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M${x - 7}-20q7 2 14 0M${x - 7}-15q7 2 14 0M${x - 7}-10q7 2 14 0" stroke="#d3c8b6" stroke-width="1" fill="none"/>
+    <path d="M${x - 12}-9Q${x - 13}-2 ${x - 8} 0H${x + 9}Q${x + 17} 0 ${x + 16}-4Q${x + 9}-5 ${x + 6}-9Z" fill="#fbf9f4" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M${x - 5}-5h9" stroke="#c9a96e" stroke-width="1.6" stroke-dasharray="1.6 1.4"/></g>`;
+  let btn = ''; for (let y = -127; y <= -62; y += 9) btn += `<circle cx="3.8" cy="${y}" r="1.6" fill="#e9e4dc" stroke="#9c8f7a" stroke-width=".7"/>`;
+  const coat = 'M-30-136Q-36-100-38-46L38-46Q36-100 30-136Q15-143 0-143Q-15-143-30-136Z';
   return `<g data-k="root">
+  <ellipse cx="0" cy="-1" rx="40" ry="6.5" fill="#000" opacity=".22"/>
   ${leg('legL', -11)}${leg('legR', 11)}
   <g data-k="armL" transform="translate(-27 -132)">${arm('a')}</g>
-  <path d="M-30-136Q-35-100-37-46L37-46Q35-100 30-136Q15-143 0-143Q-15-143-30-136Z" fill="url(#ivoryG)" stroke="#d6ccb9"/>
-  <path d="M-30-136Q-35-100-37-46L37-46Q35-100 30-136Q15-143 0-143Q-15-143-30-136Z" fill="url(#seq)" opacity=".8"/>
-  <path d="M-37-55H37" stroke="#e2d4bb" stroke-width="5" opacity=".8"/><path d="M0-140V-46" stroke="#d3c7b2"/>${btn}
-  <path d="M17-122l3 3 3-3-3-3zM20-119v5" stroke="#c9a96e" fill="#e8d4a2" stroke-width="1"/>
-  <rect x="-7" y="-152" width="14" height="13" fill="${SK_G2}"/>
-  <path d="M-12-142Q0-135 12-142L11-150Q0-145-11-150Z" fill="#f4efe5" stroke="#d6ccb9"/>
+  <path d="${coat}" fill="url(#ivoryG)"/>
+  <path d="${coat}" fill="url(#emb)"/>
+  <path d="M18-140Q32-100 34-46H38Q36-100 30-136Z" fill="#cfc4b0" opacity=".55"/>
+  <path d="M-30-136Q-36-100-38-46" stroke="#fff" stroke-width="2" opacity=".6" fill="none"/>
+  <path d="M-38-56H38V-46H-38Z" fill="#e8dcc6"/><path d="M-37-51H37" stroke="#c9a96e" stroke-width="1.4" stroke-dasharray="3 2"/>
+  <path d="M-14-46Q-12-80-10-118M14-46Q12-80 12-110" stroke="#d6cab5" stroke-width="1" fill="none"/>
+  <path d="${coat}" fill="none" stroke="${OL}" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M0-139V-46" stroke="#b9ad97" stroke-width="1.2"/>${btn}
+  <path d="M13-118h12l-1.5 5h-9z" fill="#f7f3ec" stroke="${OL}" stroke-width=".8"/>
+  <g transform="translate(20 -121)"><circle r="3.6" fill="#e3c47a" stroke="#8a6526" stroke-width=".8"/><circle r="1.4" fill="#b3163a"/><path d="M0 3.6v6M-2 8l2 3 2-3" stroke="#c9a96e" stroke-width="1" fill="none"/></g>
+  <path d="M-6.5-153h13v14h-13z" fill="${SK_G2}" stroke="${OL}" stroke-width="1.1"/>
+  <path d="M-12-142Q0-135 12-142L11.5-151Q0-146-11.5-151Z" fill="#f6f2ea" stroke="${OL}" stroke-width="1.2"/>
+  <path d="M-11.5-148Q0-143 11.5-148" stroke="#c9a96e" stroke-width="1.4" fill="none"/>
   <g data-k="garland" opacity="0" transform="translate(0 -138)">${garland(19, 34)}</g>
   <g data-k="armR" transform="translate(27 -132)">${arm('a')}</g>
   <g data-k="head" transform="translate(0 -150)">
-    <ellipse cx="-26" cy="-24" rx="5" ry="7.5" fill="${SK_G2}"/><ellipse cx="26" cy="-24" rx="5" ry="7.5" fill="${SK_G2}"/>
-    <ellipse cx="0" cy="-26" rx="26" ry="30" fill="${SK_G}"/>
-    <path d="M-25-30Q-27 4 0 9Q27 4 25-30Q23-14 15-10Q0-15-15-10Q-23-14-25-30Z" fill="#2a1c16" opacity=".88"/>
-    <path d="M-12-13Q0-19 12-13Q6-10 0-12Q-6-10-12-13Z" fill="#20140f"/>
-    <path d="M-8-9Q0-2 8-9Q0-6-8-9Z" fill="#fff"/>
-    <path d="M-1-30q-3 9 1 11q3 0 4-2" stroke="${SK_G2}" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <path d="M-17-41q6-4 12-1M5-42q6-3 12 1" stroke="#1d1411" stroke-width="2.6" fill="none" stroke-linecap="round"/>
-    <g transform="translate(0 -32)">${eyes(10, 0, 3, false)}</g>
-    <path d="M-27-30Q-31-62-2-61Q30-62 28-30Q25-44 14-47Q2-43-8-49Q-21-45-27-30Z" fill="#1b1310"/>
-    <path d="M-14-58Q0-70 18-58Q8-62 0-60Q-8-59-14-58Z" fill="#1b1310"/>
+    <path d="M-25-31q-8-3-8 5t8 9z" fill="${SK_G2}" stroke="${OL}" stroke-width="1.2"/><path d="M25-31q8-3 8 5t-8 9z" fill="${SK_G2}" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M-25-36Q-26-60 0-60Q26-60 25-36Q26-12 16 0Q8 6 0 6Q-8 6-16 0Q-26-12-25-36Z" fill="url(#skinG)" stroke="${OL}" stroke-width="1.5"/>
+    <path d="M-25-33Q-26-4-14 3Q-6 9 0 9Q6 9 14 3Q26-4 25-33Q23-19 16-15Q10-12 6-15Q0-18-6-15Q-10-12-16-15Q-23-19-25-33Z" fill="#2a1c16"/>
+    <path d="M-25-33Q-26-4-14 3Q-6 9 0 9Q6 9 14 3Q26-4 25-33Q23-19 16-15Q10-12 6-15Q0-18-6-15Q-10-12-16-15Q-23-19-25-33Z" fill="url(#stub)" opacity=".6"/>
+    <path d="M-12-14Q-6-19 0-16Q6-19 12-14Q7-11 0-13Q-7-11-12-14Z" fill="#1a110d"/>
+    <path d="M-8.5-9.5Q0-1 8.5-9.5Q0-6-8.5-9.5Z" fill="#fff" stroke="#6a2a22" stroke-width="1"/>
+    <path d="M-1-34q-4 11-1 14q3 2 6-1" stroke="${SK_G2}" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    <path d="M-1-34q-4 11-1 14q3 2 6-1" stroke="${OL}" stroke-width=".8" fill="none" stroke-linecap="round" opacity=".6"/>
+    <path d="M-18-45q7-5 13-1.5M5-46.5q6-3.5 13 1.5" stroke="#1a110d" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <g transform="translate(0 -36)">${eyes('eyG', 10, 0, 3, false)}</g>
+    <path d="M-25-30Q-30-48-24-56Q-14-70 2-67Q24-68 28-50Q29-40 25-30Q24-44 16-48Q6-45-4-51Q-12-46-20-46Q-24-40-25-30Z" fill="#1b1310" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M-16-60Q-2-72 18-61Q8-62 0-60Q-10-58-16-60Z" fill="#1b1310"/>
+    <path d="M-14-60q8-6 18-5M-6-56q10-6 20-2M10-62q8 2 12 8" stroke="#5a4a44" stroke-width="1.4" fill="none" stroke-linecap="round" opacity=".8"/>
+    <path d="M-24.5-36v8M24.5-36v8" stroke="#1b1310" stroke-width="3"/>
   </g>
 </g>`;
 }
 
 function brideSVG() {
-  const arm = () => `<path d="M-6-4Q-9 28-7 58L7 58Q8 28 6-4Z" fill="${SK_B}"/>
-    <path d="M-7-5Q-10 14-9 30L8 30Q9 14 7-5Z" fill="#f0cfd0" opacity=".85"/>
-    <g fill="#e76f95" stroke="#fff" stroke-width=".5"><rect x="-8" y="44" width="16" height="3" rx="1.5"/><rect x="-8" y="48" width="16" height="3" rx="1.5"/><rect x="-8" y="52" width="16" height="2.4" rx="1.2" fill="#f3f0f6"/></g>
-    <circle cx="0" cy="63" r="6.5" fill="${SK_B}"/>
-    <g data-k="mehendi"><circle cx="0" cy="63" r="3.2" fill="none" stroke="#9a4a26" stroke-width="1"/><circle cx="0" cy="63" r="1.2" fill="#9a4a26"/></g>`;
-  let lines = ''; for (let x = -48; x <= 48; x += 8) lines += `<path d="M${x * .38}-98L${x}-4" stroke="#fff" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 3"/>`;
-  let hem = ''; for (let x = -54; x < 54; x += 9) hem += `<path d="M${x}-6q4.5 7 9 0" fill="#f6dcd8" stroke="#d9a6a6" stroke-width=".8"/>`;
+  const arm = () => `<path d="M-6-4Q-9 28-7 57L7 57Q8 28 6-4Z" fill="${SK_B}" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M-7.5-5Q-10.5 14-9.5 30L8.5 30Q9.5 14 7.5-5Z" fill="#f2d3d2" opacity=".82" stroke="${OL}" stroke-width=".9"/>
+    <path d="M-7.5-5Q-10.5 14-9.5 30L8.5 30Q9.5 14 7.5-5Z" fill="url(#sparkle)"/>
+    <g stroke="${OL}" stroke-width=".5"><rect x="-8" y="42" width="16" height="3" rx="1.5" fill="#f3f0f6"/><rect x="-8" y="45.5" width="16" height="3" rx="1.5" fill="#e76f95"/><rect x="-8" y="49" width="16" height="3" rx="1.5" fill="#e76f95"/><rect x="-8" y="52.5" width="16" height="2.6" rx="1.3" fill="#f3f0f6"/></g>
+    ${hand(SK_B, true)}`;
+  let lines = ''; for (let x = -48; x <= 48; x += 8) lines += `<path d="M${(x * .38).toFixed(1)}-98L${x}-6" stroke="#fff" stroke-opacity=".5" stroke-width=".9" stroke-dasharray="1.6 2.6"/>`;
+  let hem = ''; for (let x = -55; x < 55; x += 10) hem += `<path d="M${x}-7q5 8 10 0" fill="#f6dcd8" stroke="${OL}" stroke-width=".8"/>`;
+  const skirt = 'M-20-100Q-40-52-59-6Q0 5 59-6Q40-52 20-100Z';
+  const blouse = 'M-23-134Q-26-112-20-98L20-98Q26-112 23-134Q12-140 0-140Q-12-140-23-134Z';
   return `<g data-k="root">
+  <ellipse cx="0" cy="-1" rx="54" ry="7" fill="#000" opacity=".22"/>
   <g data-k="head0" transform="translate(0 -142)">
-    <path d="M-29-28Q-37 16-30 50Q-22 62-8 54L8 54Q22 62 30 50Q37 16 29-28Z" fill="#1a1110"/>
+    <path d="M-28-30Q-38 0-33 30Q-30 52-16 58Q-8 50-6 30L6 30Q10 50 18 60Q34 52 33 26Q38 0 28-30Z" fill="#1a1110" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M24-16q8 18 2 34M28 10q6 16-2 34M-26-10q-6 18-2 34" stroke="#4a3632" stroke-width="1.5" fill="none" stroke-linecap="round"/>
   </g>
-  <path d="M24-130Q46-90 40-20L28-24Q34-80 16-126Z" fill="#f6d6d3" opacity=".6"/>
+  <path d="M22-132Q48-92 41-20L28-24Q35-80 14-128Z" fill="#f6d6d3" opacity=".55" stroke="#d8a7a4" stroke-width=".8"/>
+  <path d="M41-20L28-24" stroke="#e0b9b6" stroke-width="2.4" stroke-dasharray="1.4 1.4"/>
   <g data-k="armL" transform="translate(-22 -130)">${arm()}</g>
-  <g data-k="skirt"><path d="M-20-100Q-40-52-58-4Q0 6 58-4Q40-52 20-100Z" fill="url(#blush)" stroke="#d8a7a4"/>${lines}${hem}</g>
-  <path d="M-23-134Q-26-112-20-98L20-98Q26-112 23-134Q12-140 0-140Q-12-140-23-134Z" fill="#ecc4c0" stroke="#d8a7a4"/>
-  <path d="M-23-134Q-26-112-20-98L20-98Q26-112 23-134Q12-140 0-140Q-12-140-23-134Z" fill="url(#seq)"/>
-  <path d="M-21-104H21" stroke="#e2b4b0" stroke-width="3"/>
-  <rect x="-6" y="-146" width="12" height="10" fill="${SK_B2}"/>
-  <path d="M-13-139L0-121L13-139Q0-142-13-139Z" fill="${SK_B}"/>
-  <path d="M-11-139Q0-127 11-139" stroke="#eef0f6" stroke-width="3" fill="none" stroke-dasharray="1.5 1.2"/>
-  <circle cx="0" cy="-127" r="2.6" fill="#b3163a" stroke="#eef0f6" stroke-width="1"/>
-  <path d="M-24-132Q-34-100-22-60Q-12-40 6-30" stroke="#f3d4d1" stroke-width="10" fill="none" opacity=".55" stroke-linecap="round"/>
+  <g data-k="skirt"><path d="${skirt}" fill="url(#blush)"/>
+    <path d="${skirt}" fill="url(#sparkle)"/>${lines}
+    <path d="M-37-46Q0-38 37-46M-48-24Q0-14 48-24" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="2 2" fill="none"/>
+    <path d="M-12-98Q-24-50-30-6" stroke="#fff" stroke-width="3" opacity=".35" fill="none"/>
+    <path d="M14-98Q34-50 44-6L59-6Q40-52 20-100Z" fill="#c99796" opacity=".35"/>
+    ${hem}<path d="${skirt}" fill="none" stroke="${OL}" stroke-width="1.4" stroke-linejoin="round"/></g>
+  <path d="${blouse}" fill="#ecc4c0"/><path d="${blouse}" fill="url(#sparkle)"/>
+  <path d="M-21-104H21" stroke="#e7d7e0" stroke-width="2.4" stroke-dasharray="1.4 1.2"/>
+  <path d="${blouse}" fill="none" stroke="${OL}" stroke-width="1.3"/>
+  <path d="M-5.5-147h11v11h-11z" fill="${SK_B2}" stroke="${OL}" stroke-width="1"/>
+  <path d="M-13-139L0-120L13-139Q0-142-13-139Z" fill="${SK_B}" stroke="${OL}" stroke-width="1"/>
+  <path d="M-11-139Q0-127 11-139" stroke="#f3f4fa" stroke-width="3.2" fill="none" stroke-dasharray="1.6 1"/>
+  <path d="M-11-139Q0-127 11-139" stroke="#9aa0b8" stroke-width=".6" fill="none" transform="translate(0 1.8)"/>
+  <path d="M-4-131l4 5 4-5" fill="none" stroke="#f3f4fa" stroke-width="1.4"/><path d="M0-126l-2.6 3 2.6 3.4 2.6-3.4z" fill="#b3163a" stroke="#f3f4fa" stroke-width=".8"/>
+  <path d="M-24-133Q-35-100-22-60Q-12-40 6-30" stroke="#f3d4d1" stroke-width="10" fill="none" opacity=".5" stroke-linecap="round"/>
+  <path d="M-24-133Q-35-100-22-60Q-12-40 6-30" stroke="#fff" stroke-width="1.2" fill="none" opacity=".7" stroke-dasharray="1.4 2" transform="translate(4 0)"/>
   <g data-k="garland" opacity="0" transform="translate(0 -136)">${garland(17, 30)}</g>
   <g data-k="armR" transform="translate(22 -130)">${arm()}</g>
   <g data-k="head" transform="translate(0 -142)">
-    <ellipse cx="0" cy="-26" rx="25" ry="27" fill="${SK_B}"/>
-    <path d="M-23-24v6" stroke="#eef0f6" stroke-width="1.5"/><circle cx="-23" cy="-15" r="2.6" fill="#b3163a" stroke="#eef0f6"/>
-    <path d="M23-24v6" stroke="#eef0f6" stroke-width="1.5"/><circle cx="23" cy="-15" r="2.6" fill="#b3163a" stroke="#eef0f6"/>
-    <circle cx="-14" cy="-16" r="5" fill="#f29a9a" opacity=".45"/><circle cx="14" cy="-16" r="5" fill="#f29a9a" opacity=".45"/>
-    <path d="M-1-28q-2 6 1 7" stroke="${SK_B2}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
-    <path d="M-7-13Q0-6 7-13Q0-10-7-13Z" fill="#c4475e"/>
-    <path d="M-16-39q5-3 10-1M6-40q5-2 10 1" stroke="#2a1a16" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-    <g transform="translate(0 -30)">${eyes(10, 0, 3.1, true)}</g>
-    <path d="M-27-24Q-31-58 0-56Q31-58 27-24Q25-42 3-47L0-45L-3-47Q-25-42-27-24Z" fill="#1a1110"/>
-    <path d="M0-55V-47" stroke="#eef0f6" stroke-width="1.4"/><circle cx="0" cy="-45" r="2.8" fill="#eef0f6"/><circle cx="0" cy="-45" r="1.5" fill="#b3163a"/>
+    <path d="M-25-30Q-25-56 0-56Q25-56 25-30Q25-10 13-2Q6 3 0 3Q-6 3-13-2Q-25-10-25-30Z" fill="url(#skinB)" stroke="${OL}" stroke-width="1.4"/>
+    <g stroke="#f3f4fa" stroke-width="1.2" fill="none"><path d="M-23.5-26v5M23.5-26v5"/></g>
+    <g stroke="${OL}" stroke-width=".7"><path d="M-27-21h7l-1.5 5h-4z" fill="#f3f4fa"/><path d="M20-21h7l-1.5 5h-4z" fill="#f3f4fa"/></g>
+    <circle cx="-23.5" cy="-14" r="2.2" fill="#b3163a" stroke="#f3f4fa" stroke-width=".8"/><circle cx="23.5" cy="-14" r="2.2" fill="#b3163a" stroke="#f3f4fa" stroke-width=".8"/>
+    <circle cx="-14" cy="-17" r="5" fill="#f2899a" opacity=".38"/><circle cx="14" cy="-17" r="5" fill="#f2899a" opacity=".38"/>
+    <path d="M-1-30q-3 7 0 8.5q2 .8 4-.6" stroke="${SK_B2}" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <path d="M-7.5-12.5Q0-5 7.5-12.5Q4-14 0-13Q-4-14-7.5-12.5Z" fill="#c4475e" stroke="#8a2236" stroke-width=".8"/>
+    <path d="M-3-10.4q3 1.2 6 0" stroke="#fff" stroke-width=".8" opacity=".6" fill="none"/>
+    <path d="M-17-41q5.5-3.5 11-1M6-42q5.5-2.5 11 1" stroke="#2a1a16" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+    <g transform="translate(0 -32)">${eyes('eyB', 10, 0, 3.1, true)}</g>
+    <path d="M-27-24Q-33-52-12-58Q0-62 12-58Q33-52 27-24Q25-40 12-46Q4-48 0-47Q-4-48-12-46Q-25-40-27-24Z" fill="#1a1110" stroke="${OL}" stroke-width="1.2"/>
+    <path d="M-12-52q-10 6-12 18M12-52q10 6 12 18M-6-55q-6 2-10 7" stroke="#4a3632" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+    <path d="M0-58V-49" stroke="#f3f4fa" stroke-width="1.5"/><path d="M0-49.5l-3.2 3.6 3.2 4 3.2-4z" fill="#b3163a" stroke="#f3f4fa" stroke-width="1"/>
+    <path d="M-12-57Q0-61 12-57" stroke="#f3f4fa" stroke-width="1" stroke-dasharray="1.2 1.6" fill="none"/>
   </g>
 </g>`;
 }
@@ -114,36 +160,28 @@ svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
 svg.setAttribute('role', 'img');
 svg.setAttribute('aria-label', 'Animated cartoon of Anukul and Anjali: first look, head on shoulder, walking hand in hand, mehendi and sangeet, jaimala and pheras, and the wedding night celebration');
 
-let bokeh = ''; for (let i = 0; i < 26; i++) bokeh += `<circle data-tw="${(R() * 6).toFixed(2)}" cx="${(R() * W).toFixed(0)}" cy="${(86 + R() * 130).toFixed(0)}" r="${(3 + R() * 9).toFixed(1)}" fill="${['#fff', '#ffe9c2', '#ffd1e0', '#d8ecff'][i % 4]}" opacity=".7"/>`;
-let carpet = ''; for (let i = 0; i < 8; i++) {
-  const x = i * 90;
-  carpet += `<g transform="translate(${x} 0)"><path d="M0 300h90v100H0z" fill="${i % 2 ? '#2c3c7a' : '#273569'}"/><path d="M8 320q37-18 74 0v60q-37 18-74 0z" fill="#8f2236"/><path d="M20 334q25-10 50 0v34q-25 10-50 0z" fill="#d7b35e"/><circle cx="45" cy="351" r="7" fill="#8f2236"/></g>`;
-}
-let sofas = ''; for (let i = 0; i < 4; i++) sofas += `<g transform="translate(${i * 170 + 20} 0)"><rect x="0" y="248" width="86" height="34" rx="10" fill="#f4ece0"/><rect x="6" y="232" width="74" height="26" rx="9" fill="#efe4d4"/><rect x="118" y="196" width="10" height="96" fill="#d9bd85"/></g>`;
-let marigold = ''; for (let s = 0; s < 6; s++) { for (let j = 0; j < 9; j++) marigold += `<circle cx="${30 + s * 48}" cy="${40 + j * 12}" r="4.5" fill="${j % 2 ? '#f6b21b' : '#ef7d12'}"/>`; }
-let rays = ''; for (let i = 0; i < 5; i++) rays += `<path data-ray="${i}" d="M${40 + i * 55} 0L${10 + i * 55} 300L${80 + i * 55} 300Z" fill="#fff" opacity=".12"/>`;
+const IMG = window.__ANIM_IMG || '/invite/anim/';
+let sparks = ''; for (let i = 0; i < 16; i++) sparks += `<path data-tw="${(R() * 6).toFixed(2)}" transform="translate(${(R() * W).toFixed(0)} ${(R() * 140).toFixed(0)})" d="M0-5L1.2-1.2 5 0 1.2 1.2 0 5-1.2 1.2-5 0-1.2-1.2Z" fill="#fff"/>`;
+let rays = ''; for (let i = 0; i < 5; i++) rays += `<path data-ray="${i}" d="M${40 + i * 55} 0L${10 + i * 55} 300L${80 + i * 55} 300Z" fill="#fff" opacity=".1"/>`;
+const img = (n, w = W) => `<image href="${IMG}${n}.jpg" width="${w}" height="${H}" preserveAspectRatio="none"/>`;
 
 svg.innerHTML = `<defs>
   <linearGradient id="ivoryG" x1="0" x2="1"><stop offset="0" stop-color="#f7f3ea"/><stop offset=".6" stop-color="#efe8db"/><stop offset="1" stop-color="#e2d9c8"/></linearGradient>
   <linearGradient id="blush" x1="0" x2="1"><stop offset="0" stop-color="#f1d1cd"/><stop offset=".55" stop-color="#e9c0bc"/><stop offset="1" stop-color="#d9a9a7"/></linearGradient>
-  <pattern id="seq" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" fill="#c9b9c4"/><circle cx="5.5" cy="5.5" r=".7" fill="#fff"/></pattern>
-  <linearGradient id="hall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4a52"/><stop offset=".5" stop-color="#c9a8a0"/><stop offset="1" stop-color="#f1ddd2"/></linearGradient>
-  <linearGradient id="sang" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f1d5c"/><stop offset=".6" stop-color="#8a3d8f"/><stop offset="1" stop-color="#e05d9a"/></linearGradient>
-  <linearGradient id="mand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a1220"/><stop offset=".7" stop-color="#8e2b40"/><stop offset="1" stop-color="#b8544a"/></linearGradient>
-  <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140c2b"/><stop offset=".7" stop-color="#4a1a3c"/><stop offset="1" stop-color="#7a2a3c"/></linearGradient>
+  <radialGradient id="skinG" cx=".45" cy=".38" r=".7"><stop offset="0" stop-color="#d6a077"/><stop offset=".72" stop-color="${SK_G}"/><stop offset="1" stop-color="#a26a49"/></radialGradient>
+  <radialGradient id="skinB" cx=".45" cy=".38" r=".7"><stop offset="0" stop-color="#f8d4b5"/><stop offset=".72" stop-color="${SK_B}"/><stop offset="1" stop-color="#d9a27f"/></radialGradient>
+  <pattern id="emb" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#cbb9c4"/><circle cx="2" cy="2" r=".45" fill="#fff"/><path d="M6.5 5v3M5 6.5h3" stroke="#bba9b5" stroke-width=".6"/></pattern>
+  <pattern id="stub" width="3" height="3" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".55" fill="#5a463e"/></pattern>
+  <pattern id="sparkle" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r=".75" fill="#fff" opacity=".75"/><circle cx="4.5" cy="4.5" r=".55" fill="#d4bfd2"/></pattern>
+  <linearGradient id="topfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0a10" stop-opacity=".6"/><stop offset="1" stop-color="#1a0a10" stop-opacity="0"/></linearGradient>
   <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".8"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
 </defs>
-<g data-bg="hall"><rect width="${W}" height="${H}" fill="url(#hall)"/>${bokeh}<path d="M0 300Q150 280 300 300V400H0Z" fill="#e8cfbf"/><ellipse cx="150" cy="352" rx="120" ry="16" fill="#cfa88f" opacity=".5"/></g>
-<g data-bg="walk" opacity="0"><rect width="${W}" height="300" fill="#efe2cf"/><rect y="150" width="${W}" height="6" fill="#d9bd85"/>
-  <g data-k="sofas">${sofas}</g><g data-k="carpet">${carpet}</g></g>
-<g data-bg="sang" opacity="0"><rect width="${W}" height="${H}" fill="url(#sang)"/>${rays}
-  <path d="M0 18Q75 50 150 18T300 18" stroke="#3f8a3a" stroke-width="7" fill="none"/><path d="M0 18Q75 50 150 18T300 18" stroke="#8fc46a" stroke-width="2" fill="none" stroke-dasharray="4 6"/>
-  <path d="M0 330H300V400H0Z" fill="#5a1f4f" opacity=".5"/></g>
-<g data-bg="mand" opacity="0"><rect width="${W}" height="${H}" fill="url(#mand)"/>${marigold}
-  <rect x="8" y="80" width="14" height="260" fill="#d4af37"/><rect x="278" y="80" width="14" height="260" fill="#d4af37"/>
-  <path d="M0 80Q150 30 300 80" stroke="#d4af37" stroke-width="10" fill="none"/><path d="M0 340H300V400H0Z" fill="#6e1f2f"/></g>
-<g data-bg="night" opacity="0"><rect width="${W}" height="${H}" fill="url(#night)"/><g data-k="fw"></g>
-  <path d="M0 330Q150 312 300 330V400H0Z" fill="#3a1220"/></g>
+<g data-bg="hall">${img('hall')}${sparks}</g>
+<g data-bg="walk" opacity="0"><g data-k="lounge">${img('lounge', 520)}</g></g>
+<g data-bg="sang" opacity="0">${img('sangeet')}${rays}</g>
+<g data-bg="mand" opacity="0">${img('mandap')}</g>
+<g data-bg="night" opacity="0">${img('night')}<g data-k="fw"></g></g>
+<rect width="${W}" height="110" fill="url(#topfade)"/>
 <g data-k="fx"></g>
 <g data-k="stage">
   <g data-k="fire"><ellipse cx="0" cy="0" rx="40" ry="26" fill="url(#glow)"/><path d="M-22-2h44l-6 14h-32z" fill="#b8862f" stroke="#7a5418"/>
@@ -183,7 +221,7 @@ const BG = { hall: qb('hall'), walk: qb('walk'), sang: qb('sang'), mand: qb('man
 const stage = q('stage'), fire = q('fire'), tie = q('tie'), parts = q('parts'), fwG = q('fw');
 const cap1 = q('cap1'), cap2 = q('cap2'), title = q('title'), veil = q('veil');
 const twinkles = [...svg.querySelectorAll('[data-tw]')], rayEls = [...svg.querySelectorAll('[data-ray]')];
-const sofasEl = q('sofas'), carpetEl = q('carpet');
+const loungeEl = q('lounge');
 
 /* particles: hearts, notes, petals, fireworks - made once, shown by time */
 function mk(tag, attrs, parent = parts) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
@@ -315,7 +353,7 @@ function place(r, p, bride) {
   set(r.head, 'transform', `${r.headY} rotate(${p.head.toFixed(1)} 0 0)`);
   if (r.head0) set(r.head0, 'transform', `translate(0 -142) rotate(${p.head.toFixed(1)})`);
   r.open.style.display = p.shut ? 'none' : ''; r.shut.style.display = p.shut ? '' : 'none';
-  set(r.pupils, 'transform', `translate(${p.look.toFixed(2)} 0)`);
+  set(r.pupils, 'transform', `translate(${(p.look * .6).toFixed(2)} 0)`);
   set(r.garland, 'opacity', p.garland.toFixed(2));
   set(r.garland, 'transform', `translate(0 ${(bride ? -136 : -138) - 40 * (1 - p.garland)})`);
   if (r.legL) { set(r.legL, 'transform', `translate(0 ${-p.lift[0]})`); set(r.legR, 'transform', `translate(0 ${-p.lift[1]})`); }
@@ -329,11 +367,10 @@ function render(t) {
   set(BG.sang, 'opacity', fadeIO(t, 9.9, 13.6, .45).toFixed(2));
   set(BG.mand, 'opacity', fadeIO(t, 13.4, 17.4, .45).toFixed(2));
   set(BG.night, 'opacity', seg(t, 17.1, 17.6).toFixed(2));
-  twinkles.forEach((e) => set(e, 'opacity', (.35 + .45 * Math.abs(Math.sin(t * 1.7 + +e.dataset.tw))).toFixed(2)));
+  twinkles.forEach((e) => { const k = Math.max(0, Math.sin(t * 2.2 + +e.dataset.tw)); e.style.opacity = k.toFixed(2); });
   rayEls.forEach((e, i) => set(e, 'transform', `rotate(${(Math.sin(t * 2 + i) * 9).toFixed(1)} ${40 + i * 55} 0)`));
   const slide = Math.max(0, t - 6.4);
-  set(carpetEl, 'transform', `translate(${(-(slide * 52) % 180).toFixed(1)} 0)`);
-  set(sofasEl, 'transform', `translate(${(-(slide * 26) % 170).toFixed(1)} 0)`);
+  set(loungeEl, 'transform', `translate(${(-Math.min(220, slide * 60)).toFixed(1)} 0)`);
 
   const { g, b } = pose(t);
   place(G, g, false); place(B, b, true);
@@ -392,8 +429,6 @@ function render(t) {
     if (cap2.textContent !== cap[3]) { cap1.textContent = cap[2]; cap2.textContent = cap[3]; }
     const o = fadeIO(t, cap[0] + .15, cap[1] - .05, .4);
     set(q('cap'), 'opacity', o.toFixed(2));
-    const dark = t >= 6.6 && t < 10;
-    set(cap2, 'fill', dark ? '#6e1f2f' : '#fff'); set(cap2, 'stroke-width', dark ? 0 : 3); set(cap1, 'fill', dark ? '#a8803f' : '#f3e3bd');
   } else set(q('cap'), 'opacity', 0);
   set(title, 'opacity', seg(t, 17.7, 18.3).toFixed(2));
   set(q('title3'), 'opacity', seg(t, 18.6, 19).toFixed(2));
