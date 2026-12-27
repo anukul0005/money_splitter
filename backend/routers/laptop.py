@@ -94,7 +94,9 @@ def voices(db: Session, me: User) -> list[dict]:
         if str(v.get("id", "")).startswith("rx:") and v["id"] not in shown:
             continue                     # a ready-made voice left out of the reader in Laptop studio
         out.append({"id": f"lap:{v['id']}", "label": v.get("name") or "Laptop voice", "gender": v.get("gender"),
-                    "accent": "", "lang": "both", "provider": "Laptop", "bucket": "Laptop",
+                    "accent": "", "provider": "Laptop", "bucket": "Laptop",
+                    # a voice saved as Hindi (Kathavachak) is offered for Hindi books only
+                    "lang": "hi" if (v.get("language") or "").lower() in ("hindi", "hi") else "both",
                     "up": is_up(lp)})
     return out
 
