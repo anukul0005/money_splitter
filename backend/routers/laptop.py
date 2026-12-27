@@ -407,10 +407,68 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
         if r.status == "waiting" or (picked and _now() - picked > STUCK):
             r.status, r.picked_at = "working", _now()
             todo.append({"id": r.id, "kind": r.kind, **json.loads(r.payload_json)})
-    jobs = (db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making")
-            .order_by(LaptopJob.id).all())
+    # shortest left first: a short story is done in hours, not after a whole novel
+    jobs = sorted(db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making").all(),
+                  key=lambda j: (j.total - j.cursor, j.id))
     db.commit()
     return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
+
+
+# ------------------------------------------------------------ one voice for all your Hindi stories
+# The owner's pick, per language: "hi" -> a laptop voice id. The reader uses it
+# for a Hindi book until another voice is chosen there. A small file per user
+# (nothing in the database to migrate).
+
+def _prefs_path(user_id: int) -> str:
+    return os.path.join(DATA, str(int(user_id)), "prefs.json")
+
+
+def voice_prefs(user_id: int) -> dict:
+    try:
+        return json.load(open(_prefs_path(user_id), encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _is_hindi_story(b: Book) -> bool:
+    sample = (b.body or "")[:4000]
+    dev = sum("\u0900" <= ch <= "\u097f" for ch in sample)
+    return b.kind == "story" and dev > len(sample) * 0.3
+
+
+class QueueIn(BaseModel):
+    voice: str                      # the studio's voice id (no "lap:")
+    add_classics: bool = False      # also add the Hindi classics (Premchand) not in the library yet
+
+
+@router.post("/queue-hindi-stories")
+def queue_hindi_stories(payload: QueueIn, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    """From the laptop: read every one of the owner's Hindi short stories in
+    this one voice - each whole story handed over (in the reader's own
+    sentence pieces), and the voice made the reader's choice for Hindi."""
+    import narration_split
+    lp = _laptop(db, x_laptop_token)
+    me = db.get(User, lp.user_id)
+    if payload.voice not in {v.get("id") for v in _state(lp).get("voices") or []}:
+        raise HTTPException(400, "That voice isn't on the laptop")
+    prefs = voice_prefs(me.id) | {"hi": f"lap:{payload.voice}"}
+    os.makedirs(os.path.dirname(_prefs_path(me.id)), exist_ok=True)
+    json.dump(prefs, open(_prefs_path(me.id), "w", encoding="utf-8"))
+    added = []
+    if payload.add_classics:
+        from routers import books
+        for c in books.CLASSICS:
+            if c["kind"] == "story" and any("\u0900" <= ch <= "\u097f" for ch in c["title"]) and not books._classic_copy(db, me, c):
+                books.add_classic(c["slug"], db=db, me=me)
+                added.append(c["title"])
+    out = []
+    for b in db.query(Book).filter(Book.owner == me.name, Book.kind == "story").order_by(Book.id).all():
+        if not _is_hindi_story(b):
+            continue
+        texts = narration_split.sentences(b.body)
+        p = add_texts(db, me, b, payload.voice, texts)
+        out.append({"book": b.title, "sentences": len(texts), "total": p.get("total"), "done": p.get("done")})
+    return {"queued": out, "added": added, "default_hi": prefs["hi"]}
 
 
 # Sentences someone is about to hear, made before the rest of the job: job id

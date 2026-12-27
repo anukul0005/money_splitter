@@ -347,6 +347,7 @@ def list_voices(db: Session = Depends(get_db), me: User = Depends(current_user))
     import tts
     from routers import laptop
     return {"voices": tts.voices() + laptop.voices(db, me), "default": None,
+            "default_hi": laptop.voice_prefs(me.id).get("hi"),
             "status": tts.state["status"], "speed": tts.state["speed"]}
 
 

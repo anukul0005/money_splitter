@@ -203,6 +203,7 @@ export default function BookReader() {
   const [estimated, setEstimated] = useState(false)
   const [appVoices, setAppVoices] = useState(null)      // the app's own voices; [] = none
   const [appDefault, setAppDefault] = useState('')
+  const [appDefaultHi, setAppDefaultHi] = useState('')   // one voice for all Hindi books, picked on the laptop
   const [appNote, setAppNote] = useState('')
   const [preparing, setPreparing] = useState('')
   const [prep, setPrep] = useState(null)               // the server making this book's audio ahead
@@ -285,7 +286,7 @@ export default function BookReader() {
     return () => tts.removeEventListener?.('voiceschanged', load)
   }, [])
   useEffect(() => {
-    listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || ''); setAppSpeed(r.data.speed) })
+    listVoices().then((r) => { setAppVoices(r.data.voices || []); setAppDefault(r.data.default || ''); setAppDefaultHi(r.data.default_hi || ''); setAppSpeed(r.data.speed) })
       .catch(() => setAppVoices([]))
   }, [])
   // The book's language - Hindi when much of it is Devanagari - picks the
@@ -301,7 +302,8 @@ export default function BookReader() {
   const shown = useMemo(() => ranked.filter((v) => isNatural(v) || isGoogle(v)), [ranked])
   const best = shown[0]
   const appList = useMemo(() => (appVoices || []).filter((v) => v.lang === 'both' || (v.lang || 'en') === bookLang), [appVoices, bookLang])
-  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
+  const appDflt = bookLang === 'en' && appList.some((v) => v.id === appDefault) ? appDefault
+    : bookLang === 'hi' && appList.some((v) => v.id === appDefaultHi) ? appDefaultHi : appList.find((v) => v.provider === 'Settle')?.id || appList.find((v) => v.provider !== 'Laptop')?.id
   const hasApp = !!appList.length
   const voiceOptions = useMemo(() => {
     const k = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`)
