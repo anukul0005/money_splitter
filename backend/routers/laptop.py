@@ -93,10 +93,10 @@ def voices(db: Session, me: User) -> list[dict]:
     """The laptop's voices for the narrator list - kept while it's off, so
     what it has already made still plays."""
     lp = _mine(db, me)
-    shown = shown_voices(me.id)
+    hidden = hidden_voices(me.id)
     out = []
     for v in _state(lp).get("voices") or []:
-        if str(v.get("id", "")).startswith("rx:") and v["id"] not in shown:
+        if v.get("id") in hidden:
             continue                     # a ready-made voice left out of the reader in Laptop studio
         out.append({"id": f"lap:{v['id']}", "label": v.get("name") or "Laptop voice", "gender": v.get("gender"),
                     "accent": "", "provider": "Laptop", "bucket": "Laptop",
@@ -247,7 +247,7 @@ def overview(db: Session = Depends(get_db), me: User = Depends(current_user)):
         "last_seen": seen.isoformat() if seen else None,
         "studio": st.get("studio") or {}, "voices": st.get("voices") or [], "making": st.get("making"),
         "speed": st.get("speed"), "helper": st.get("helper"), "making_all": st.get("making_all") or [],
-        "shown": sorted(shown_voices(me.id)),
+        "shown": sorted(shown_voices(me.id, st.get("voices"))),
         "jobs": [{"id": j.id, "book_id": j.book_id, "title": t, "voice": j.voice, "voice_name": j.voice_name or j.voice,
                   "total": j.total, "done": j.done, "failed": len(json.loads(j.failed_json or "[]")),
                   "status": j.status, "error": j.error, **(_pace(j) if j.status == "making" else {}),
@@ -532,12 +532,17 @@ def voice_prefs(user_id: int) -> dict:
 
 # The ready-made voices (ids "rx:...", laptop/settle_laptop.py RECIPES) that
 # show in the reader's narrator list; the owner picks them in Laptop studio.
-SHOWN_DEFAULT = ["rx:st-m1-en", "rx:st-m1-hi"]
+def hidden_voices(user_id: int) -> set[str]:
+    """Ready-made voices the owner took out of the reader. Every other one
+    shows - so a voice added later shows too. (An older "shown" list, which
+    left new voices out, is ignored.)"""
+    v = voice_prefs(user_id).get("hidden")
+    return set(v) if isinstance(v, list) else set()
 
 
-def shown_voices(user_id: int) -> set[str]:
-    v = voice_prefs(user_id).get("shown")
-    return set(v if isinstance(v, list) else SHOWN_DEFAULT)
+def shown_voices(user_id: int, voices: list[dict] | None = None) -> set[str]:
+    hidden = hidden_voices(user_id)
+    return {v["id"] for v in voices or [] if str(v.get("id", "")).startswith("rx:") and v["id"] not in hidden}
 
 
 class ShownIn(BaseModel):
@@ -549,12 +554,12 @@ class ShownIn(BaseModel):
 def set_shown(payload: ShownIn, me: User = Depends(current_user)):
     if not payload.voice.startswith("rx:") or len(payload.voice) > 60:
         raise HTTPException(400, "Only the ready-made voices can be hidden")
-    shown = shown_voices(me.id)
-    (shown.add if payload.shown else shown.discard)(payload.voice)
-    prefs = voice_prefs(me.id) | {"shown": sorted(shown)}
+    hidden = hidden_voices(me.id)
+    (hidden.discard if payload.shown else hidden.add)(payload.voice)
+    prefs = voice_prefs(me.id) | {"hidden": sorted(hidden)}
     os.makedirs(os.path.dirname(_prefs_path(me.id)), exist_ok=True)
     json.dump(prefs, open(_prefs_path(me.id), "w", encoding="utf-8"))
-    return {"shown": prefs["shown"]}
+    return {"hidden": prefs["hidden"]}
 
 
 def _is_hindi_story(b: Book) -> bool:
