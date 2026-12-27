@@ -176,11 +176,11 @@ svg.innerHTML = `<defs>
   <linearGradient id="topfade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a0a10" stop-opacity=".6"/><stop offset="1" stop-color="#1a0a10" stop-opacity="0"/></linearGradient>
   <radialGradient id="glow"><stop offset="0" stop-color="#ffd27a" stop-opacity=".8"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
 </defs>
-<g data-bg="hall">${img('hall')}${sparks}</g>
-<g data-bg="walk" opacity="0"><g data-k="lounge">${img('lounge', 520)}</g></g>
-<g data-bg="sang" opacity="0">${img('sangeet')}${rays}</g>
-<g data-bg="mand" opacity="0">${img('mandap')}</g>
-<g data-bg="night" opacity="0">${img('night')}<g data-k="fw"></g></g>
+<g data-scene="hall">${img('hall')}${sparks}</g>
+<g data-scene="walk" opacity="0"><g data-k="lounge">${img('lounge', 520)}</g></g>
+<g data-scene="sang" opacity="0">${img('sangeet')}${rays}</g>
+<g data-scene="mand" opacity="0">${img('mandap')}</g>
+<g data-scene="night" opacity="0">${img('night')}<g data-k="fw"></g></g>
 <rect width="${W}" height="110" fill="url(#topfade)"/>
 <g data-k="fx"></g>
 <g data-k="stage">
@@ -205,7 +205,7 @@ svg.innerHTML = `<defs>
 host.appendChild(svg);
 
 const q = (k, r = svg) => r.querySelector(`[data-k="${k}"]`);
-const qb = (k) => svg.querySelector(`[data-bg="${k}"]`);
+const qb = (k) => svg.querySelector(`[data-scene="${k}"]`);
 const set = (el, a, v) => el.setAttribute(a, v);
 
 function rig(el) {
