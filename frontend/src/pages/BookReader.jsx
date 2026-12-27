@@ -406,6 +406,9 @@ export default function BookReader() {
       // with the audio's time; the next two sentences fetched meanwhile.
       const say = text.slice(from, end).trim()
       setCur({ p, w }); setEstimated(false)
+      // Nothing to say ("( 2 )", "* * *", "—"): no voice makes these, so
+      // rest a moment and go on, rather than wait for audio that never comes.
+      if (!/\p{L}/u.test(say)) { finish(); return }
       pieceStart.current = { p, w }
       if (tts?.speaking) tts.cancel()
       const au = audio()
