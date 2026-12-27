@@ -40,22 +40,19 @@ LOG = os.path.join(HERE, "helper.log")
 EVERY = 20                      # seconds between hellos
 SLOTS = 2                       # books made at a time
 
-# Ready-made voices (English): an engine, its voice and pace, and an optional warmer
-# tone (ffmpeg EQ: more body below ~250 Hz, a softer top). Offered as
-# "rx:<key>" beside VoiceStudio's saved voices; the samples heard in Laptop
-# studio are frontend/public/books/voice-samples/<key>.mp3.
-#   British D is a VoiceStudio voice locked to one recording (the sample
-#   you picked), so every sentence is the same speaker - a voice made
-#   from a description alone is a new speaker each time.
-#   OmniVoice ignores `speed`, so its pace is a target length: ~18
-#   characters a second is its own pace, times `slow`.
+# Ready-made voices, offered as "rx:<key>" beside VoiceStudio's saved voices;
+# their samples in Laptop studio are frontend/public/books/voice-samples/<key>.mp3.
+# Supertonic-3 runs directly (supertonic_worker.py, in the Python environment
+# VoiceStudio made for it): VoiceStudio cuts its Hindi short, and making one
+# sentence at a time for every engine there would queue it behind OmniVoice.
+# It makes ~10 s of speech in ~3 s on this laptop's processor.
 WARM = "bass=g=3.5:f=220:w=0.8,equalizer=f=450:t=q:w=1:g=1.5,treble=g=-4:f=4500"
 RECIPES = {
-    "ukd-slower":       {"name": "British D · slower", "profile": "British D", "slow": 1.12},
-    "ukd-slowest":      {"name": "British D · slowest", "profile": "British D", "slow": 1.28},
-    "ukd-deep":         {"name": "British D · deeper", "profile": "British D deep", "slow": 1.12},
-    "ukd-slowest-warm": {"name": "British D · slowest, warm", "profile": "British D", "slow": 1.28, "warm": True},
+    "st-m1-en": {"name": "Supertonic M1 · English", "supertonic": "M1", "lang": "en", "language": "English", "speed": 0.92},
+    "st-m1-hi": {"name": "Supertonic M1 · Hindi", "supertonic": "M1", "lang": "hi", "language": "Hindi", "speed": 0.92},
 }
+ST_PY = os.path.join(os.environ.get("APPDATA", ""), "OmniVoice", "engines", "supertonic3", "supertonic3", ".venv", "Scripts", "python.exe")
+ST_MODELS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "OmniVoice", "hf_cache", "models--Supertone--supertonic-3", "snapshots")
 NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW
 
 
@@ -152,8 +149,8 @@ def start_studio() -> None:
 
 
 def studio_voices() -> list[dict]:
-    out = [{"id": f"rx:{k}", "name": v["name"], "language": "English", "kind": "ready-made", "gender": "male"}
-           for k, v in RECIPES.items()]
+    out = [{"id": f"rx:{k}", "name": v["name"], "language": v.get("language", "English"), "kind": "ready-made",
+            "gender": "male"} for k, v in RECIPES.items()]
     for p in studio_get("/profiles", 15) or []:
         out.append({"id": p.get("id"), "name": p.get("name"), "language": p.get("language"), "kind": p.get("kind")})
     return out
@@ -206,6 +203,42 @@ def _wav_secs(wav: bytes) -> float:
         return 0.0
 
 
+class Supertonic:
+    """supertonic_worker.py kept running (loading the model takes a few
+    seconds); one sentence at a time, shared by both slots."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.proc = None
+
+    def _start(self):
+        snaps = sorted(os.listdir(ST_MODELS)) if os.path.isdir(ST_MODELS) else []
+        if not os.path.exists(ST_PY) or not snaps:
+            raise RuntimeError("Supertonic-3 isn't installed in VoiceStudio (Settings -> Models)")
+        self.proc = subprocess.Popen([ST_PY, "-I", os.path.join(HERE, "supertonic_worker.py"), os.path.join(ST_MODELS, snaps[-1])],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                     text=True, encoding="utf-8", creationflags=NO_WINDOW)
+        ready = json.loads(self.proc.stdout.readline() or "{}")
+        if not ready.get("ready"):
+            raise RuntimeError("Supertonic-3 didn't start")
+
+    def speak(self, text: str, lang: str, voice: str, speed: float) -> bytes:
+        with self.lock:
+            if not self.proc or self.proc.poll() is not None:
+                self._start()
+            with tempfile.TemporaryDirectory() as d:
+                out = os.path.join(d, "s.wav")
+                self.proc.stdin.write(json.dumps({"text": text, "lang": lang, "voice": voice, "speed": speed,
+                                                  "out": out}, ensure_ascii=False) + "\n")
+                self.proc.stdin.flush()
+                ans = json.loads(self.proc.stdout.readline() or "{}")
+                if not ans.get("ok"):
+                    raise RuntimeError("Supertonic-3: " + str(ans.get("error") or "no answer"))
+                with open(out, "rb") as f:
+                    return f.read()
+
+
+SUPERTONIC = Supertonic()
 _profile_ids: dict[str, str] = {}
 
 
@@ -229,6 +262,8 @@ def speak(voice: str, text: str, language: str = "Auto") -> bytes:
         rc = RECIPES.get(voice[3:])
         if not rc:
             raise RuntimeError(f"Unknown voice {voice}")
+        if rc.get("supertonic"):
+            return SUPERTONIC.speak(text, rc["lang"], rc["supertonic"], rc.get("speed", 1.0))
         fields = {"text": text, "language": "English"}
         if rc.get("profile"):
             fields["profile_id"] = profile_id(rc["profile"])
@@ -351,7 +386,9 @@ class Helper:
                                                "speed": self.speed, "helper": VERSION}, timeout=30)
         with self.lock:
             self.requests += ans.get("requests") or []
-            self.jobs = ans.get("jobs") or []
+            # a job in a ready-made voice that's since been removed waits, untouched
+            self.jobs = [j for j in ans.get("jobs") or []
+                         if not str(j.get("voice", "")).startswith("rx:") or j["voice"][3:] in RECIPES]
         self.last_hello = time.time()
 
     def top(self) -> list[dict]:

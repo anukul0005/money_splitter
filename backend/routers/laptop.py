@@ -473,7 +473,7 @@ def voice_prefs(user_id: int) -> dict:
 
 # The ready-made voices (ids "rx:...", laptop/settle_laptop.py RECIPES) that
 # show in the reader's narrator list; the owner picks them in Laptop studio.
-SHOWN_DEFAULT = ["rx:ukd-slower", "rx:ukd-slowest", "rx:ukd-slowest-warm"]
+SHOWN_DEFAULT = ["rx:st-m1-en", "rx:st-m1-hi"]
 
 
 def shown_voices(user_id: int) -> set[str]:

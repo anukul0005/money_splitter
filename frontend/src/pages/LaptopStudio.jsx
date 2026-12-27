@@ -280,8 +280,8 @@ export default function LaptopStudio() {
             )}
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">British English voices</p>
-              <p className="text-[10px] text-gray-400 mt-0.5">Tap a sample to hear it. The ones marked ✓ show in the narrator list of English books. They're made with VoiceStudio's full model - the best accent, but slow.</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Ready-made voices</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Tap a sample to hear it. The ones marked ✓ show in the reader's narrator list - the English voice in English books, the Hindi one in Hindi books. Supertonic is light and fast: about 10 s of speech in 3 s on the laptop.</p>
               {ready.length ? ready.map((v) => <Voice key={v.id} v={v} up={o.up && studio.ok} shown={shown.has(v.id)} onShown={load} />)
                 : <p className="text-xs text-gray-400 mt-2">They appear once the laptop's helper is updated and says hello.</p>}
             </section>
