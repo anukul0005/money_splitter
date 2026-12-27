@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   askLaptop, deleteLaptopJob, downloadLaptopJob, laptopOverview, laptopRequest, laptopRequestAudio,
-  linkLaptop, pauseLaptopJob, resumeLaptopJob, stopLaptopJob, unlinkLaptop,
+  linkLaptop, pauseLaptopJob, resumeLaptopJob, setLaptopVoiceShown, stopLaptopJob, unlinkLaptop,
 } from '../api'
+import { paceLine, pct as pctOf } from '../utils/pace'
 import { ask } from '../components/ConfirmDialog'
 import Dropdown from '../components/Dropdown'
 
@@ -82,8 +83,18 @@ function Link({ onDone }) {
   )
 }
 
-function Voice({ v, up }) {
+// The ready-made voices' samples (laptop/settle_laptop.py RECIPES), heard at once.
+const sampleOf = (v) => (v.id.startsWith('rx:') ? `/books/voice-samples/${v.id.slice(3)}.mp3` : null)
+
+function Voice({ v, up, shown, onShown }) {
   const [state, setState] = useState('')
+  const [toggling, setToggling] = useState(false)
+  const sample = sampleOf(v)
+  const toggle = async () => {
+    setToggling(true)
+    try { await setLaptopVoiceShown(v.id, !shown); await onShown() } catch { /* shown on next refresh */ }
+    setToggling(false)
+  }
   const [url, setUrl] = useState(null)
   const [text, setText] = useState('')
   const lang = /hindi/i.test(v.language || '') ? 'Hindi' : 'English'
@@ -102,8 +113,17 @@ function Voice({ v, up }) {
           <p className="text-sm font-bold text-gray-900 truncate">{v.name}</p>
           <p className="text-[10px] text-gray-400">{[v.kind === 'design' ? 'designed' : v.kind === 'clone' ? 'cloned' : v.kind, v.language].filter(Boolean).join(' · ')}</p>
         </div>
-        {up && <button onClick={play} disabled={!!state} className="text-xs font-bold text-brand-600 shrink-0">▶ Hear it</button>}
+        {sample ? (
+          <button onClick={toggle} disabled={toggling}
+            className={`text-[11px] font-bold shrink-0 rounded-md px-2 py-1 border ${shown ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'text-gray-400 border-gray-200'}`}>
+            {shown ? '✓ In the reader' : '+ Show in reader'}
+          </button>
+        ) : up && <button onClick={play} disabled={!!state} className="text-xs font-bold text-brand-600 shrink-0">▶ Hear it</button>}
       </div>
+      {sample && <audio src={sample} controls preload="none" className="w-full h-8 mt-1" />}
+      {sample && up && (
+        <button onClick={play} disabled={!!state} className="text-[11px] font-bold text-brand-600 mt-1">▶ Hear your own line (made on the laptop)</button>
+      )}
       {up && (
         <input autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder={`Line to hear: ${SAMPLE[lang]}`}
           className="mt-1 w-full text-xs border border-amber-100 rounded-md px-2 py-1" />
@@ -157,7 +177,7 @@ function Design() {
 function Job({ j, onChange }) {
   const nav = useNavigate()
   const [busy, setBusy] = useState('')
-  const pct = j.total ? Math.floor((j.done / j.total) * 100) : 0
+  const pct = pctOf(j.done, j.total)
   const act = async (what, fn) => { setBusy(what); try { await fn() } catch { /* shown on next refresh */ } setBusy(''); onChange() }
   const download = () => act('Downloading…', async () => {
     const blob = (await downloadLaptopJob(j.id)).data
@@ -174,14 +194,14 @@ function Job({ j, onChange }) {
       <div className="flex items-center justify-between gap-2">
         <button onClick={() => nav(`/books/${j.book_id}`)} className="text-left min-w-0">
           <p className="text-sm font-bold text-gray-900 truncate">{j.title}</p>
-          <p className="text-[10px] text-gray-400">{j.voice_name} · {j.done} of {j.total} sentences{j.failed ? ` · ${j.failed} skipped` : ''}</p>
+          <p className="text-[10px] text-gray-400">{j.voice_name} · {j.status === 'making' ? paceLine(j) : `${j.done} of ${j.total} sentences`}{j.failed ? ` · ${j.failed} skipped` : ''}</p>
         </button>
         <span className={`text-[10px] font-bold shrink-0 ${j.status === 'done' ? 'text-emerald-600' : j.status === 'paused' || j.status === 'stopped' ? 'text-gray-400' : 'text-brand-600'}`}>
-          {j.status === 'done' ? '✓ Ready' : j.status === 'paused' ? `Paused · ${pct}%` : j.status === 'stopped' ? `Stopped · ${pct}%` : `${pct}%`}
+          {j.status === 'done' ? '✓ Ready' : j.status === 'paused' ? `Paused · ${pct}%` : j.status === 'stopped' ? `Stopped · ${pct}%` : j.now ? `● Making · ${pct}%` : `Waiting · ${pct}%`}
         </span>
       </div>
       <div className="h-1.5 rounded-full bg-amber-100 mt-1.5 overflow-hidden">
-        <div className={`h-full ${j.status === 'done' ? 'bg-emerald-500' : 'bg-brand-400'}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full ${j.status === 'done' ? 'bg-emerald-500' : 'bg-brand-400'}`} style={{ width: `${pct}%`, minWidth: j.done ? 3 : 0 }} />
       </div>
       {j.error && j.status !== 'done' && <p className="text-[10px] text-red-500 mt-1">{j.error}</p>}
       <div className="flex gap-3 mt-1.5 text-[11px] font-bold">
@@ -221,6 +241,10 @@ export default function LaptopStudio() {
   }
   const studio = o?.studio || {}
   const making = o?.jobs?.filter((j) => j.status === 'making').length || 0
+  const ready = (o?.voices || []).filter((v) => v.id.startsWith('rx:'))
+  const saved = (o?.voices || []).filter((v) => !v.id.startsWith('rx:'))
+  const shown = new Set(o?.shown || [])
+  const now = new Set(o?.making_all?.length ? o.making_all : o?.making ? [o.making] : [])
 
   return (
     <div className="pb-28 md:pb-10">
@@ -250,14 +274,21 @@ export default function LaptopStudio() {
             ) : (
               <p className="text-xs text-gray-500">
                 {studio.ok
-                  ? <>VoiceStudio {studio.version} is ready · {studio.device === 'cpu' ? 'on the processor' : studio.device}{studio.model_ready === false ? ' · its voice model is still downloading' : ''}{o.speed ? ` · makes ${o.speed}× real time` : ''}{o.making ? ' · reading a book now' : ''}</>
+                  ? <>VoiceStudio {studio.version} is ready · {studio.device === 'cpu' ? 'on the processor' : studio.device}{studio.model_ready === false ? ' · its voice model is still downloading' : ''}{o.speed ? ` · makes ${o.speed}× real time` : ''}{now.size ? ` · making ${now.size} book${now.size > 1 ? 's' : ''} now (up to 2 at a time)` : ''}</>
                   : <span className="text-red-600">{studio.msg || "VoiceStudio isn't running on the laptop."}</span>}
               </p>
             )}
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Voices on your laptop</p>
-              {o.voices.length ? o.voices.map((v) => <Voice key={v.id} v={v} up={o.up && studio.ok} />)
+              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Ready-made English voices</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Tap a sample to hear it. The ones marked ✓ show in the reader's narrator list. British D is made with VoiceStudio's full model (slow, best accent); Kitten is the light one (fast on the processor).</p>
+              {ready.length ? ready.map((v) => <Voice key={v.id} v={v} up={o.up && studio.ok} shown={shown.has(v.id)} onShown={load} />)
+                : <p className="text-xs text-gray-400 mt-2">They appear once the laptop's helper is updated and says hello.</p>}
+            </section>
+
+            <section className="bg-white border border-amber-200 rounded-md p-4">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Voices saved in VoiceStudio</p>
+              {saved.length ? saved.map((v) => <Voice key={v.id} v={v} up={o.up && studio.ok} />)
                 : <p className="text-xs text-gray-400 mt-2">None yet{o.up ? ' - design one below.' : '.'}</p>}
             </section>
 
@@ -270,7 +301,7 @@ export default function LaptopStudio() {
 
             <section className="bg-white border border-amber-200 rounded-md p-4">
               <p className="text-[10px] font-bold uppercase tracking-wide text-gray-400">Books on your laptop</p>
-              {o.jobs.length ? o.jobs.map((j) => <Job key={j.id} j={j} onChange={load} />) : (
+              {o.jobs.length ? o.jobs.map((j) => <Job key={j.id} j={{ ...j, now: now.has(j.id) }} onChange={load} />) : (
                 <p className="text-xs text-gray-500 mt-2">None yet. Open a book → in the narrator list pick a <b>💻 laptop</b> voice → tap <b>Make the rest of the book on your laptop</b>.</p>
               )}
             </section>

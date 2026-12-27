@@ -88,8 +88,11 @@ def voices(db: Session, me: User) -> list[dict]:
     """The laptop's voices for the narrator list - kept while it's off, so
     what it has already made still plays."""
     lp = _mine(db, me)
+    shown = shown_voices(me.id)
     out = []
     for v in _state(lp).get("voices") or []:
+        if str(v.get("id", "")).startswith("rx:") and v["id"] not in shown:
+            continue                     # a ready-made voice left out of the reader in Laptop studio
         out.append({"id": f"lap:{v['id']}", "label": v.get("name") or "Laptop voice", "gender": v.get("gender"),
                     "accent": "", "lang": "both", "provider": "Laptop", "bucket": "Laptop",
                     "up": is_up(lp)})
@@ -126,6 +129,29 @@ def _advance(job: LaptopJob, texts: list[str] | None = None) -> None:
         job.status = "done"
 
 
+# How fast each job is really going: when its last sentences arrived. Kept
+# in memory - after a restart the speed shows again within a few sentences.
+_ARRIVED: dict[int, list[float]] = {}
+
+
+def _arrived(job_id: int) -> None:
+    import time
+    t = _ARRIVED.setdefault(job_id, [])
+    t.append(time.time())
+    del t[:-40]
+
+
+def _pace(job: LaptopJob) -> dict:
+    """Sentences a minute over the last few, and the time the rest will take."""
+    import time
+    t = _ARRIVED.get(job.id) or []
+    if len(t) < 2 or time.time() - t[-1] > 900:
+        return {"per_min": None, "eta_s": None}
+    per_min = (len(t) - 1) / max(1e-6, (t[-1] - t[0]) / 60)
+    left = max(0, job.total - job.done - len(json.loads(job.failed_json or "[]")))
+    return {"per_min": round(per_min, 2), "eta_s": int(left / per_min * 60) if per_min else None}
+
+
 def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
     """In the shape tts.progress gives, so the reader shows it the same way."""
     lp = _mine(db, me)
@@ -135,7 +161,7 @@ def progress(db: Session, me: User, book_id: int, voice: str) -> dict:
         failed = len(json.loads(job.failed_json or "[]"))
         out.update(total=job.total, done=job.done, failed=failed, book=True, job=job.id, paused=job.status == "paused", stopped=job.status == "stopped",
                    waiting=0 if job.status != "making" else max(0, job.total - job.cursor),
-                   error=job.error if job.status != "done" else None)
+                   error=job.error if job.status != "done" else None, **_pace(job))
     return out
 
 
@@ -183,10 +209,11 @@ def overview(db: Session = Depends(get_db), me: User = Depends(current_user)):
         "linked": bool(lp), "up": is_up(lp),
         "last_seen": seen.isoformat() if seen else None,
         "studio": st.get("studio") or {}, "voices": st.get("voices") or [], "making": st.get("making"),
-        "speed": st.get("speed"), "helper": st.get("helper"),
+        "speed": st.get("speed"), "helper": st.get("helper"), "making_all": st.get("making_all") or [],
+        "shown": sorted(shown_voices(me.id)),
         "jobs": [{"id": j.id, "book_id": j.book_id, "title": t, "voice": j.voice, "voice_name": j.voice_name or j.voice,
                   "total": j.total, "done": j.done, "failed": len(json.loads(j.failed_json or "[]")),
-                  "status": j.status, "error": j.error,
+                  "status": j.status, "error": j.error, **(_pace(j) if j.status == "making" else {}),
                   "updated_at": _aware(j.updated_at).isoformat() if j.updated_at else None} for j, t in jobs],
         "requests": [_req_out(r) for r in reqs],
     }
@@ -383,6 +410,7 @@ class HelloIn(BaseModel):
     studio: dict = {}
     voices: list[dict] = []
     making: int | None = None
+    making_all: list[int] = []
     speed: float | None = None
     helper: str | None = None
 
@@ -395,6 +423,7 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
                "gender": v.get("gender") if v.get("gender") in ("male", "female") else None}
               for v in payload.voices[:200] if v.get("id")]
     lp.state_json = json.dumps({"studio": payload.studio, "voices": voices, "making": payload.making,
+                                "making_all": payload.making_all[:4],
                                 "speed": payload.speed, "helper": payload.helper}, ensure_ascii=False)
     lp.last_seen = _now()
     prune_unread(db, lp.user_id)
@@ -410,11 +439,9 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
     # shortest left first: a short story is done in hours, not after a whole novel
     jobs = sorted(db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making").all(),
                   key=lambda j: (j.total - j.cursor, j.id))
-    # Someone is listening to one of them right now: only that one, so the
-    # laptop drops what it's on and makes what's about to be heard.
-    live = [j for j in jobs if _FIRST.get(j.id)]
-    if live:
-        jobs = live
+    # Someone is listening to one of them right now: that one first, so the
+    # laptop (which makes the first two at a time) is always on it.
+    jobs.sort(key=lambda j: not _FIRST.get(j.id))
     db.commit()
     return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
 
@@ -433,6 +460,33 @@ def voice_prefs(user_id: int) -> dict:
         return json.load(open(_prefs_path(user_id), encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+# The ready-made voices (ids "rx:...", laptop/settle_laptop.py RECIPES) that
+# show in the reader's narrator list; the owner picks them in Laptop studio.
+SHOWN_DEFAULT = ["rx:ukd-slower", "rx:ukd-slowest", "rx:ukd-slowest-warm"]
+
+
+def shown_voices(user_id: int) -> set[str]:
+    v = voice_prefs(user_id).get("shown")
+    return set(v if isinstance(v, list) else SHOWN_DEFAULT)
+
+
+class ShownIn(BaseModel):
+    voice: str
+    shown: bool
+
+
+@router.post("/voices/shown")
+def set_shown(payload: ShownIn, me: User = Depends(current_user)):
+    if not payload.voice.startswith("rx:") or len(payload.voice) > 60:
+        raise HTTPException(400, "Only the ready-made voices can be hidden")
+    shown = shown_voices(me.id)
+    (shown.add if payload.shown else shown.discard)(payload.voice)
+    prefs = voice_prefs(me.id) | {"shown": sorted(shown)}
+    os.makedirs(os.path.dirname(_prefs_path(me.id)), exist_ok=True)
+    json.dump(prefs, open(_prefs_path(me.id), "w", encoding="utf-8"))
+    return {"shown": prefs["shown"]}
 
 
 def _is_hindi_story(b: Book) -> bool:
@@ -549,6 +603,7 @@ async def upload(job_id: int, i: int, request: Request, x_laptop_token: str | No
         f.write(body)
     os.replace(path + ".part", path)
     job.error, job.updated_at = None, _now()
+    _arrived(job.id)
     _advance(job, texts)
     db.commit()
     return {"done": job.done, "total": job.total, "status": job.status}

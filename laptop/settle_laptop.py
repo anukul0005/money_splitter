@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-VERSION = "1.0"
+VERSION = "1.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.environ.get("SETTLE_SERVER", "https://www.settle0.in.net/api").rstrip("/")
 STUDIO = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
@@ -38,6 +38,25 @@ CLI = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "VoiceStudio"
 TOKEN_FILE = os.path.join(HERE, "token.txt")
 LOG = os.path.join(HERE, "helper.log")
 EVERY = 20                      # seconds between hellos
+SLOTS = 2                       # books made at a time
+
+# Ready-made voices: an engine, its voice and pace, and an optional warmer
+# tone (ffmpeg EQ: more body below ~250 Hz, a softer top). Offered as
+# "rx:<key>" beside VoiceStudio's saved voices; the samples heard in Laptop
+# studio are frontend/public/books/voice-samples/<key>.mp3.
+#   OmniVoice ignores `speed`, so its pace is a target length: ~18
+#   characters a second is its own pace, times `slow`.
+WARM = "bass=g=3.5:f=220:w=0.8,equalizer=f=450:t=q:w=1:g=1.5,treble=g=-4:f=4500"
+_UK = "male, young adult, low pitch, british accent"
+RECIPES = {
+    "ukd-slower":       {"name": "British D · slower", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.12},
+    "ukd-slowest":      {"name": "British D · slowest", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28},
+    "ukd-deep":         {"name": "British D · deeper", "engine": "omnivoice-gguf", "instruct": "male, young adult, very low pitch, british accent", "seed": 47, "slow": 1.12},
+    "ukd-slowest-warm": {"name": "British D · slowest, warm", "engine": "omnivoice-gguf", "instruct": _UK, "seed": 47, "slow": 1.28, "warm": True},
+    "kit4-slower":      {"name": "Kitten 4 · slower", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.85},
+    "kit4-slowest":     {"name": "Kitten 4 · slowest", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.78},
+    "kit4-slower-warm": {"name": "Kitten 4 · slower, warm", "engine": "kittentts", "preset": "expr-voice-4-m", "speed": 0.85, "warm": True},
+}
 NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW
 
 
@@ -134,7 +153,8 @@ def start_studio() -> None:
 
 
 def studio_voices() -> list[dict]:
-    out = []
+    out = [{"id": f"rx:{k}", "name": v["name"], "language": "English", "kind": "ready-made", "gender": "male"}
+           for k, v in RECIPES.items()]
     for p in studio_get("/profiles", 15) or []:
         out.append({"id": p.get("id"), "name": p.get("name"), "language": p.get("language"), "kind": p.get("kind")})
     return out
@@ -163,7 +183,7 @@ def ffmpeg() -> str | None:
     return _ffmpeg
 
 
-def to_mp3(wav: bytes) -> bytes:
+def to_mp3(wav: bytes, warm: bool = False) -> bytes:
     exe = ffmpeg()
     if not exe:
         raise RuntimeError("VoiceStudio's ffmpeg wasn't found")
@@ -171,8 +191,8 @@ def to_mp3(wav: bytes) -> bytes:
         src, dst = os.path.join(d, "in.wav"), os.path.join(d, "out.mp3")
         with open(src, "wb") as f:
             f.write(wav)
-        subprocess.run([exe, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-codec:a", "libmp3lame",
-                        "-b:a", "64k", dst], check=True, capture_output=True, timeout=120, creationflags=NO_WINDOW)
+        subprocess.run([exe, "-y", "-loglevel", "error", "-i", src, "-ac", "1", *(["-af", WARM] if warm else []),
+                        "-codec:a", "libmp3lame", "-b:a", "64k", dst], check=True, capture_output=True, timeout=120, creationflags=NO_WINDOW)
         with open(dst, "rb") as f:
             return f.read()
 
@@ -187,9 +207,30 @@ def _wav_secs(wav: bytes) -> float:
         return 0.0
 
 
+def is_warm(voice: str) -> bool:
+    return bool(RECIPES.get(voice[3:], {}).get("warm")) if voice.startswith("rx:") else False
+
+
 def speak(voice: str, text: str, language: str = "Auto") -> bytes:
-    """One sentence as WAV from VoiceStudio, in a saved voice."""
-    body, ct = multipart({"text": text, "profile_id": voice, "language": language or "Auto"})
+    """One sentence as WAV from VoiceStudio, in a saved voice or a ready-made one."""
+    if voice.startswith("rx:"):
+        rc = RECIPES.get(voice[3:])
+        if not rc:
+            raise RuntimeError(f"Unknown voice {voice}")
+        fields = {"text": text, "language": "English", "engine": rc["engine"]}
+        if rc.get("preset"):
+            fields["preset_voice"] = rc["preset"]
+        if rc.get("instruct"):
+            fields["instruct"] = rc["instruct"]
+        if rc.get("seed") is not None:
+            fields["seed"] = str(rc["seed"])
+        if rc.get("speed"):
+            fields["speed"] = str(rc["speed"])
+        if rc.get("slow"):
+            fields["duration"] = f"{max(0.8, len(text) / 18.0) * rc['slow']:.2f}"
+    else:
+        fields = {"text": text, "profile_id": voice, "language": language or "Auto"}
+    body, ct = multipart(fields)
     out, rtype = _req("POST", STUDIO + "/generate", body, {"Content-Type": ct}, timeout=1800)
     if rtype.startswith("audio/") or out[:4] == b"RIFF":
         return out
@@ -229,7 +270,8 @@ def do_request(r: dict) -> None:
     try:
         if kind == "preview":
             wav = speak(r["voice"], r["text"], r.get("language") or lang_of(r["text"]))
-            body, ct = multipart({"result": json.dumps({"ok": True})}, {"audio": ("preview.mp3", to_mp3(wav), "audio/mpeg")})
+            body, ct = multipart({"result": json.dumps({"ok": True})},
+                                 {"audio": ("preview.mp3", to_mp3(wav, is_warm(r["voice"])), "audio/mpeg")})
         elif kind == "design":
             d = studio_post("/design/describe", {"description": r["description"]}, 60)
             attrs = {k: v for k, v in (d.get("attrs") or {}).items() if v and v != "Auto"}
@@ -259,13 +301,21 @@ def do_request(r: dict) -> None:
 # ------------------------------------------------------------ the loop
 
 class Helper:
+    """The main thread says hello and answers requests; SLOTS worker threads
+    each make one book - the first SLOTS jobs the server lists (the one
+    being listened to comes first)."""
+
     def __init__(self):
-        self.making = None
+        self.lock = threading.Lock()
         self.speed = None
         self.last_hello = 0.0
         self.jobs: list[dict] = []
         self.requests: list[dict] = []
         self.studio: dict = {}
+        self.taken: dict[int, int] = {}          # slot -> job id it's making
+
+    def ready(self) -> bool:
+        return bool(self.studio.get("ok")) and self.studio.get("model_ready") is not False
 
     def hello(self) -> None:
         self.studio = studio_state()
@@ -278,19 +328,29 @@ class Helper:
                 voices = studio_voices()
             except Exception as e:
                 log("couldn't list voices:", e)
-        ans = server("POST", "/laptop/hello", {"studio": self.studio, "voices": voices, "making": self.making,
+        with self.lock:
+            making = list(self.taken.values())
+        ans = server("POST", "/laptop/hello", {"studio": self.studio, "voices": voices,
+                                               "making": making[0] if making else None, "making_all": making,
                                                "speed": self.speed, "helper": VERSION}, timeout=30)
-        self.requests += ans.get("requests") or []
-        self.jobs = ans.get("jobs") or []
+        with self.lock:
+            self.requests += ans.get("requests") or []
+            self.jobs = ans.get("jobs") or []
         self.last_hello = time.time()
 
-    def maybe_hello(self) -> None:
-        if time.time() - self.last_hello >= EVERY:
-            self.hello()
+    def wanted(self, job_id: int) -> bool:
+        with self.lock:
+            return any(j["id"] == job_id for j in self.jobs[:SLOTS])
 
-    def run_requests(self) -> None:
-        while self.requests:
-            do_request(self.requests.pop(0))
+    def pick(self, slot: int) -> dict | None:
+        with self.lock:
+            busy = {v for k, v in self.taken.items() if k != slot}
+            for j in self.jobs[:SLOTS]:
+                if j["id"] not in busy:
+                    self.taken[slot] = j["id"]
+                    return j
+            self.taken.pop(slot, None)
+            return None
 
     def run_job(self, job: dict) -> bool:
         """Make the next few sentences of a job; False when there's nothing left."""
@@ -298,13 +358,21 @@ class Helper:
         items = w.get("items") or []
         if not items:
             return False
-        self.making = job["id"]
         for it in items:
             t0 = time.time()
             try:
                 wav = speak(job["voice"], it["text"], lang_of(it["text"]))
+            except Exception as e:           # the studio couldn't read it: skip it, the rest goes on
+                log("sentence failed", job["id"], it["i"], e)
+                try:
+                    server("POST", f"/laptop/work/{job['id']}/{it['i']}/fail", {"error": str(e)[:300]})
+                except Exception:
+                    pass
+                continue
+            try:
                 secs = _wav_secs(wav)
-                server("PUT", f"/laptop/work/{job['id']}/{it['i']}", raw=to_mp3(wav), ctype="audio/mpeg", timeout=120)
+                server("PUT", f"/laptop/work/{job['id']}/{it['i']}", raw=to_mp3(wav, is_warm(job["voice"])),
+                       ctype="audio/mpeg", timeout=120)
                 if secs:
                     self.speed = round(secs / max(0.1, time.time() - t0), 2)
             except urllib.error.HTTPError as e:
@@ -312,31 +380,42 @@ class Helper:
                     raise
                 log("upload failed", job["id"], it["i"], e)
             except Exception as e:
-                log("sentence failed", job["id"], it["i"], e)
-                try:
-                    server("POST", f"/laptop/work/{job['id']}/{it['i']}/fail", {"error": str(e)[:300]})
-                except Exception:
-                    pass
-            self.maybe_hello()
-            if self.requests:            # a preview is waiting on someone - do it between sentences
-                self.run_requests()
-            if not any(j["id"] == job["id"] for j in self.jobs):
-                break                    # paused or deleted in the app
+                log("upload failed", job["id"], it["i"], e)
+            if not self.wanted(job["id"]):
+                break                    # paused, deleted, or another book is being listened to
         return True
+
+    def worker(self, slot: int) -> None:
+        while True:
+            job = self.pick(slot) if token() and self.ready() else None
+            if not job:
+                time.sleep(5)
+                continue
+            try:
+                while self.wanted(job["id"]) and self.run_job(job):
+                    pass
+                time.sleep(1)            # done or let go: the next hello says what's next
+            except urllib.error.HTTPError as e:
+                log("slot", slot, "server said", e.code)
+                time.sleep(60 if e.code == 401 else 10)
+            except Exception as e:
+                log("slot", slot, "failed:", type(e).__name__, e)
+                time.sleep(10)
+            finally:
+                with self.lock:
+                    self.taken.pop(slot, None)
 
     def round(self) -> None:
         self.hello()
-        self.run_requests()
-        if not self.studio.get("ok") or self.studio.get("model_ready") is False:
-            return
-        busy = False
-        for job in list(self.jobs):
-            while any(j["id"] == job["id"] for j in self.jobs) and self.run_job(job):
-                busy = True
-                stay_awake(True)
-        self.making = None
-        if not busy:
-            stay_awake(False)
+        while True:
+            with self.lock:
+                if not self.requests:
+                    break
+                r = self.requests.pop(0)
+            do_request(r)
+        with self.lock:
+            busy = bool(self.taken)
+        stay_awake(busy)
 
 
 def main() -> None:
@@ -346,6 +425,9 @@ def main() -> None:
             return
     h = Helper()
     log("started", VERSION, "server", SERVER)
+    if "--once" not in sys.argv:
+        for slot in range(SLOTS):
+            threading.Thread(target=h.worker, args=(slot,), daemon=True).start()
     while True:
         try:
             if token():
@@ -358,7 +440,7 @@ def main() -> None:
             log("round failed:", type(e).__name__, e)
         if "--once" in sys.argv:
             return
-        time.sleep(EVERY)
+        time.sleep(EVERY if not h.requests else 1)
 
 
 if __name__ == "__main__":

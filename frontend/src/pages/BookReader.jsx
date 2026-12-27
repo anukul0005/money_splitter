@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { editBook, getBook, listVoices, pauseLaptopJob, prepareAudio, prepareProgress, resumeLaptopJob, speakText, stopLaptopJob } from '../api'
+import { bar, paceLine, pct } from '../utils/pace'
 import Dropdown from '../components/Dropdown'
 
 /*
@@ -820,7 +821,7 @@ export default function BookReader() {
                 prep?.book && prep.total > 0 ? (
                   <span className="font-semibold">
                     {prep.done >= prep.total ? '✓ Made on your laptop - plays any time'
-                      : `💻 Your laptop: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)${prep.paused ? ' · paused' : prep.up ? '' : " · laptop off - it carries on when it's on"}`}
+                      : <>💻 Your laptop: <span className="font-mono">|{bar(prep.done, prep.total)}|</span> {paceLine(prep)}{prep.paused ? ' · paused' : prep.up ? '' : " · laptop off - it carries on when it's on"}</>}
                     {prep.done < prep.total && prep.job && (prep.stopped ? (
                       <>{' · stopped · '}<button onClick={() => laptopJob(resumeLaptopJob)} className="font-bold text-brand-600">▶ Make the rest</button></>
                     ) : (
@@ -834,7 +835,7 @@ export default function BookReader() {
                 )
               ) : prep?.book && prep.total > 0 ? (
                 <span className="font-semibold">
-                  {prep.done >= prep.total ? '✓ Audio ready for the rest of the book' : `Preparing audio: ${Math.floor((prep.done / prep.total) * 100)}% (${prep.done} of ${prep.total} sentences)`}
+                  {prep.done >= prep.total ? '✓ Audio ready for the rest of the book' : `Preparing audio: ${pct(prep.done, prep.total)}% (${prep.done} of ${prep.total} sentences)`}
                 </span>
               ) : (
                 <button onClick={prepareBook} className="font-bold text-brand-600">⬇ Prepare audio for the rest of the book</button>
