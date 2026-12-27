@@ -410,6 +410,11 @@ def hello(payload: HelloIn, x_laptop_token: str | None = Header(None), db: Sessi
     # shortest left first: a short story is done in hours, not after a whole novel
     jobs = sorted(db.query(LaptopJob).filter(LaptopJob.user_id == lp.user_id, LaptopJob.status == "making").all(),
                   key=lambda j: (j.total - j.cursor, j.id))
+    # Someone is listening to one of them right now: only that one, so the
+    # laptop drops what it's on and makes what's about to be heard.
+    live = [j for j in jobs if _FIRST.get(j.id)]
+    if live:
+        jobs = live
     db.commit()
     return {"requests": todo, "jobs": [{"id": j.id, "voice": j.voice, "left": j.total - j.cursor} for j in jobs]}
 
@@ -475,6 +480,7 @@ def queue_hindi_stories(payload: QueueIn, x_laptop_token: str | None = Header(No
 # -> their places in it. Kept in memory (the API runs as one worker); losing
 # it on a restart only means the laptop goes back to reading in order.
 _FIRST: dict[int, list[int]] = {}
+_SAYABLE = re.compile(r"[^\W\d_]")      # a letter, in any script
 
 
 def add_first(db: Session, me: User, book: Book, voice: str, texts: list[str]) -> dict:
@@ -502,6 +508,14 @@ def work(job_id: int, n: int = 8, x_laptop_token: str | None = Header(None), db:
     if job.status != "making":
         return {"status": job.status, "items": []}
     failed = set(json.loads(job.failed_json or "[]"))
+    # Nothing to say ("( 2 )", "* * *"): skipped, not sent - the studio
+    # errors on these and the job would wait on them for ever.
+    mute = {i for i in range(job.cursor, job.total) if i not in failed and not _SAYABLE.search(texts[i])}
+    if mute:
+        failed |= mute
+        job.failed_json = json.dumps(sorted(failed))
+        _advance(job, texts)
+        db.commit()
     want = max(1, min(n, 50))
     todo = lambda i: i not in failed and not os.path.exists(audio_path(job.user_id, job.voice, texts[i]))
     # What's about to be heard first, then the rest in order
