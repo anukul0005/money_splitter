@@ -710,6 +710,8 @@ def delete_book(book_id: int, db: Session = Depends(get_db), me: User = Depends(
     from routers import laptop
     for job in db.query(LaptopJob).filter(LaptopJob.book_id == b.id).all():
         laptop._remove(db, job)          # its laptop audio goes with it
+    from routers import audiobook
+    audiobook.remove(me.id, b.id)        # and a recording sent for it
     try:
         os.remove(_trailer_path(b.id))   # and its trailer
     except OSError:

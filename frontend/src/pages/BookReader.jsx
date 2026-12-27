@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { editBook, getBook, listVoices, pauseLaptopJob, prepareAudio, prepareProgress, resumeLaptopJob, speakText, stopLaptopJob } from '../api'
+import { audiobookTrack, editBook, getAudiobook, getBook, listVoices, pauseLaptopJob, prepareAudio, prepareProgress, resumeLaptopJob, speakText, stopLaptopJob } from '../api'
 import { bar, paceLine, pct } from '../utils/pace'
 import Dropdown from '../components/Dropdown'
 
@@ -211,6 +211,9 @@ export default function BookReader() {
   const prepRef = useRef(null)
   prepRef.current = prep
   const [appSpeed, setAppSpeed] = useState(null)
+  const [rec, setRec] = useState(null)                 // your own recording of this book, sent from the laptop
+  const recAt = useRef(null)                           // where in it the reading is: { n, ms }
+  const nextAu = useRef(null)
   const aheadN = useRef(0)
   const appDown = useRef(false)
   const lapWait = useRef(0)       // tries so far, waiting on the laptop for a sentence
@@ -239,6 +242,7 @@ export default function BookReader() {
 
   useEffect(() => {
     getBook(id).then((r) => setBook(r.data)).catch((e) => setError(e?.response?.data?.detail || 'Could not open that book.'))
+    getAudiobook(id).then((r) => setRec(r.data)).catch(() => setRec(null))
   }, [id])
 
   // Paragraphs with where each starts in the body; chapter starts mark headings.
@@ -268,6 +272,48 @@ export default function BookReader() {
     return ws
   }, [paras])
   const pageOf = useCallback((p) => Math.max(0, pages.findIndex(([a, b]) => p >= a && p < b)), [pages])
+
+  // The recording's map: marks (character in the book, ms in a track), in
+  // the book's order. Between two marks the reading is spread evenly.
+  const recMap = useMemo(() => {
+    if (!rec?.tracks?.length) return null
+    const C = [], T = [], M = [], range = {}
+    for (const t of rec.tracks) {
+      const lo = C.length
+      for (const [c, ms] of rec.marks[String(t.n)] || []) { C.push(c); T.push(t.n); M.push(ms) }
+      range[t.n] = [lo, C.length]
+    }
+    if (!C.length) return null
+    return { C, T, M, range, order: rec.tracks.map((t) => t.n) }
+  }, [rec])
+  const lastAtOrBefore = (arr, x, lo, hi) => {        // last index in [lo, hi) with arr[i] <= x, else lo
+    let ans = lo
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[mid] <= x) { ans = mid; lo = mid + 1 } else hi = mid }
+    return ans
+  }
+  // Character in the book -> where it's heard
+  const recTimeAt = useCallback((pos) => {
+    const { C, T, M } = recMap
+    const k = lastAtOrBefore(C, pos, 0, C.length)
+    let ms = M[k]
+    if (pos > C[k] && k + 1 < C.length && T[k + 1] === T[k] && C[k + 1] > C[k]) ms += ((pos - C[k]) / (C[k + 1] - C[k])) * (M[k + 1] - M[k])
+    return { n: T[k], ms }
+  }, [recMap])
+  // Time in a track -> character in the book
+  const recCharAt = useCallback((n, ms) => {
+    const { C, M, range } = recMap
+    const [lo, hi] = range[n] || [0, 0]
+    if (lo === hi) return null
+    const k = lastAtOrBefore(M, ms, lo, hi)
+    if (ms <= M[k] || k + 1 >= hi) return C[k]
+    return Math.round(C[k] + ((ms - M[k]) / Math.max(1, M[k + 1] - M[k])) * (C[k + 1] - C[k]))
+  }, [recMap])
+  const curAtPos = useCallback((pos) => {
+    let lo = 0, hi = paras.length - 1, p = 0
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (paras[mid].start <= pos) { p = mid; lo = mid + 1 } else hi = mid - 1 }
+    return { p, w: wordAt(wordsOf(p), pos - paras[p].start) }
+  }, [paras, wordsOf])
+
 
   // Open where it was left.
   useEffect(() => {
@@ -315,19 +361,22 @@ export default function BookReader() {
     }))
     const dflt = appList.find((v) => v.id === appDflt)
     return [
+      ...(recMap ? [{ value: 'rec', label: `🎧 ${rec.narrator || 'Your recording'} · your recording` }] : []),
       { value: '', ...(dflt ? withG(dflt.provider === 'Google', `Best: ${dflt.label}`) : best ? withG(isGoogle(best), `Best: ${voiceLabel(best).replace('✦ ', '')}`) : { label: 'Best voice' }) },
       ...app,
       ...shown.map((v) => ({ value: v.voiceURI, ...withG(isGoogle(v), `${app.length ? 'Device · ' : ''}${voiceLabel(v)}`) })),
     ]
-  }, [appList, appDflt, shown, best])
+  }, [appList, appDflt, shown, best, recMap, rec])
   // Which voice reads: the app's (its id) or the device's (a SpeechSynthesisVoice)
+  const recKey = `norec${id}`                           // set when another voice was picked for this book
   const engineOf = useCallback((pv = '') => {
+    if (recMap && !prefsRef.current[recKey]) return { rec: true }
     if (hasApp && !appDown.current) {
       if (pv.startsWith('app:') && appList.some((v) => `app:${v.id}` === pv)) return { app: pv.slice(4) }
       if ((!pv || pv.startsWith('app:')) && appDflt) return { app: appDflt }
     }
     return { device: shown.find((x) => x.voiceURI === pv) || best }
-  }, [hasApp, appList, appDflt, shown, best])
+  }, [recMap, recKey, hasApp, appList, appDflt, shown, best])
 
   // The sentences the app's voice will be given, in order, from character
   // `at` of paragraph p - the same pieces speakFrom asks for, so what's made
@@ -368,7 +417,7 @@ export default function BookReader() {
     wake.current = null
   }, [])
 
-  const speakFrom = useCallback((p, w) => {
+  const speakFrom = useCallback((p, w, resume) => {
     const t = ++token.current
     clearTimers()
     after.current = null
@@ -384,6 +433,56 @@ export default function BookReader() {
     const st = STYLES[pr.style] || STYLES.storyteller
     const rate = pr.rate * st.rate
     const go = (idx) => { if (t === token.current) setCur((c) => (c.p === p && c.w === idx ? c : { p, w: idx })) }
+
+    if (eng.rec) {
+      // Your recording, played as it is: from where this word is heard (a
+      // moment before, so its first sound isn't lost), the light following
+      // the recording's own time, track after track.
+      if (tts?.speaking) tts.cancel()
+      const au = audio()
+      const at = resume || recTimeAt(paras[p].start + from)
+      let n = at.n, lastP = p
+      setCur({ p, w }); setEstimated(false); setPreparing('')
+      const load = (num, ms) => {
+        if (t !== token.current) return
+        n = num
+        const sec = ms / 1000
+        au.pause()
+        au.src = audiobookTrack(rec.src, num) + (sec > 0 ? `#t=${sec.toFixed(2)}` : '')
+        au.preservesPitch = true
+        au.onloadedmetadata = () => { if (sec > 0 && Math.abs(au.currentTime - sec) > 0.5) au.currentTime = sec }
+        au.onended = () => {
+          if (t !== token.current) return
+          const i = recMap.order.indexOf(num)
+          if (i >= 0 && i + 1 < recMap.order.length) load(recMap.order[i + 1], 0)
+          else { stop(); save(curRef.current) }
+        }
+        au.playbackRate = pr.rate
+        au.play().catch(() => { if (t === token.current) { stop(); setAppNote('Tap ▶ to go on.') } })
+        // The next track starts loading now, so it follows with no gap
+        const i = recMap.order.indexOf(num)
+        if (i >= 0 && i + 1 < recMap.order.length) {
+          const nx = (nextAu.current ||= new Audio())
+          nx.preload = 'auto'
+          nx.src = audiobookTrack(rec.src, recMap.order[i + 1])
+        }
+      }
+      load(n, resume ? at.ms : Math.max(0, at.ms - 300))
+      const iv = setInterval(() => {
+        if (t !== token.current) { clearInterval(iv); return }
+        setPreparing(!au.paused && au.readyState < 3 ? 'Loading the recording…' : '')
+        const ms = au.currentTime * 1000
+        recAt.current = { n, ms }
+        const c = recCharAt(n, ms)
+        if (c == null) return
+        const q = curAtPos(c)
+        setCur((x) => (x.p === q.p && x.w === q.w ? x : q))
+        if (q.p !== lastP) { lastP = q.p; save(q) }
+      }, 120)
+      timers.current.push(iv)
+      return
+    }
+
     const finish = () => {
       if (t !== token.current) return
       clearTimers()
@@ -510,21 +609,23 @@ export default function BookReader() {
     // Chrome drops a speak() that comes straight after cancel().
     if (busy) setTimeout(() => { if (t === token.current) tts.speak(u) }, 60)
     else tts.speak(u)
-  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book, vk, best])
+  }, [paras, wordsOf, engineOf, heads, save, stop, sentencesFrom, book, vk, best, rec, recMap, recTimeAt, recCharAt, curAtPos])
 
   const play = () => {
     const eng = engineOf(prefsRef.current[vk])
     if (!eng.app && !tts) return
-    if (eng.app) { const au = audio(); au.src = silentUrl(); au.play().catch(() => {}) }
+    if (eng.app || eng.rec) { const au = audio(); au.src = silentUrl(); au.play().catch(() => {}) }
     setAppNote('')
     setPlaying(true)
     navigator.wakeLock?.request?.('screen').then((l) => { wake.current = l }).catch(() => {})
     const at = after.current || curRef.current
-    speakFrom(at.p, at.w)
+    speakFrom(at.p, at.w, eng.rec ? at.rec : undefined)
   }
   const pause = () => {
+    // Your recording carries on from the very moment it was paused
+    if (engineOf(prefsRef.current[vk]).rec && recAt.current) after.current = { ...curRef.current, rec: recAt.current }
     // The app's voice picks up from the start of its sentence - already made
-    if (engineOf(prefsRef.current[vk]).app && !after.current && pieceStart.current) after.current = pieceStart.current
+    else if (engineOf(prefsRef.current[vk]).app && !after.current && pieceStart.current) after.current = pieceStart.current
     stop(); save(curRef.current)
   }
 
@@ -546,7 +647,8 @@ export default function BookReader() {
   useEffect(() => {
     if (firstRun.current++ < 1) return
     if (!playing) return
-    if (engineOf(prefs[vk]).app && audioRef.current && !audioRef.current.paused) {
+    if (engineOf(prefs[vk]).rec && audioRef.current) audioRef.current.playbackRate = prefs.rate
+    else if (engineOf(prefs[vk]).app && audioRef.current && !audioRef.current.paused) {
       const st = STYLES[prefs.style] || STYLES.storyteller
       audioRef.current.playbackRate = prefs.rate * st.rate
     } else speakFrom(curRef.current.p, curRef.current.w)
@@ -558,7 +660,7 @@ export default function BookReader() {
     appDown.current = false; setAppNote('')
     if (playing) speakFrom(curRef.current.p, curRef.current.w)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefs[vk]])
+  }, [prefs[vk], prefs[recKey]])
 
   // The narrator turns the page, and keeps the lit word in view.
   useEffect(() => {
@@ -618,13 +720,14 @@ export default function BookReader() {
   const onLaptop = !!appNow && appNow.startsWith('lap:')
   const speaker = useMemo(() => {
     if (!book) return null
+    if (engineOf(prefs[vk]).rec) return { icon: '🎧', name: rec?.narrator || 'Your recording' }
     if (appNow) {
       const v = appList.find((x) => x.id === appNow)
       return v ? { icon: v.provider === 'Laptop' ? '💻' : v.provider === 'Google' ? <GoogleG /> : '🔊', name: v.label } : null
     }
     const d = engineOf(prefs[vk]).device
     return d ? { icon: isGoogle(d) ? <GoogleG /> : '🔊', name: voiceLabel(d).replace('✦ ', '').replace(/ \([^)]*\)$/, '') } : null
-  }, [book, appNow, appList, engineOf, prefs, vk])
+  }, [book, appNow, appList, engineOf, prefs, vk, rec])
   useEffect(() => {
     if (!book || !appNow) { setPrep(null); return }
     let live = true, timer
@@ -698,7 +801,7 @@ export default function BookReader() {
   const [a, b] = pages[page]
   const chapterNow = [...chapterParas].reverse().find((c) => c.p <= (playing ? cur.p : a))
   const pct = Math.round((posOf(cur) / Math.max(1, book.chars)) * 100)
-  const canSpeak = !!tts || hasApp
+  const canSpeak = !!tts || hasApp || !!recMap
   const narrating = prefs.narrator && canSpeak
   const size = SIZES[prefs.size] || SIZES[1]
 
@@ -863,7 +966,8 @@ export default function BookReader() {
                   <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z" /></svg>
                 </button>
                 <div className="flex-1 min-w-0">
-                  <Dropdown size="sm" tone={night ? 'dark' : 'light'} wrap className="w-full" value={prefs[vk] || ''} options={voiceOptions} onChange={(v) => setPref(vk, v)} />
+                  <Dropdown size="sm" tone={night ? 'dark' : 'light'} wrap className="w-full" value={recMap && !prefs[recKey] ? 'rec' : prefs[vk] || ''} options={voiceOptions}
+                    onChange={(v) => { if (v === 'rec') setPref(recKey, false); else { if (recMap) setPref(recKey, true); setPref(vk, v) } }} />
                 </div>
               </div>
               {/* Row 2: how it's read */}

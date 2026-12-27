@@ -614,4 +614,7 @@ export const deleteLaptopJob = (id) => api.delete(`/laptop/jobs/${id}`)
 export const deleteAllLaptopJobs = () => api.delete('/laptop/jobs')
 export const setLaptopVoiceShown = (voice, shown) => api.post('/laptop/voices/shown', { voice, shown })
 export const downloadLaptopJob = (id) => api.get(`/laptop/jobs/${id}/download`, { responseType: 'blob', timeout: 900000 })
+// Your own recording of a book, sent from the laptop: the map, and each track's streaming address
+export const getAudiobook = (id) => api.get(`/books/${id}/audiobook`)
+export const audiobookTrack = (src, n) => `${BASE}${src.replace('{n}', n)}`
 export const prepareProgress = (id, voice) => api.get(`/books/${id}/prepare`, { params: { voice } })
