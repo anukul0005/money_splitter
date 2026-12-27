@@ -256,13 +256,14 @@ html{scroll-behavior:smooth}
 .a-flame{transform-origin:50% 100%;animation:fl .5s ease-in-out infinite alternate}
 .a-flame2{transform-origin:50% 100%;animation:fl .38s ease-in-out infinite alternate-reverse}
 @keyframes fl{from{transform:scale(1,1)}to{transform:scale(.88,1.12)}}
-#story .car{--cw:min(70vw,290px)}
-#story .vp{height:440px}
-.ph{height:440px;border-radius:22px;overflow:hidden;position:relative;background:#eaded2;border:5px solid #fffaf1;box-shadow:0 0 0 1px rgba(201,169,110,.6),0 26px 40px -22px rgba(74,18,32,.6);margin:0}
-.ph img{width:100%;height:100%;object-fit:cover}
-.ph figcaption{position:absolute;left:0;right:0;bottom:0;padding:46px 18px 18px;background:linear-gradient(rgba(40,10,18,0),rgba(40,10,18,.78));color:#fff6e6;text-align:left}
-.ph figcaption small{display:block;font:600 10px/1 var(--sans);letter-spacing:.26em;text-transform:uppercase;color:#f0d9a3;margin-bottom:7px}
-.ph figcaption span{font:italic 500 16px/1.4 var(--serif)}
+.anim{position:relative;width:min(86vw,340px);aspect-ratio:3/4;margin:26px auto 0;border-radius:22px;overflow:hidden;background:#f1ddd2;border:5px solid #fffaf1;box-shadow:0 0 0 1px rgba(201,169,110,.6),0 26px 40px -22px rgba(74,18,32,.6);cursor:pointer}
+.anim>svg{display:block;width:100%;height:100%}
+.anim-bar{position:absolute;left:14px;right:14px;bottom:10px;height:3px;border-radius:2px;background:rgba(255,255,255,.3);overflow:hidden}
+.anim-bar i{display:block;height:100%;background:#f3d48f;transform-origin:left;transform:scaleX(0)}
+.anim-st{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:rgba(110,31,47,.75);border:1.5px solid var(--gold);color:#fff6e6;display:grid;place-items:center;opacity:0;transition:opacity .3s;pointer-events:none}
+.anim-st svg{width:26px;height:26px;margin-left:3px}
+.anim.paused .anim-st{opacity:1}
+.anim-tip{font-size:11.5px;color:var(--muted);margin-top:10px}
 
 /* ---------- reception ---------- */
 .rec{position:relative;margin:4px auto 0;width:min(88vw,370px);padding:72px 30px 70px;border-radius:28px;color:var(--goldl);overflow:hidden;
@@ -513,14 +514,11 @@ html{scroll-behavior:smooth}
   <h2 class="h rv">Our Story</h2>
   <svg class="orn rv"><use href="#orn"/></svg>
   <p class="sub rv">Kuch pal, jo hamesha yaad rahenge</p>
-  <div class="car rvs" id="storyCar">
-    <div class="vp">
-      <figure class="cc ph"><img src="/invite/p1.jpg" alt="Anukul and Anjali" draggable="false"><figcaption><small>Chapter 1</small><span>Pehli nazar, pehli muskaan - aur kahani shuru ho gayi.</span></figcaption></figure>
-      <figure class="cc ph"><img src="/invite/p2.jpg" alt="Anukul and Anjali" draggable="false"><figcaption><small>Chapter 2</small><span>Kandhe pe sir, dil mein sukoon - yahin mil gaya apna ghar.</span></figcaption></figure>
-      <figure class="cc ph"><img src="/invite/p3.jpg" alt="Anukul and Anjali" draggable="false"><figcaption><small>Chapter 3</small><span>Haathon mein haath, ab har safar saath-saath.</span></figcaption></figure>
-    </div>
-    <div class="nav"><button class="ar prev" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button><div class="dots"></div><button class="ar next" aria-label="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button></div>
+  <div class="anim rvs" id="storyAnim" role="button" tabindex="0" aria-label="Play or pause our story">
+    <div class="anim-bar"><i></i></div>
+    <span class="anim-st" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
   </div>
+  <p class="anim-tip rv">Tap karke rokiye ya chalaiye</p>
 </section>
 
 <!-- ============ RECEPTION ============ -->
@@ -586,6 +584,7 @@ html{scroll-behavior:smooth}
 </section>
 </main>
 <div id="toast"></div>
+<script src="/invite/story-anim.js" defer></script>
 <audio id="aud" preload="none" loop playsinline></audio>
 
 <script>
@@ -773,7 +772,7 @@ async function preload() {
   SCENES.sHaldi = SCENES.sHaldi.replace('@MG@', mg);
   for (const k in SCENES) art.push(raster(k, SCENES[k], 330, 242, 3));
   const all = art.map(track);
-  ['/invite/p1-bg.jpg', '/invite/p1.jpg', '/invite/p2.jpg', '/invite/p3.jpg'].forEach((s) => all.push(track(loadImg(s))));
+  ['/invite/p1-bg.jpg'].forEach((s) => all.push(track(loadImg(s))));
   if (document.fonts && document.fonts.load) {
     ['600 40px "Playfair Display"', 'italic 600 30px "Playfair Display"', 'italic 500 20px "Playfair Display"', '700 40px "Playfair Display"',
      '400 14px Montserrat', '500 14px Montserrat', '600 14px Montserrat'].forEach((f) => all.push(track(Promise.race([document.fonts.load(f), sleep(6000)]))));
@@ -1124,7 +1123,6 @@ function carousel(root, { gap = .74, rot = 30, depth = 150 } = {}) {
   render();
 }
 carousel($('#festCar'));
-carousel($('#storyCar'), { gap: .7, rot: 34, depth: 170 });
 
 /* ================= reception blooms ================= */
 new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { $('#rec').classList.add('in'); o.disconnect(); } }), { threshold: .3 }).observe($('#rec'));
