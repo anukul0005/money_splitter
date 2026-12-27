@@ -51,6 +51,9 @@ RECIPES = {
     "st-m1-en": {"name": "Supertonic M1 · English", "supertonic": "M1", "lang": "en", "language": "English", "speed": 0.92},
     "st-m1-hi": {"name": "Supertonic M1 · Hindi", "supertonic": "M1", "lang": "hi", "language": "Hindi", "speed": 0.92},
 }
+# VoiceStudio's saved voices offered in the app besides the ready-made ones
+# (by name); the others stay in VoiceStudio but aren't offered.
+KEEP_STUDIO = {"Kathavachak"}
 ST_PY = os.path.join(os.environ.get("APPDATA", ""), "OmniVoice", "engines", "supertonic3", "supertonic3", ".venv", "Scripts", "python.exe")
 ST_MODELS = os.path.join(os.environ.get("LOCALAPPDATA", ""), "OmniVoice", "hf_cache", "models--Supertone--supertonic-3", "snapshots")
 NO_WINDOW = 0x08000000          # CREATE_NO_WINDOW
@@ -152,7 +155,8 @@ def studio_voices() -> list[dict]:
     out = [{"id": f"rx:{k}", "name": v["name"], "language": v.get("language", "English"), "kind": "ready-made",
             "gender": "male"} for k, v in RECIPES.items()]
     for p in studio_get("/profiles", 15) or []:
-        out.append({"id": p.get("id"), "name": p.get("name"), "language": p.get("language"), "kind": p.get("kind")})
+        if p.get("name") in KEEP_STUDIO:
+            out.append({"id": p.get("id"), "name": p.get("name"), "language": p.get("language"), "kind": p.get("kind")})
     return out
 
 
@@ -386,16 +390,18 @@ class Helper:
                                                "speed": self.speed, "helper": VERSION}, timeout=30)
         with self.lock:
             self.requests += ans.get("requests") or []
-            # a job in a ready-made voice that's since been removed waits, untouched
-            self.jobs = [j for j in ans.get("jobs") or []
-                         if not str(j.get("voice", "")).startswith("rx:") or j["voice"][3:] in RECIPES]
+            # a job in a voice that's no longer offered waits, untouched; the
+            # fast ready-made voices go first (after the one being listened to)
+            offered = {v["id"] for v in voices}
+            jobs = [j for j in ans.get("jobs") or [] if j.get("voice") in offered]
+            self.jobs = sorted(jobs, key=lambda j: (not j.get("live"), not str(j["voice"]).startswith("rx:")))
         self.last_hello = time.time()
 
     def top(self) -> list[dict]:
-        """The jobs to make now: the first two - or only the one being
-        listened to, which then has the whole studio (it makes one
-        sentence at a time, so a second book would halve its speed)."""
-        return self.jobs[:1] if self.jobs and self.jobs[0].get("live") else self.jobs[:SLOTS]
+        """The jobs to make now: only the book being listened to - the
+        sentences just ahead of the reader. Nothing queued is made in the
+        background (the owner's choice); a book waits until it's played."""
+        return [j for j in self.jobs if j.get("live")][:1]
 
     def wanted(self, job_id: int) -> bool:
         with self.lock:
