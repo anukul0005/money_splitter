@@ -264,6 +264,28 @@ html{scroll-behavior:smooth}
 .anim-st svg{width:26px;height:26px;margin-left:3px}
 .anim.paused .anim-st{opacity:1}
 .anim-tip{font-size:11.5px;color:var(--muted);margin-top:10px}
+.anim .fl-cv{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.anim{background:#120c1e}
+.fl-ui{position:absolute;inset:0;pointer-events:none;font-family:'Playfair Display',Georgia,serif;color:#fff8ec;text-align:center}
+.fl-fade{position:absolute;inset:0;background:#0b0614;opacity:1}
+.fl-card{position:absolute;left:6%;right:6%;top:13%;opacity:0;text-shadow:0 2px 10px rgba(0,0,0,.65),0 0 2px rgba(0,0,0,.6)}
+.fl-card small{display:block;font-family:inherit;font-size:min(calc(var(--fw,300px)*0.036),17px);letter-spacing:.32em;text-transform:uppercase;color:#f3d48f;margin-bottom:.35em}
+.fl-card b{display:block;font-weight:600;font-style:italic;font-size:min(calc(var(--fw,300px)*.085),40px);line-height:1.1}
+.fl-card.big b{font-size:min(calc(var(--fw,300px)*.12),56px)}
+.fl-card em{display:block;font-style:normal;font-size:min(calc(var(--fw,300px)*0.042),20px);margin-top:.45em;color:#ffe9cf;letter-spacing:.06em}
+.fl-title{position:absolute;left:5%;right:5%;top:9%;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.fl-title>*{display:block;opacity:0}
+.fl-title b{font-family:'Playfair Display',Georgia,serif;font-style:italic;font-weight:600;font-size:min(calc(var(--fw,300px)*.105),54px);color:#f7dc9a;line-height:1.15}
+.fl-title b i{font-style:normal;color:#fff}
+.fl-title small{font-size:min(calc(var(--fw,300px)*0.045),22px);letter-spacing:.3em;margin-top:.3em}
+.fl-title em{font-style:italic;font-size:min(calc(var(--fw,300px)*0.055),26px);margin-top:.5em;color:#ffe9cf}
+.fl-x{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;width:40px;height:40px;border-radius:50%;border:1px solid rgba(243,212,143,.7);background:rgba(20,10,24,.55);color:#fff;font-size:24px;line-height:1;display:none;pointer-events:auto;cursor:pointer}
+.anim.fs{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;aspect-ratio:auto;margin:0;border:0;border-radius:0;box-shadow:none;z-index:9999;opacity:1;transform:none}
+.anim.fs .fl-x{display:block}
+.anim.fs .anim-bar{bottom:max(14px,env(safe-area-inset-bottom))}
+html.fl-lock,html.fl-lock body{overflow:hidden}
+.anim-ph{margin:26px auto 0;max-width:100%}
+.anim.nogl .fl-fade{opacity:.85!important}
 
 
 /* ---------- location ---------- */
@@ -484,18 +506,6 @@ html{scroll-behavior:smooth}
   </div>
 </section>
 
-<!-- ============ OUR STORY ============ -->
-<section id="story" class="sec">
-  <h2 class="h rv">Our Story</h2>
-  <svg class="orn rv"><use href="#orn"/></svg>
-  <p class="sub rv">Kuch pal, jo hamesha yaad rahenge</p>
-  <div class="anim rvs" id="storyAnim" role="button" tabindex="0" aria-label="Play or pause our story">
-    <div class="anim-bar"><i></i></div>
-    <span class="anim-st" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
-  </div>
-  <p class="anim-tip rv">Tap karke rokiye ya chalaiye</p>
-</section>
-
 <!-- ============ LOCATION ============ -->
 <section id="location" class="sec">
   <h2 class="h rv">Location</h2>
@@ -527,6 +537,18 @@ html{scroll-behavior:smooth}
   </div>
 </section>
 
+<!-- ============ OUR STORY ============ -->
+<section id="story" class="sec">
+  <h2 class="h rv">Our Story</h2>
+  <svg class="orn rv"><use href="#orn"/></svg>
+  <p class="sub rv">Kuch pal, jo hamesha yaad rahenge</p>
+  <div class="anim rvs" id="storyAnim" role="button" tabindex="0" aria-label="Play or pause our story film">
+    <div class="anim-bar"><i></i></div>
+    <span class="anim-st" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
+  </div>
+  <p class="anim-tip rv">Tap karke dobara dekhiye &middot; awaaz ke saath</p>
+</section>
+
 <!-- ============ CLOSING ============ -->
 <section id="closing" class="sec">
   <div class="medal rv"><svg viewBox="0 0 100 112"><use href="#ganesh"/></svg></div>
@@ -541,7 +563,7 @@ html{scroll-behavior:smooth}
 </section>
 </main>
 <div id="toast"></div>
-<script src="/invite/story-anim.js" defer></script>
+<script src="/invite/story-film.js" defer></script>
 <audio id="aud" preload="none" loop playsinline></audio>
 
 <script>
@@ -825,10 +847,16 @@ function pauseMusic() {
   setTimeout(() => { if (!wantMusic) aud.pause(); }, 480);
 }
 mbtn.addEventListener('click', () => { wantMusic = aud.paused || mbtn.classList.contains('off'); wantMusic ? playMusic(1200) : pauseMusic(); });
+let filmOn = false;
+window.addEventListener('storyfilm', (e) => {
+  filmOn = !!e.detail;
+  if (filmOn) { if (!aud.paused) { fadeTo(0, 500); setTimeout(() => { if (filmOn) aud.pause(); }, 540); } }
+  else if (wantMusic && !document.hidden && document.body.classList.contains('opened')) playMusic(1800);
+});
 document.addEventListener('visibilitychange', () => {
   if (!document.body.classList.contains('opened')) return;
   if (document.hidden) { aud.pause(); }
-  else if (wantMusic) { playMusic(1500); }
+  else if (wantMusic && !filmOn) { playMusic(1500); }
 });
 
 /* ================= petals & confetti (one canvas, runs only while busy) ================= */
