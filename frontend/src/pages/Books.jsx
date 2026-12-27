@@ -217,7 +217,7 @@ function Row({ b, nav, onChange, onGone }) {
   const pct = pctText(b.progress)
   return (
     <div className="card">
-      <button onClick={() => nav(`/books/${b.id}`)} className="w-full text-left flex items-start gap-3">
+      <button onClick={() => nav(`/books/${b.id}/about`)} className="w-full text-left flex items-start gap-3">
         <Cover id={b.has_cover ? `b${b.id}.${coverV}` : null} load={() => bookCover(b.id)} letter={[...(b.title || '?')][0].toUpperCase()} />
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-bold text-gray-900 break-words">{b.title}</span>
@@ -238,7 +238,6 @@ function Row({ b, nav, onChange, onGone }) {
       {!edit && (
         <div className="flex gap-4 mt-2 pl-[4.25rem] text-[11px] font-bold">
           {(b.trailer || b.own_trailer) && <button onClick={() => setTrailer(true)} className="text-brand-600">▶ Trailer</button>}
-          <button onClick={() => nav(`/books/${b.id}/about`)} className="text-gray-500">ⓘ About</button>
           <button onClick={() => setEdit(true)} className="text-gray-500">Edit</button>
           <button onClick={remove} className="text-red-500">Delete</button>
         </div>
