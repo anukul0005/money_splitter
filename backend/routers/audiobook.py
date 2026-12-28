@@ -177,6 +177,7 @@ class LaptopBook(BaseModel):
     author: str | None = None
     kind: str = "book"
     sections: list[dict]          # [{"title": str | None, "paras": [str, ...]}]
+    replace: int | None = None    # this book's id: put the new text in place of its own
 
 
 @router.post("/laptop/audiobook/book")
@@ -184,16 +185,24 @@ def laptop_new_book(payload: LaptopBook, x_laptop_token: str | None = Header(Non
     """A book the laptop wrote out from a recording (e.g. a podcast's
     transcripts), kept in the owner's Books - its chapters as given, each
     section's first paragraph its heading. Sent again, the same title is
-    kept once, not twice."""
+    kept once, not twice - unless "replace" names it, when the laptop's own
+    book (made this way) takes the new text, chapters and a fresh start."""
     from routers.books import _build, _row, _save
     lp = _laptop(db, x_laptop_token)
     me = db.get(User, lp.user_id)
     title = payload.title.strip()[:300]
     old = db.query(Book).filter(Book.owner == me.name, Book.title == title).first()
+    sections = [(str(x.get("title") or "").strip() or None,
+                 [" ".join(str(t).split()) for t in (x.get("paras") or []) if str(t).strip()]) for x in payload.sections[:2000]]
+    if old and payload.replace == old.id and old.source == "txt":
+        body, chapters = _build(sections)
+        old.body, old.chapters_json = body, json.dumps(chapters) if chapters else None
+        old.words, old.chars, old.pos = len(body.split()), len(body), 0
+        db.commit()
+        remove(lp.user_id, old.id)          # its old map no longer fits
+        return _row(old) | {"replaced": True}
     if old:
         return _row(old) | {"existing": True}
-    sections = [(str(x.get("title") or "").strip() or None,
-                 [str(t).strip() for t in (x.get("paras") or []) if str(t).strip()]) for x in payload.sections[:2000]]
     body, chapters = _build(sections)
     return _save(db, me, title, payload.author, payload.kind, "txt", body, chapters)
 
