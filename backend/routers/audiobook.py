@@ -82,20 +82,33 @@ def remove(user_id: int, book_id: int) -> None:
 # each with its credit. Anyone adds the book to their own shelf (their own
 # copy and place in it) and it plays the owner's recording.
 
-def shared() -> list[dict]:
+def _for(x: dict, name: str | None) -> bool:
+    """Shared with everyone, or only with the people named ("to") - a name
+    matches a user's full name or their first name, case aside."""
+    to = [t.strip().lower() for t in (x.get("to") or []) if t.strip()]
+    if not to:
+        return True
+    n = (name or "").strip().lower()
+    return bool(n) and (n in to or n.split()[0] in to)
+
+
+def shared(name: str | None = None) -> list[dict]:
+    """Ready recordings offered to this user (by name); all of them if None."""
     p = os.path.join(ROOT, "shared.json")
     try:
         with open(p, encoding="utf-8") as f:
-            return [x for x in json.load(f) if os.path.exists(os.path.join(_dir(x["owner"], x["book_id"]), "sync.json"))]
+            return [x for x in json.load(f) if (name is None or _for(x, name))
+                    and os.path.exists(os.path.join(_dir(x["owner"], x["book_id"]), "sync.json"))]
     except (OSError, ValueError):
         return []
 
 
 def shared_for(b: Book) -> dict | None:
-    """The shared recording a copied book plays - same title, same text."""
+    """The shared recording a copied book plays - same title, same text,
+    and offered to its reader."""
     if b.source != "classic":
         return None
-    return next((x for x in shared() if x["title"] == b.title and x.get("chars") == b.chars), None)
+    return next((x for x in shared(b.owner) if x["title"] == b.title and x.get("chars") == b.chars), None)
 
 
 # ------------------------------------------------------------ what to send (picked in Laptop studio)
@@ -235,6 +248,7 @@ class Share(BaseModel):
     author: str | None = None
     blurb: str = ""
     credit: str = ""              # who made it, its licence, where it's from
+    to: list[str] | None = None   # only these people (by name); everyone if empty
 
 
 @router.post("/laptop/audiobook/{book_id}/share")
@@ -242,8 +256,6 @@ def laptop_share(book_id: int, payload: Share, x_laptop_token: str | None = Head
     """Offer this recording (and its book) to every library, or stop."""
     lp = _laptop(db, x_laptop_token)
     b = _owned(db, lp.user_id, book_id)
-    if payload.on and not os.path.exists(os.path.join(_dir(lp.user_id, book_id), "sync.json")):
-        raise HTTPException(400, "Send the recording first")
     p = os.path.join(ROOT, "shared.json")
     try:
         with open(p, encoding="utf-8") as f:
@@ -254,7 +266,7 @@ def laptop_share(book_id: int, payload: Share, x_laptop_token: str | None = Head
     if payload.on:
         have.append({"owner": lp.user_id, "book_id": b.id, "title": b.title, "chars": b.chars, "kind": b.kind,
                      "author": (payload.author or b.author or "")[:200], "blurb": payload.blurb[:600],
-                     "credit": payload.credit[:600]})
+                     "credit": payload.credit[:600], "to": [t.strip()[:80] for t in (payload.to or []) if t.strip()][:20]})
     os.makedirs(ROOT, exist_ok=True)
     with open(p + ".part", "w", encoding="utf-8") as f:
         json.dump(have, f, ensure_ascii=False)

@@ -503,7 +503,9 @@ def list_classics(db: Session = Depends(get_db), me: User = Depends(current_user
                    | {"book_id": b.id if b else None, "cover": bool(c.get("cover")), "trailer": bool(c.get("trailer"))})
     # Recordings shared with everyone (a free podcast and its book), with their credit
     from routers import audiobook
-    for x in audiobook.shared():
+    for x in audiobook.shared(me.name):
+        if any(c["title"] == x["title"] for c in CLASSICS):
+            continue                      # a classic already listed: its copy simply plays the recording
         mine = x["book_id"] if x["owner"] == me.id else getattr(_classic_copy(db, me, x), "id", None)
         out.append({"slug": f"rec-{x['owner']}-{x['book_id']}", "title": x["title"], "author": x["author"],
                     "kind": x["kind"], "year": None, "blurb": " · ".join(t for t in (x["blurb"], x["credit"]) if t),
@@ -536,7 +538,7 @@ def add_classic(slug: str, db: Session = Depends(get_db), me: User = Depends(cur
     c = next((x for x in CLASSICS if x["slug"] == slug), None)
     if not c and slug.startswith("rec-"):
         from routers import audiobook
-        x = next((x for x in audiobook.shared() if slug == f"rec-{x['owner']}-{x['book_id']}"), None)
+        x = next((x for x in audiobook.shared(me.name) if slug == f"rec-{x['owner']}-{x['book_id']}"), None)
         src = db.get(Book, x["book_id"]) if x else None
         if not src or src.chars != x.get("chars"):
             raise HTTPException(404, "That book is no longer shared")
