@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import uuid
 
-VERSION = "1.2"
+VERSION = "1.3"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SERVER = os.environ.get("SETTLE_SERVER", "https://www.settle0.in.net/api").rstrip("/")
 STUDIO = os.environ.get("VOICESTUDIO_URL", "http://127.0.0.1:3900").rstrip("/")
@@ -222,9 +222,26 @@ class Supertonic:
         self.proc = subprocess.Popen([ST_PY, "-I", os.path.join(HERE, "supertonic_worker.py"), os.path.join(ST_MODELS, snaps[-1])],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                      text=True, encoding="utf-8", creationflags=NO_WINDOW)
-        ready = json.loads(self.proc.stdout.readline() or "{}")
+        ready = json.loads(self._line(240) or "{}")
         if not ready.get("ready"):
             raise RuntimeError("Supertonic-3 didn't start")
+
+    def _line(self, secs: float) -> str:
+        """The worker's next answer - or, when it goes quiet (it has hung for
+        good before, and every book waited behind it), stop it; the next
+        sentence starts a fresh one."""
+        box: list = []
+        t = threading.Thread(target=lambda: box.append(self.proc.stdout.readline()), daemon=True)
+        t.start()
+        t.join(secs)
+        if not box:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+            self.proc = None
+            raise RuntimeError(f"Supertonic-3 gave no answer in {int(secs)} s - starting it again")
+        return box[0]
 
     def speak(self, text: str, lang: str, voice: str, speed: float) -> bytes:
         with self.lock:
@@ -235,7 +252,7 @@ class Supertonic:
                 self.proc.stdin.write(json.dumps({"text": text, "lang": lang, "voice": voice, "speed": speed,
                                                   "out": out}, ensure_ascii=False) + "\n")
                 self.proc.stdin.flush()
-                ans = json.loads(self.proc.stdout.readline() or "{}")
+                ans = json.loads(self._line(120 + len(text) / 5) or "{}")
                 if not ans.get("ok"):
                     raise RuntimeError("Supertonic-3: " + str(ans.get("error") or "no answer"))
                 with open(out, "rb") as f:
