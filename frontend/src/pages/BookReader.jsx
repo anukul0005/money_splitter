@@ -315,14 +315,37 @@ export default function BookReader() {
   }, [paras, wordsOf])
 
 
-  // Open where it was left.
+  // Open where it was left: the very word - picked by hand, or where the
+  // narrator or your recording stopped. This device's own note of it wins
+  // when it is newer than the server's (a save lost as the app closed).
+  const opened = useRef(null)
+  const showMark = useRef(false)
+  const markKey = book ? `book-mark-${book.id}` : ''
   useEffect(() => {
     if (!book || !paras.length) return
-    let p = 0
-    while (p + 1 < paras.length && paras[p + 1].start <= book.pos) p++
-    const w = wordAt(wordsOf(p), book.pos - paras[p].start)
-    setCur({ p, w }); setPage(pageOf(p)); lastSaved.current = book.pos
-  }, [book, paras, wordsOf, pageOf])
+    if (opened.current === book.id) { setPage(pageOf(curRef.current.p)); return }   // only re-paged (text size)
+    opened.current = book.id
+    let pos = book.pos
+    try {
+      const mine = JSON.parse(localStorage.getItem(markKey) || 'null')
+      const theirs = book.read_at ? Date.parse(book.read_at) : 0
+      if (mine && mine.t > theirs + 1000 && mine.pos !== book.pos) {
+        pos = Math.max(0, Math.min(mine.pos, book.chars))
+        editBook(book.id, { pos }).catch(() => {})
+      }
+    } catch { /* no note */ }
+    const c = curAtPos(pos)
+    setCur(c); setPage(pageOf(c.p)); lastSaved.current = pos
+    showMark.current = true
+  }, [book, paras, pageOf, curAtPos, markKey])
+  // ...and bring that word into view.
+  useEffect(() => {
+    if (!showMark.current) return
+    const el = textRef.current?.querySelector(`[data-p="${cur.p}"] [data-w="${cur.w}"]`) || textRef.current?.querySelector(`[data-p="${cur.p}"]`)
+    if (!el) return
+    showMark.current = false
+    requestAnimationFrame(() => el.scrollIntoView({ block: 'center' }))
+  }, [cur, page])
 
   // Voices load late in Chrome; list the book's language first.
   useEffect(() => {
@@ -399,6 +422,7 @@ export default function BookReader() {
   const save = useCallback((c) => {
     if (!book) return
     const pos = posOf(c)
+    try { localStorage.setItem(`book-mark-${book.id}`, JSON.stringify({ pos, t: Date.now() })) } catch { /* full */ }
     if (Math.abs(pos - lastSaved.current) < 1) return
     lastSaved.current = pos
     editBook(book.id, { pos }).catch(() => {})
@@ -696,10 +720,9 @@ export default function BookReader() {
   }, [cur, playing])
 
   const onWord = useCallback((p, w) => {
-    if (!prefsRef.current.narrator) return
-    if (playingRef.current) speakFrom(p, w)
-    else setCur({ p, w })
-  }, [speakFrom])
+    if (playingRef.current && prefsRef.current.narrator) speakFrom(p, w)
+    else { const c = { p, w }; setCur(c); save(c) }
+  }, [speakFrom, save])
 
   const goPage = (n) => {
     const pg = Math.max(0, Math.min(pages.length - 1, n))
@@ -712,7 +735,7 @@ export default function BookReader() {
   const skip = (d) => {
     const p = Math.max(0, Math.min(paras.length - 1, curRef.current.p + d))
     if (playing) speakFrom(p, 0)
-    else { setCur({ p, w: 0 }); setPage(pageOf(p)) }
+    else { const c = { p, w: 0 }; setCur(c); setPage(pageOf(p)); save(c) }
   }
 
   // How far the server has got making this book's audio ahead, while it's at it.
@@ -902,11 +925,11 @@ export default function BookReader() {
         )}
         {paras.slice(a, b).map((x, k) => {
           const p = a + k
-          const here = narrating && p === cur.p
+          const here = p === cur.p
           return (
             <Para key={p} p={p} text={x.text} heading={heads.has(p)} size={size} night={night}
-              ws={narrating ? wordsOf(p) : null}
-              active={here && playing && prefs.highlight ? cur.w : -1}
+              ws={wordsOf(p)}
+              active={here && playing && narrating && prefs.highlight ? cur.w : -1}
               mark={here && !playing ? cur.w : -1}
               onWord={onWord} />
           )
