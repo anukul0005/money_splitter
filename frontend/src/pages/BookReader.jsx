@@ -761,7 +761,9 @@ export default function BookReader() {
   // book is made only when asked (the button below) - one book at a time.
 
   // Full-screen reading: only the page, with a slim bar of controls on the
-  // right that fades away after a few seconds and comes back on any touch.
+  // right that fades away after 2 seconds and comes back on a touch, swipe or
+  // wheel - not on a scroll, since the narrator's own follow-along scrolling
+  // would otherwise keep it up for good.
   // The browser's own full screen where it has one (Android, desktop); on an
   // iPhone the page simply covers the screen.
   const [full, setFull] = useState(false)
@@ -770,7 +772,7 @@ export default function BookReader() {
   const nudge = useCallback(() => {
     setShowBar(true)
     clearTimeout(barTimer.current)
-    barTimer.current = setTimeout(() => setShowBar(false), 3000)
+    barTimer.current = setTimeout(() => setShowBar(false), 2000)
   }, [])
   const enterFull = () => {
     setFull(true); nudge()
@@ -822,7 +824,7 @@ export default function BookReader() {
 
   return (
     <div className={full ? `fixed inset-0 z-[100] overflow-y-auto overscroll-contain ${T.page}` : `pb-28 md:pb-10 min-h-full flex flex-col ${T.page}`}
-      onPointerDown={full ? nudge : undefined} onScroll={full ? nudge : undefined}>
+      onPointerDown={full ? nudge : undefined} onTouchMove={full ? nudge : undefined} onWheel={full ? nudge : undefined}>
       {full && (
         <>
           <div aria-hidden className={`fixed right-0 top-1/2 -translate-y-1/2 z-[101] w-1 h-16 rounded-l-full transition-opacity duration-500 ${night ? 'bg-[#e3b45c]/40' : 'bg-gray-400/40'} ${showBar ? 'opacity-0' : 'opacity-100'}`} />
