@@ -75,6 +75,29 @@ def remove(user_id: int, book_id: int) -> None:
     shutil.rmtree(_dir(user_id, book_id), ignore_errors=True)
 
 
+# ------------------------------------------------------------ shared with everyone
+#
+# ROOT/shared.json: recordings their owner offers to every library, like the
+# classics - only ones free to share (e.g. a podcast under Creative Commons),
+# each with its credit. Anyone adds the book to their own shelf (their own
+# copy and place in it) and it plays the owner's recording.
+
+def shared() -> list[dict]:
+    p = os.path.join(ROOT, "shared.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return [x for x in json.load(f) if os.path.exists(os.path.join(_dir(x["owner"], x["book_id"]), "sync.json"))]
+    except (OSError, ValueError):
+        return []
+
+
+def shared_for(b: Book) -> dict | None:
+    """The shared recording a copied book plays - same title, same text."""
+    if b.source != "classic":
+        return None
+    return next((x for x in shared() if x["title"] == b.title and x.get("chars") == b.chars), None)
+
+
 # ------------------------------------------------------------ what to send (picked in Laptop studio)
 #
 # ROOT/<uid>/wanted.json: [{"book_id", "folder"}] - picked in the app.
@@ -207,6 +230,38 @@ def laptop_new_book(payload: LaptopBook, x_laptop_token: str | None = Header(Non
     return _save(db, me, title, payload.author, payload.kind, "txt", body, chapters)
 
 
+class Share(BaseModel):
+    on: bool = True
+    author: str | None = None
+    blurb: str = ""
+    credit: str = ""              # who made it, its licence, where it's from
+
+
+@router.post("/laptop/audiobook/{book_id}/share")
+def laptop_share(book_id: int, payload: Share, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
+    """Offer this recording (and its book) to every library, or stop."""
+    lp = _laptop(db, x_laptop_token)
+    b = _owned(db, lp.user_id, book_id)
+    if payload.on and not os.path.exists(os.path.join(_dir(lp.user_id, book_id), "sync.json")):
+        raise HTTPException(400, "Send the recording first")
+    p = os.path.join(ROOT, "shared.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            have = json.load(f)
+    except (OSError, ValueError):
+        have = []
+    have = [x for x in have if not (x["owner"] == lp.user_id and x["book_id"] == book_id)]
+    if payload.on:
+        have.append({"owner": lp.user_id, "book_id": b.id, "title": b.title, "chars": b.chars, "kind": b.kind,
+                     "author": (payload.author or b.author or "")[:200], "blurb": payload.blurb[:600],
+                     "credit": payload.credit[:600]})
+    os.makedirs(ROOT, exist_ok=True)
+    with open(p + ".part", "w", encoding="utf-8") as f:
+        json.dump(have, f, ensure_ascii=False)
+    os.replace(p + ".part", p)
+    return {"ok": True, "shared": len(have)}
+
+
 @router.get("/laptop/audiobook/{book_id}/text")
 def laptop_text(book_id: int, x_laptop_token: str | None = Header(None), db: Session = Depends(get_db)):
     lp = _laptop(db, x_laptop_token)
@@ -276,14 +331,19 @@ async def laptop_sync(book_id: int, request: Request, x_laptop_token: str | None
 
 @router.get("/books/{book_id}/audiobook")
 def get_audiobook(book_id: int, db: Session = Depends(get_db), me: User = Depends(current_user)):
-    _owned(db, me.id, book_id)
-    p = os.path.join(_dir(me.id, book_id), "sync.json")
+    b = _owned(db, me.id, book_id)
+    uid, bid = me.id, book_id
+    p = os.path.join(_dir(uid, bid), "sync.json")
     if not os.path.exists(p):
-        raise HTTPException(404, "No recording for this book")
+        x = shared_for(b)                 # a shared book: the owner's recording
+        if not x:
+            raise HTTPException(404, "No recording for this book")
+        uid, bid = x["owner"], x["book_id"]
+        p = os.path.join(_dir(uid, bid), "sync.json")
     j = json.load(open(p, encoding="utf-8"))
     until = int(time.time()) + LINK_FOR
     # The audio element can't send the login, so each track's link carries a signed pass.
-    j["src"] = f"/audiobook/{me.id}/{book_id}/{{n}}.mp3?u={until}&k={_sig(me.id, book_id, until)}"
+    j["src"] = f"/audiobook/{uid}/{bid}/{{n}}.mp3?u={until}&k={_sig(uid, bid, until)}"
     return j
 
 

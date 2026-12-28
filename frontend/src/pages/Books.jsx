@@ -384,6 +384,7 @@ export default function Books() {
                     <span className="block text-sm font-bold text-gray-900">{c.title}</span>
                     <span className="block text-[11px] text-gray-500">{c.author}{c.year ? ` · ${c.year}` : ''} · {c.kind === 'story' ? 'Short story' : 'Book'}</span>
                     <span className="block text-[11px] text-gray-500 mt-1 leading-snug">{c.blurb}</span>
+                    {c.recording && <span className="block mt-1 text-[11px] font-bold text-brand-600">🎧 Plays with its own audio, the words lit up as they're spoken</span>}
                     {c.trailer && (
                       <button type="button" onClick={(e) => { e.stopPropagation(); setTrailerOf(c) }}
                         className="mt-1.5 text-[11px] font-bold text-brand-600 border border-brand-200 rounded-full px-2.5 py-0.5">▶ Watch the trailer · 42 s</button>

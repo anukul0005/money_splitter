@@ -501,6 +501,13 @@ def list_classics(db: Session = Depends(get_db), me: User = Depends(current_user
         b = _classic_copy(db, me, c)
         out.append({k: c[k] for k in ("slug", "title", "author", "kind", "year", "blurb")}
                    | {"book_id": b.id if b else None, "cover": bool(c.get("cover")), "trailer": bool(c.get("trailer"))})
+    # Recordings shared with everyone (a free podcast and its book), with their credit
+    from routers import audiobook
+    for x in audiobook.shared():
+        mine = x["book_id"] if x["owner"] == me.id else getattr(_classic_copy(db, me, x), "id", None)
+        out.append({"slug": f"rec-{x['owner']}-{x['book_id']}", "title": x["title"], "author": x["author"],
+                    "kind": x["kind"], "year": None, "blurb": " · ".join(t for t in (x["blurb"], x["credit"]) if t),
+                    "book_id": mine, "cover": False, "trailer": False, "recording": True})
     return out
 
 
@@ -527,6 +534,19 @@ def classic_trailer(slug: str):
 @router.post("/classics/{slug}")
 def add_classic(slug: str, db: Session = Depends(get_db), me: User = Depends(current_user)):
     c = next((x for x in CLASSICS if x["slug"] == slug), None)
+    if not c and slug.startswith("rec-"):
+        from routers import audiobook
+        x = next((x for x in audiobook.shared() if slug == f"rec-{x['owner']}-{x['book_id']}"), None)
+        src = db.get(Book, x["book_id"]) if x else None
+        if not src or src.chars != x.get("chars"):
+            raise HTTPException(404, "That book is no longer shared")
+        if x["owner"] == me.id:
+            return _row(src)
+        b = _classic_copy(db, me, x)
+        if b:
+            return _row(b)
+        return _save(db, me, x["title"], x["author"] or None, x["kind"], "classic", src.body,
+                     json.loads(src.chapters_json) if src.chapters_json else [])
     if not c:
         raise HTTPException(404, "No such story")
     b = _classic_copy(db, me, c)
